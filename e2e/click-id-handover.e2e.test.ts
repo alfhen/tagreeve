@@ -39,6 +39,14 @@ test('different gclid values in the top frame and an embedded frame warn with cl
   expect(text.stdout).toMatch(/WARN builtin: clickIdHandover/);
 }, 150_000);
 
+function expectInEachFrame(records: Awaited<ReturnType<typeof click>>['records'], value: string) {
+  const requests = pageViews(records.hits).map((h) => records.requests.find((r) => r.id === h.requestId)!);
+  const main = requests.find((r) => r.frame!.main)!;
+  const embedded = requests.find((r) => !r.frame!.main)!;
+  expect(main.url).toContain(`gclid=${value}`);
+  expect(embedded.url).toContain(`gclid=${value}`);
+}
+
 test('builtins: clickIdHandover: fail exits 1 on the same page', async () => {
   const { code, results, records } = await click('click-id-handover-fail');
   expectPlanted(records, [MAIN, FRAME]);
@@ -51,6 +59,7 @@ test('builtins: clickIdHandover: fail exits 1 on the same page', async () => {
 test('the same gclid in both frames passes', async () => {
   const { code, results, records } = await click('click-id-handover-same');
   expectPlanted(records, [MAIN]);
+  expectInEachFrame(records, MAIN);
   expect(code).toBe(0);
   expect(results).toHaveLength(1);
   expect(results[0]!.pass).toBe(true);
