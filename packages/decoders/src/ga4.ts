@@ -143,7 +143,7 @@ export function ga4HitIds(req: Request): Ga4HitIds[] {
   return eventLines(real).map((p) => ({ cid: p.get('cid') || undefined, sid: p.get('sid') || undefined }));
 }
 
-/** The `gclid` of each hit `decode` returns for `req`, in the same order. The page URL sent as `dl` is not read, only the `gclid` field. */
+/** The `gclid` of each hit `decode` returns for `req`, in the same order. The page URL sent as `dl` is not read, only the `gclid` field. Auto-tagging adds `gclid`, and GA4 hits carry it when Ads is linked: https://support.google.com/google-ads/answer/1722022 */
 export function ga4ClickIds(req: Request): ClickIds[] {
   const real = isGa4Collect(req) ? req : unwrapStapeLoader(req);
   if (!real || !isGa4Collect(real)) return [];
