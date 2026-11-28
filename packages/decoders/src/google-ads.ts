@@ -46,7 +46,7 @@ function pingParams(req: Request, url: URL): URLSearchParams {
   return p;
 }
 
-/** The `gclid` of the one hit `decode` returns for `req`. `gbraid` and `wbraid` are not read. `gclid` is the auto-tagging ID: https://support.google.com/google-ads/answer/1722022 */
+/** The `gclid` of the one hit `decode` returns for `req`. `gbraid` and `wbraid` are not read. The name `gclid` comes from auto-tagging (https://support.google.com/google-ads/answer/3095550). Google does not document `gclid` as a field of the request. */
 export function googleAdsClickIds(req: Request): ClickIds[] {
   const ping = pingPath(req);
   return ping ? [{ gclid: pingParams(req, ping.url).get('gclid') || undefined }] : [];
