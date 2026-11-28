@@ -1,6 +1,7 @@
 import type { Hit, Request } from '@tagreeve/core';
 import { PAGE_FIELDS } from './page-fields.ts';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
+import type { ClickIds } from './click-ids.ts';
 import { bodyComplete, multipartPartName, multipartParts, queryEntries, withFields } from './fields.ts';
 
 const META_HOSTS = new Set(['facebook.com', 'www.facebook.com']);
@@ -32,6 +33,13 @@ function allParams(req: Request): URLSearchParams {
     for (const [k, v] of bodyFields(req)) merged.set(k, v);
   }
   return merged;
+}
+
+/** The `fbp` and `fbc` of the one hit `decode` returns for `req`, from the query, a form body or a multipart body. https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/fbp-and-fbc */
+export function metaClickIds(req: Request): ClickIds[] {
+  if (!isMetaTr(req)) return [];
+  const p = allParams(req);
+  return [{ fbp: p.get('fbp') || undefined, fbc: p.get('fbc') || undefined }];
 }
 
 export const meta: Decoder = {

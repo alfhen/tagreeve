@@ -309,3 +309,11 @@ test('sameGcdState is false and does not throw for an empty, short or unequal-le
     expect(sameGcdState(a, b)).toBe(false);
   }
 });
+
+test('ga4ClickIds returns one gclid per line and decode output is unchanged', () => {
+  const r = req('https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=1.2', { method: 'POST', postData: 'en=a&gclid=TEST-GCLID-0001\nen=b\n' });
+  expect(decodeRequest(r)).toHaveLength(2);
+  expect(ga4ClickIds(r)).toEqual([{ gclid: 'TEST-GCLID-0001' }, { gclid: undefined }]);
+  expect(decodeRequest(r)[0]!.ids).toEqual({ client_id: true });
+});
+import { ga4ClickIds } from './index.ts';

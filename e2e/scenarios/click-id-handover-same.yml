@@ -1,0 +1,4 @@
+start: /click-id-handover?mode=same
+steps:
+  - wait: 3s
+options: { seed: 1, allowUnknownDestination: true }

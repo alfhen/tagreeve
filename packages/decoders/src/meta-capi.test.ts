@@ -128,3 +128,10 @@ test('the ignore list holds the transport fields', () => {
   expect(matchesIgnoreList('event_name', META_CAPI_BODY_ONLY_IGNORE)).toBe(true);
   expect(matchesIgnoreList('user_data.em[]', META_CAPI_BODY_ONLY_IGNORE)).toBe(false);
 });
+
+test('metaCapiClickIds returns user_data.fbp and fbc per item', () => {
+  const r = req({ postData: JSON.stringify({ data: [{ user_data: { fbp: 'fb.1.1.TEST-FBP-0001' } }, { user_data: { fbc: 'fb.1.1.TEST-FBC-0001' } }] }) });
+  expect(metaCapiClickIds(r)).toEqual([{ fbp: 'fb.1.1.TEST-FBP-0001', fbc: undefined }, { fbp: undefined, fbc: 'fb.1.1.TEST-FBC-0001' }]);
+  expect(decodeRequest(r)).toHaveLength(2);
+});
+import { metaCapiClickIds } from './index.ts';

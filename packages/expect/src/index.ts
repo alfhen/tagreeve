@@ -9,6 +9,7 @@ export * from './consent-mode-order.ts';
 export * from './consent-state-mismatch.ts';
 export * from './double-send.ts';
 export * from './id-handover.ts';
+export * from './click-id-handover.ts';
 export * from './payment-providers.ts';
 export * from './project-config.ts';
 export * from './push-shape.ts';

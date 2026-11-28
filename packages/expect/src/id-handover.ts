@@ -29,7 +29,7 @@ const hostOf = (url: string | null | undefined): string | undefined => {
   }
 };
 
-const contextLabel = (req: Request, hit: Hit): string => `${req.frame!.main ? 'main frame' : 'sub frame'} on ${hostOf(hit.page) ?? hostOf(req.frameUrl) ?? 'an unknown host'}`;
+export const contextLabel = (req: Request, hit: Hit): string => `${req.frame!.main ? 'main frame' : 'sub frame'} on ${hostOf(hit.page) ?? hostOf(req.frameUrl) ?? 'an unknown host'}`;
 
 const passMessage = (byTid: ReadonlyMap<string, ReadonlyMap<string, HitContext>>): string => {
   if ([...byTid.values()].some((contexts) => contexts.size >= 2)) return 'Expected the GA4 client and session ID to carry over between contexts, found no difference.';

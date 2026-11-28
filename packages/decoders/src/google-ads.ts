@@ -3,6 +3,7 @@ import { PAGE_FIELDS } from './page-fields.ts';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 import { bodyComplete, queryEntries, withFields } from './fields.ts';
 import { decodeGa4Consent } from './ga4.ts';
+import type { ClickIds } from './click-ids.ts';
 
 const ADS_HOSTS = ['googleadservices.com', 'doubleclick.net', 'google.com', 'googlesyndication.com'];
 
@@ -37,6 +38,20 @@ function pingPath(req: Request): { url: URL; id: string | undefined } | undefine
   return undefined;
 }
 
+function pingParams(req: Request, url: URL): URLSearchParams {
+  const p = new URLSearchParams(url.search);
+  if (req.method === 'POST' && req.postData) {
+    for (const [k, v] of new URLSearchParams(req.postData)) p.set(k, v);
+  }
+  return p;
+}
+
+/** The `gclid` of the one hit `decode` returns for `req`. `gbraid` and `wbraid` are not read. The name `gclid` comes from auto-tagging (https://support.google.com/google-ads/answer/3095550). Google does not document `gclid` as a field of the request. */
+export function googleAdsClickIds(req: Request): ClickIds[] {
+  const ping = pingPath(req);
+  return ping ? [{ gclid: pingParams(req, ping.url).get('gclid') || undefined }] : [];
+}
+
 const isAdsPing = (req: Request): boolean => pingPath(req) !== undefined;
 
 function isGtmBeacon(req: Request): boolean {
@@ -55,10 +70,7 @@ export const googleAds: Decoder = {
   decode(req: Request, newHitId: NewHitId = defaultHitId): Hit[] {
     const ping = pingPath(req);
     if (!ping) return [];
-    const p = new URLSearchParams(ping.url.search);
-    if (req.method === 'POST' && req.postData) {
-      for (const [k, v] of new URLSearchParams(req.postData)) p.set(k, v);
-    }
+    const p = pingParams(req, ping.url);
     const ids: Hit['ids'] = {};
     for (const key of ['gclid', 'gbraid', 'wbraid']) if (p.get(key)) ids[key] = true;
     const params: Record<string, string> = {};
