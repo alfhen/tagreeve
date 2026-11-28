@@ -632,8 +632,8 @@ Where the code in 0.10 differs from the design above. Sections 15.1 to 15.9 stil
 
 - **Record schema version is still 5.** No field is added. A 0.9 record reads as before.
 - **`consentModeOrder`.** Judges the first `consent default` against the first `config` of each frame and layer, and the gap between a banner decision and its `consent update` push. The scenario option `consentMode` names the expected setup. It is not accepted in `config.yml` (#931).
-- **`consentStateMismatch`.** Warns when a browser Google hit says granted while the frame's `dataLayer` denied the signal with an explicit `consent update` push. A denial by a default alone is not judged (#932).
-- **`doubleSend`.** Warns when two browser `ga4` or `meta` hits have the same vendor, tag key, mapped event name and params within 1000 ms in one document, and for `ga4` the same client ID (#933).
+- **`consentStateMismatch`.** Warns when a browser Google hit says granted while the frame's `dataLayer` denied the signal with an explicit `consent update` push. A denial by a default alone is not judged, and a hit within 2000 ms of a consent command of its frame is not judged (#932).
+- **`doubleSend`.** Warns when two browser `ga4` or `meta` hits have the same vendor, tag key, mapped event name and params within 1000 ms with no page load between, from one frame or from several frames of the same page, and for `ga4` the same client ID (#933).
 - **`clickIdHandover`.** Compares `gclid`, `fbc` and `fbp` between contexts (frame kind and page host), such as the main frame and an embedded frame or a checkout on another host. Google does not document `gclid` as a request field (#1529).
 - **Defaults.** Each check is `warn` by default and prints no value.
 - **Not built:** a default after `gtm.js`, a hit on a later page before the CMP restores the stored update, a denial by a default push only, `google-ads` pairs, `ga4` pairs from two frames with different client IDs, configurable 1000 ms and 2000 ms windows, a user event map, click IDs from cookies, a visitor's region, a `wait_for_update` check, one check per GTM container, #935, #938 and #939.
