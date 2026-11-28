@@ -6,11 +6,11 @@
 
 ### What 0.10.0-rc.1 adds
 
-- `consentModeOrder` warns when a `consent default` comes after `config` in the `dataLayer`, and when a Google hit goes out between a banner decision and its `consent update` push (#931, #1685).
+- `consentModeOrder` warns when a `consent default` comes after `config` in the `dataLayer`, and when a Google hit that says a signal denied where the banner decision grants it goes out between the decision and its `consent update` push (#931, #1685).
 - `consentMode` is a new scenario option. It names the Consent Mode setup the scenario expects, and `consentModeOrder` warns when the pushed setup differs (#931, #1685).
 - `consentStateMismatch` warns when a Google hit says granted after the frame's `dataLayer` denied it with a `consent update` push (#932, #1686).
 - `doubleSend` warns when one `ga4` or `meta` event is sent twice from the same document within 1000 ms (#933, #1687).
-- `clickIdHandover` warns when a click ID (`gclid`, `fbc`, `fbp`) differs between the main frame and an embedded frame (#1529, #1689). Google does not document gclid as a request field, so the code comments say the check reads it as the decoders see it.
+- `clickIdHandover` warns when a click ID (`gclid`, `fbc`, `fbp`) differs between contexts (frame kind and page host), for example the main frame and an embedded frame (#1529, #1689). Google does not document gclid as a request field, so the code comments say the check reads it as the decoders see it.
 
 No output prints a value. Each check has default severity `warn` and can be set to `fail` in `options.builtins`.
 
