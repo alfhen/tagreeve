@@ -8,6 +8,7 @@ import { parseScenario } from './scenario.ts';
 
 const G_A = 'TEST-GCLID-AAAA-0001';
 const G_B = 'TEST-GCLID-BBBB-0002';
+const G_C = 'TEST-GCLID-CCCC-0003';
 const P_A = 'fb.1.1700000000.TEST-FBP-AAAA';
 const P_B = 'fb.1.1700000000.TEST-FBP-BBBB';
 const C_A = 'fb.1.1700000000.TEST-FBC-AAAA';
@@ -126,6 +127,37 @@ describe('across vendors', () => {
     expect(hits.map((h) => h.vendor)).toEqual(['meta', 'meta-capi']);
     expect(result?.pass).toBe(true);
     expect(result?.message).toContain('fbp');
+  });
+});
+
+describe('a context with two values of one ID', () => {
+  const twoInMain = (subValue: string) => {
+    const out = run([{ ...main, gclid: G_A }, { ...main, gclid: G_B }, { ...sub, gclid: subValue }]);
+    const [m1, m2, s] = [...out.requests.values()];
+    expect(m1!.url).toContain(G_A);
+    expect(m2!.url).toContain(G_B);
+    expect(s!.url).toContain(subValue);
+    expect(out.hits).toHaveLength(3);
+    return out.result;
+  };
+
+  test('the sub frame sends the second value: pass', () => {
+    const result = twoInMain(G_B);
+    expect(result?.pass).toBe(true);
+    expect(result?.message).toContain('gclid');
+    expect(result?.message).toContain('no difference');
+  });
+
+  test('the sub frame sends the first value: pass', () => {
+    expect(twoInMain(G_A)?.pass).toBe(true);
+  });
+
+  test('the sub frame sends a third value: warn', () => {
+    const result = twoInMain(G_C);
+    expect(result?.pass).toBe(false);
+    expect(result?.message).toContain('gclid');
+    expect(result?.message).toContain('main frame on shop.test');
+    expect(result?.message).toContain('sub frame on shop.test');
   });
 });
 
