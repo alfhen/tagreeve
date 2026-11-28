@@ -188,3 +188,10 @@ test('an ep or epn page parameter cannot set the conversion ID', () => {
   expect(hit?.params.conversionId).toBe('000000001');
   expect(hit?.params.other).toBe('1');
 });
+
+test('googleAdsClickIds returns the gclid and decode keeps presence only', () => {
+  const r = req('https://www.googleadservices.com/pagead/conversion/000000001/?gclid=TEST-GCLID-0001');
+  expect(googleAdsClickIds(r)).toEqual([{ gclid: 'TEST-GCLID-0001' }]);
+  expect(decodeRequest(r)[0]!.ids.gclid).toBe(true);
+});
+import { googleAdsClickIds } from './index.ts';

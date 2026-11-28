@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Click ID handover</title>
+</head>
+<body>
+<h1>Click ID handover</h1>
+<p>Sends one GA4 <code>page_view</code> image hit for the fake tag <code>G-PWTEST0001</code> with the fake <code>gclid</code> <code>TEST-GCLID-MAIN-0001</code>. The embedded frame <code>/click-id-handover-frame</code> sends a hit with <code>TEST-GCLID-FRAME-0002</code>. With <code>mode=same</code> the frame sends the main value.</p>
+<script>
+var q = new URLSearchParams(location.search);
+var value = 'TEST-GCLID-MAIN-0001';
+new Image().src = 'https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=555000111.1700000001&en=page_view&gclid=' + value;
+var frame = document.createElement('iframe');
+frame.title = 'Embedded frame';
+frame.src = '/click-id-handover-frame?gclid=' + (q.get('mode') === 'same' ? value : 'TEST-GCLID-FRAME-0002');
+document.body.appendChild(frame);
+</script>
+</body>
+</html>

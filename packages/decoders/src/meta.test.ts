@@ -126,3 +126,10 @@ test('decodes a multipart sendBeacon body', () => {
     params: { pixelId: '100000000000001', value: '19.5', hashedEmail: HASH },
   });
 });
+
+test('metaClickIds returns fbp and fbc and decode keeps presence only', () => {
+  const r = req('https://www.facebook.com/tr/?id=100000000000001&ev=PageView&fbp=fb.1.1.TEST-FBP-0001&fbc=fb.1.1.TEST-FBC-0001');
+  expect(metaClickIds(r)).toEqual([{ fbp: 'fb.1.1.TEST-FBP-0001', fbc: 'fb.1.1.TEST-FBC-0001' }]);
+  expect(Object.values(decodeRequest(r)[0]!.ids)).not.toContain('fb.1.1.TEST-FBP-0001');
+});
+import { metaClickIds } from './index.ts';

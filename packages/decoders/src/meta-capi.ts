@@ -1,6 +1,7 @@
 import type { HashedId, Hit, Request } from '@tagreeve/core';
 import { PAGE_FIELDS } from './page-fields.ts';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
+import type { ClickIds } from './click-ids.ts';
 import { bodyComplete, jsonEntries, withFields } from './fields.ts';
 
 type Json = Record<string, unknown>;
@@ -102,6 +103,16 @@ function decodeItem(item: Json, req: Request, pixel: string, newHitId: NewHitId,
     transport: req.resourceType === 'ping' ? 'beacon' : req.resourceType,
     params,
   }, jsonEntries(item), complete);
+}
+
+/** The `user_data.fbp` and `user_data.fbc` of each hit `decode` returns for `req`, in the same order. https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/fbp-and-fbc */
+export function metaCapiClickIds(req: Request): ClickIds[] {
+  if (req.method.toUpperCase() !== 'POST' || eventsPixel(req) === undefined) return [];
+  const read = (item: Json): ClickIds => {
+    const userData = isObject(item.user_data) ? item.user_data : {};
+    return { fbp: str(userData.fbp), fbc: str(userData.fbc) };
+  };
+  return (eventItems(req.postData) ?? [{}]).map(read);
 }
 
 export const metaCapi: Decoder = {

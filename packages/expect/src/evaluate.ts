@@ -38,6 +38,7 @@ import { identifierRoute } from './identifier-route.ts';
 import { earlyIdentityPush } from './early-identity-push.ts';
 import { doubleSend } from './double-send.ts';
 import { idHandover } from './id-handover.ts';
+import { clickIdHandover } from './click-id-handover.ts';
 import { serverContainerRejected, type ServerContainerRejected } from './server-container-rejected.ts';
 import { hostMatches } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
@@ -1128,7 +1129,7 @@ function countByHost(flags: readonly Flag[], ctx: Context): string {
 }
 
 /** Built-in checks whose default is not `fail`. */
-const DEFAULT_SEVERITY: Partial<Record<BuiltinName, Severity>> = { earlyIdentifiers: 'warn', consentModeSetup: 'warn', consentModeOrder: 'warn', consentStateMismatch: 'warn', earlyIdentityPush: 'warn', idHandover: 'warn', doubleSend: 'warn', serverContainerRejected: 'warn' };
+const DEFAULT_SEVERITY: Partial<Record<BuiltinName, Severity>> = { earlyIdentifiers: 'warn', consentModeSetup: 'warn', consentModeOrder: 'warn', consentStateMismatch: 'warn', earlyIdentityPush: 'warn', idHandover: 'warn', doubleSend: 'warn', clickIdHandover: 'warn', serverContainerRejected: 'warn' };
 
 function builtInChecks(
   records: readonly Input[],
@@ -1227,6 +1228,9 @@ function builtInChecks(
     visits: ctx.visits,
   });
   if (doubled) add('doubleSend', doubled.pass, doubled.evidence, doubled.message);
+
+  const clicks = clickIdHandover(ctx.hits.filter((h) => !ctx.serverHitIds.has(h.id)), ctx.requests);
+  if (clicks) add('clickIdHandover', clicks.pass, clicks.evidence, clicks.message);
 
   const real = flags.filter((f) => f.kind === 'possibleRealData');
   // Flags from the recorder come from the raw records. Scanning again only adds requests the recorder did not flag.

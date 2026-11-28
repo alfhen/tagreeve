@@ -3,6 +3,7 @@ import { PAGE_FIELDS } from './page-fields.ts';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 import { bodyComplete, queryEntries, withFields } from './fields.ts';
 import { unwrapStapeLoader } from './stape-custom-loader.ts';
+import type { ClickIds } from './click-ids.ts';
 
 function parseUrl(url: string): URL | undefined {
   try {
@@ -140,6 +141,13 @@ export function ga4HitIds(req: Request): Ga4HitIds[] {
   const real = isGa4Collect(req) ? req : unwrapStapeLoader(req);
   if (!real || !isGa4Collect(real)) return [];
   return eventLines(real).map((p) => ({ cid: p.get('cid') || undefined, sid: p.get('sid') || undefined }));
+}
+
+/** The `gclid` of each hit `decode` returns for `req`, in the same order. The page URL sent as `dl` is not read, only the `gclid` field. */
+export function ga4ClickIds(req: Request): ClickIds[] {
+  const real = isGa4Collect(req) ? req : unwrapStapeLoader(req);
+  if (!real || !isGa4Collect(real)) return [];
+  return eventLines(real).map((p) => ({ gclid: p.get('gclid') || undefined }));
 }
 
 export const ga4: Decoder = {

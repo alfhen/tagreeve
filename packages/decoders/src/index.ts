@@ -10,6 +10,7 @@ export * from './meta-capi.ts';
 export * from './pinterest-capi.ts';
 export * from './pinterest.ts';
 export * from './google-ads.ts';
+export * from './click-ids.ts';
 export * from './sgtm-data-client.ts';
 export * from './stape-custom-loader.ts';
 export * from './registry.ts';
