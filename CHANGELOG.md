@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.10.0-rc.1
+
+`npm i -g tagreeve@next` installs this release candidate. 0.10.0-rc.1 adds four built-in checks and one scenario option. It has no new command. The record stays at schema version 5. A 0.9 record reads as before.
+
+### What 0.10.0-rc.1 adds
+
+- `consentModeOrder` warns when a `consent default` comes after `config` in the `dataLayer`, and when a Google hit goes out between a banner decision and its `consent update` push (#931, #1685).
+- `consentMode` is a new scenario option. It names the Consent Mode setup the scenario expects, and `consentModeOrder` warns when the pushed setup differs (#931, #1685).
+- `consentStateMismatch` warns when a Google hit says granted after the frame's `dataLayer` denied it with a `consent update` push (#932, #1686).
+- `doubleSend` warns when one `ga4` or `meta` event is sent twice from the same document within 1000 ms (#933, #1687).
+- `clickIdHandover` warns when a click ID (`gclid`, `fbc`, `fbp`) differs between the main frame and an embedded frame (#1529, #1689). Google does not document gclid as a request field, so the code comments say the check reads it as the decoders see it.
+
+No output prints a value. Each check has default severity `warn` and can be set to `fail` in `options.builtins`.
+
+### Upgrading from 0.9
+
+- **Four new built-in names.** `consentModeOrder`, `consentStateMismatch`, `doubleSend` and `clickIdHandover` are accepted in `options.builtins`. Their default is `warn`, so no run starts to fail.
+- **New entries in results.** A run that has input for one of them gets a new entry in `results`, in `--json` and in the report. A script that counts `results` sees more entries on those runs.
+- **One new scenario option.** `consentMode` is a scenario option and is not accepted in `config.yml`. A scenario that does not set it is not changed.
+- **The record stays at schema version 5.** No field is added. A baseline made by 0.9 reads as before.
+
+### Known in 0.10.0-rc.1
+
+Issues still open that you can meet, in addition to those in 0.9.2:
+
+- #931: a default pushed after `gtm.js`, and a hit sent on a later page before the CMP restores the stored update, are not judged.
+- #932: a granted hit after a reject whose denial is a default push only is not judged. Whether a CMP template API or TCF raises consent outside the `dataLayer` is not yet known.
+- #933: `google-ads` pairs, and `ga4` pairs from two frames with different client IDs, are not judged.
+- #935, #938 and #939 (value classes in `dataLayer` shapes, linking a push to its hits, and comparing values of non-identity keys) are not built.
+- There is no user event map for `doubleSend`, no click IDs read from cookies, no emulated visitor region, no `wait_for_update` value check and no check per GTM container.
+- The `doubleSend` and update windows are fixed at 1000 ms and 2000 ms.
+- #1683: an update push more than 2 s after the banner action is not judged for the update gap.
+- #1684: `consentModeOrder` passes saying the setup was found when nothing was compared.
+- #1688: `fbc` is compared as a whole string, so one click with two creation times warns.
+
 ## 0.9.2
 
 `npm i -g tagreeve` installs this release. 0.9.2 is a patch release after 0.9.1. It has no new command, option or record field. The record stays at schema version 5. A 0.9.1 record reads as before.
