@@ -376,3 +376,99 @@ describe('the scenario', () => {
     expect(results(records, 'start: /\noptions:\n  builtins: { doubleSend: fail }')[0]!.severity).toBe('fail');
   });
 });
+
+describe('gtag consent-update resend', () => {
+  const withRaw = (gcs: string, gcd: string): Hit['consent'] => ({ ...consent, raw: { gcs, gcd } });
+  const stamped = (t: number, gcs: string, gcd: string, reqOver: Partial<Request> = {}, vendor: 'ga4' | 'meta' = 'ga4') => {
+    const s = ga4(t, SUB, { event: 'page_view', consent: withRaw(gcs, gcd), reqOver });
+    return vendor === 'meta' ? { ...s, hit: { ...s.hit, vendor: 'meta' as const } } : s;
+  };
+  const G = (gcs: string, gcd: string, extra = '') => ({ url: `https://www.google-analytics.com/g/collect?v=2&tid=${TID}&cid=${CID}&en=page_view&gcs=${gcs}&gcd=${gcd}${extra}` });
+  const NOT = ['G100', 'G111', '13p3p3p2p5l1', '13r3r3r2r5l1', 'gcs', 'gcd', 'gcu'];
+  const recs = (a: Sent, b: Sent) => [a.req, a.hit, b.req, b.hit];
+  const noLeak = (records: unknown[]) => {
+    const text = results(records).map((r) => r.message + JSON.stringify(r.evidence)).join('');
+    for (const n of NOT) expect(text).not.toContain(n);
+  };
+
+  test('the gtag pair after an accept, with gcu=1 and new gcs and gcd, is not a double send and passes', () => {
+    const a = stamped(1000, 'G100', '13p3p3p2p5l1', G('G100', '13p3p3p2p5l1'));
+    const b = stamped(1150, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1', '&gcu=1'));
+    expect(results(recs(a, b)).map((r) => r.pass)).toEqual([true]);
+    noLeak(recs(a, b));
+  });
+
+  test('gcu=1 on one hit with equal gcs and gcd is not a double send', () => {
+    const a = stamped(1000, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1'));
+    const b = stamped(1150, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1', '&gcu=1'));
+    expect(results(recs(a, b)).map((r) => r.pass)).toEqual([true]);
+  });
+
+  test('a param named xgcu=1 is not gcu', () => {
+    const a = stamped(1000, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1'));
+    const b = stamped(1150, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1', '&xgcu=1'));
+    expect(failing(recs(a, b))).toHaveLength(1);
+    noLeak(recs(a, b));
+  });
+
+  test('different gcs only, or different gcd only, is not a double send', () => {
+    for (const [x, y] of [[['G100', '13r3r3r2r5l1'], ['G111', '13r3r3r2r5l1']], [['G111', '13p3p3p2p5l1'], ['G111', '13r3r3r2r5l1']]] as const) {
+      const a = stamped(1000, x[0], x[1], G(x[0], x[1]));
+      const b = stamped(1150, y[0], y[1], G(y[0], y[1]));
+      expect(results(recs(a, b)).map((r) => r.pass)).toEqual([true]);
+    }
+  });
+
+  test('equal gcs and gcd and no gcu still warns', () => {
+    const a = stamped(1000, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1'));
+    const b = stamped(1150, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1'));
+    expect(failing(recs(a, b))).toHaveLength(1);
+    noLeak(recs(a, b));
+  });
+
+  test('the consent rule applies to ga4 only: a meta pair with different gcs still warns', () => {
+    const a = stamped(1000, 'G100', '13r3r3r2r5l1', G('G100', '13r3r3r2r5l1'), 'meta');
+    const b = stamped(1150, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1'), 'meta');
+    expect(failing(recs(a, b))).toHaveLength(1);
+  });
+
+  test('gcu=1 in the URL of a batched request, and behind the Stape loader, is read and not paired', () => {
+    const body = `en=page_view&cid=${CID}\nen=page_view&cid=${CID}`;
+    const batch = (extra: string) => {
+      const req = request(1000, { method: 'POST', resourceType: 'fetch', url: `https://www.google-analytics.com/g/collect?v=2&tid=${TID}${extra}`, postData: body, frame: SUB });
+      const hit = () => ({ ...ga4(1000, SUB, { event: 'page_view' }).hit, requestId: req.id });
+      return [req, hit(), hit()];
+    };
+    expect(failing(batch(''))).toHaveLength(1);
+    expect(results(batch('&gcu=1')).map((r) => r.pass)).toEqual([true]);
+
+    const wrap = (extra: string) => `http://127.0.0.1:4000/pwstape?pk=${encodeURIComponent(Buffer.from(`/g/collect?v=2&tid=${TID}&cid=${CID}&en=page_view${extra}`).toString('base64'))}`;
+    const a = stamped(1000, 'G111', '13r3r3r2r5l1', { url: wrap(''), resourceType: 'fetch' });
+    const b = (extra: string) => stamped(1150, 'G111', '13r3r3r2r5l1', { url: wrap(extra), resourceType: 'fetch' });
+    expect(failing(recs(a, b('')))).toHaveLength(1);
+    expect(results(recs(a, b('&gcu=1'))).map((r) => r.pass)).toEqual([true]);
+  });
+});
+
+describe('a batched request with a line that has no event', () => {
+  const base = `https://www.google-analytics.com/g/collect?v=2&tid=${TID}`;
+  const batch = (body: string, hitEvents: (string | null)[], url = base) => {
+    const req = request(1000, { method: 'POST', resourceType: 'fetch', url, postData: body, frame: SUB });
+    const hits = hitEvents.map((event) => ({ ...ga4(1000, SUB, { event }).hit, requestId: req.id }));
+    return [req, ...hits];
+  };
+  const single = (cid: string) => {
+    const s = ga4(1300, MAIN, { event: 'page_view', cid });
+    return [s.req, s.hit];
+  };
+
+  test('a gcu=1 line with no event before a page_view does not make the page_view a consent update', () => {
+    const records = [...batch(`gcu=1\nen=page_view&cid=${CID}`, [null, 'page_view']), ...single(CID)];
+    expect(failing(records)).toHaveLength(1);
+  });
+
+  test('the cid of a line with no event does not become the cid of the page_view after it', () => {
+    const records = [...batch(`cid=999000111.1700000009\nen=page_view&cid=${CID}`, [null, 'page_view']), ...single(CID)];
+    expect(failing(records)).toHaveLength(1);
+  });
+});

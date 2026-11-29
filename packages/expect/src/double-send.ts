@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { DataLayerEvent, Hit, Request, RequestFrame } from '@tagreeve/core';
-import { ga4HitIds, guardFieldName } from '@tagreeve/decoders';
+import { ga4HitConsentUpdates, ga4HitIds, guardFieldName } from '@tagreeve/decoders';
 import { pageLoadTimes, type VisitStart } from './document.ts';
 import { mappedEventName } from './event-map.ts';
 
@@ -29,6 +29,8 @@ interface Candidate {
   hit: Hit;
   frame: RequestFrame;
   cid: string | undefined;
+  /** A ga4 hit that gtag resent after a consent update. */
+  update: boolean;
 }
 
 interface Group {
@@ -73,7 +75,7 @@ function list(names: readonly string[]): string {
 export function doubleSend({ dataLayer, hits, requests, visits }: DoubleSendInput): DoubleSend | undefined {
   const byRequest = new Map<string, Hit[]>();
   for (const hit of hits) {
-    if (!(hit.vendor in TAG_KEYS) || hit.event === null) continue;
+    if (!(hit.vendor in TAG_KEYS)) continue;
     byRequest.set(hit.requestId, [...(byRequest.get(hit.requestId) ?? []), hit]);
   }
 
@@ -82,7 +84,10 @@ export function doubleSend({ dataLayer, hits, requests, visits }: DoubleSendInpu
     const req = requests.get(requestId);
     if (!req?.frame) continue;
     const ids = own[0]!.vendor === 'ga4' ? ga4HitIds(req) : [];
+    const updates = own[0]!.vendor === 'ga4' ? ga4HitConsentUpdates(req) : [];
+    // Every decoded hit stays in `own`, so index i matches line i of the readers. Hits with no event are skipped here.
     own.forEach((hit, i) => {
+      if (hit.event === null) return;
       const cid = ids[i]?.cid;
       if (hit.vendor === 'ga4' && !cid) return;
       const name = mappedEventName(hit.event!);
@@ -90,7 +95,7 @@ export function doubleSend({ dataLayer, hits, requests, visits }: DoubleSendInpu
       const key = JSON.stringify([hit.vendor, rawTag ?? null, name, cid ?? null]);
       const tag = rawTag !== undefined && TAG_ID[hit.vendor]!.test(rawTag) ? rawTag : undefined;
       const group = groups.get(key) ?? { vendor: hit.vendor, tag, name, hits: [] };
-      group.hits.push({ hit, frame: req.frame!, cid });
+      group.hits.push({ hit, frame: req.frame!, cid, update: updates[i] === true });
       groups.set(key, group);
     });
   }
@@ -108,6 +113,10 @@ export function doubleSend({ dataLayer, hits, requests, visits }: DoubleSendInpu
   const pairable = (a: Candidate, b: Candidate) => {
     if (b.hit.t - a.hit.t > WINDOW_MS) return false;
     if (a.frame.page !== undefined && b.frame.page !== undefined && a.frame.page !== b.frame.page) return false;
+    if (a.hit.vendor === 'ga4') {
+      if (a.update || b.update) return false;
+      if (a.hit.consent.raw.gcs !== b.hit.consent.raw.gcs || a.hit.consent.raw.gcd !== b.hit.consent.raw.gcd) return false;
+    }
     return sameParams(a.hit.params, b.hit.params) && !loadBetween(a, b);
   };
 
