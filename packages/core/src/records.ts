@@ -339,6 +339,8 @@ export interface ConsentEpoch {
   outcome?: 'granted' | 'denied' | 'mixed';
   /** The Consent Mode state in the epoch, which may be mixed. In the undecided epoch it is the default. */
   state: ConsentState;
+  /** On an epoch backed by a banner action, when the action started on the shared clock. `startT` is its end, or the paired Consent Mode update when that comes first. Absent on the undecided epoch and on an epoch with no banner action. */
+  decisionT?: number;
 }
 
 export interface CheckpointCookie {

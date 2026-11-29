@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Consent update gap</title>
+</head>
+<body>
+<h1>Consent update gap</h1>
+<p>Pushes a <code>consent default</code> that denies all four signals and a <code>config</code> command for the fake tag <code>G-PWTEST0001</code>. It sends no hit at load. The accept handler sends one GA4 <code>page_view</code> image hit with a denied <code>gcs</code> and <code>gcd</code>, and pushes a <code>consent update</code> that grants all four signals about 600 ms after the click. With <code>hit=sync</code> the hit is sent inside the handler. With <code>hit=delay</code> it is sent 100 ms after the click. With <code>hit=after</code> it is sent after the update push.</p>
+<div id="pw-consent-banner">
+  <p>We use cookies for analytics and ads.</p>
+  <button id="pw-accept" type="button">Accept</button>
+  <button id="pw-reject" type="button">Reject</button>
+</div>
+<script>
+var q = new URLSearchParams(location.search);
+window.dataLayer = window.dataLayer || [];
+window.gtag = function () { window.dataLayer.push(arguments); };
+var denied = { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
+var granted = { ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' };
+gtag('consent', 'default', denied);
+gtag('config', 'G-PWTEST0001', { send_page_view: false });
+
+function sendHit() {
+  new Image().src = 'https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=7777777777.8888888888&en=page_view&gcs=G100&gcd=11p1p1p1p5';
+}
+
+var when = q.get('hit') || 'sync';
+document.getElementById('pw-accept').addEventListener('click', function () {
+  document.getElementById('pw-consent-banner').hidden = true;
+  if (when === 'sync') sendHit();
+  if (when === 'delay') setTimeout(sendHit, 100);
+  setTimeout(function () {
+    gtag('consent', 'update', granted);
+    if (when === 'after') setTimeout(sendHit, 50);
+  }, 600);
+});
+document.getElementById('pw-reject').addEventListener('click', function () { document.getElementById('pw-consent-banner').hidden = true; });
+</script>
+</body>
+</html>
