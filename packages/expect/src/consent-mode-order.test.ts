@@ -220,17 +220,32 @@ describe('update gap', () => {
 
   test('a hit before decisionT does not warn', () => {
     const eps = decision(1150, 'accept', { decisionT: 1100 });
-    expect(must(judge({ dataLayer: dataLayer(1700), hits: [hit(1099, { analytics: 'denied' }, { gcd: '13p3p3p3p5' })], epochs: eps })).pass).toBe(true);
+    const h = hit(1099, { analytics: 'denied' }, { gcd: '13p3p3p3p5' });
+    const u = update(1700);
+    expect(h.t).toBeLessThan(eps[1]!.decisionT!);
+    expect(u.args[0]).toBe('consent');
+    expect(must(judge({ dataLayer: [dflt(100), config(110), u], hits: [h], epochs: eps })).pass).toBe(true);
   });
 
   test('a non-Google hit in the click window does not warn', () => {
     const eps = decision(1150, 'accept', { decisionT: 1100 });
-    expect(must(judge({ dataLayer: dataLayer(1700), hits: [hit(1120, { analytics: 'denied' }, { vendor: 'meta' })], epochs: eps })).pass).toBe(true);
+    const h = hit(1120, { analytics: 'denied' }, { vendor: 'meta' });
+    const u = update(1700);
+    expect(h.vendor).toBe('meta');
+    expect(h.t).toBeGreaterThanOrEqual(eps[1]!.decisionT!);
+    expect(h.t).toBeLessThan(eps[1]!.startT);
+    expect(u.args[0]).toBe('consent');
+    expect(must(judge({ dataLayer: [dflt(100), config(110), u], hits: [h], epochs: eps })).pass).toBe(true);
   });
 
   test('an epoch without decisionT counts only hits at or after startT', () => {
     const eps = decision(1150, 'accept');
-    expect(must(judge({ dataLayer: dataLayer(1700), hits: [hit(1120, { analytics: 'denied' }, { gcd: '13p3p3p3p5' })], epochs: eps })).pass).toBe(true);
+    const h = hit(1120, { analytics: 'denied' }, { gcd: '13p3p3p3p5' });
+    const u = update(1700);
+    expect(eps[1]!.decisionT).toBeUndefined();
+    expect(h.t).toBeLessThan(eps[1]!.startT);
+    expect(u.args[0]).toBe('consent');
+    expect(must(judge({ dataLayer: [dflt(100), config(110), u], hits: [h], epochs: eps })).pass).toBe(true);
   });
 
   test('the same hit after the update does not warn', () => {
