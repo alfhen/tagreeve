@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.10.0-rc.3
+
+`npm i -g tagreeve@next` installs this release candidate. 0.10.0-rc.3 fixes three bugs found in the rc.2 field test. It has no new command or option. The record stays at schema version 5. An rc.2 record reads as before.
+
+### Fixes in 0.10.0-rc.3
+
+- An undeclared `{name}` inside a variable value that a `start` or a `visit` reaches now exits 2 before the recorder starts. In 0.9.2 it only warned (#1693, #1698).
+- `doubleSend` warns when two equal GA4 hits both carry `gcu=1`. They are a double send as before. Only a pair that differs in `gcu`, `gcs` or `gcd` is left out. No value is printed (#1694, #1699).
+- `consentModeOrder` counts a denied Google hit sent inside the banner click handler in the update gap. A consent epoch has a new optional field `decisionT`, the time the click handler started. The record stays at schema version 5, and a record without the field reads as before. The `says` and `An accept` wording of the check messages is also fixed (#1692, #1700).
+
+### Upgrading from 0.10.0-rc.2
+
+- **An undeclared `{name}` in a variable value now exits 2 where 0.9.2 only warned.** This turns a warning into an error for a run whose `start` or `visit` reaches such a value. Declare the name in `vars`, or remove the braces. A run that did not reach the value is not changed.
+- **A new optional epoch field.** `decisionT` can be present on a consent epoch. A script that reads epochs and rejects unknown fields sees it.
+
+### Known in 0.10.0-rc.3
+
+Issues still open that you can meet, in addition to those in 0.10.0-rc.1 below:
+
+- #1683: an update push more than 2 s after the banner action is not judged for the update gap.
+- #1684: `consentModeOrder` passes saying the setup was found when nothing was compared.
+- #1688: `fbc` is compared as a whole string, so one click with two creation times warns.
+
 ## 0.10.0-rc.2
 
 `npm i -g tagreeve@next` installs this release candidate. 0.10.0-rc.2 fixes two bugs found in the rc.1 field test. It has no new command or option. The record stays at schema version 5. An rc.1 record reads as before.
