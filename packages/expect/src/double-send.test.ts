@@ -410,6 +410,7 @@ describe('gtag consent-update resend', () => {
     const f = failing(recs(a, b));
     expect(f).toHaveLength(1);
     expect(f[0]!.severity).toBe('warn');
+    expect([...f[0]!.evidence].sort()).toEqual([a.hit.id, b.hit.id].sort());
     noLeak(recs(a, b));
   });
 
