@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildSummary } from '../packages/cli/src/summary.ts';
 import { createIdentity, hashEmail, hashPhone, normalizePhone } from '../packages/core/src/identity.ts';
 import type { Hit, Request, Run, TagreeveRecord } from '../packages/core/src/records.ts';
-import { readRun, type RunRecords } from '../packages/core/src/store.ts';
+import { jsonLine, readRun, type RunRecords } from '../packages/core/src/store.ts';
 import { STORY_HOST } from '../site/src/lib/demo-data.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -173,7 +173,7 @@ const DEMO_DATE = '2026-01-15';
 
 const fixDate = (text: string) => text.replace(/tagreeve\/runs\/\d{4}-\d{2}-\d{2}\//g, `tagreeve/runs/${DEMO_DATE}/`);
 
-const toJsonl = (records: TagreeveRecord[]) => records.map((r) => JSON.stringify(r)).join('\n') + '\n';
+const toJsonl = (records: TagreeveRecord[]) => records.map((r) => jsonLine(r)).join('');
 
 /** The first result of the summary that `tagreeve run --json` prints for this record, as `jq '.results[0]'` shows it. */
 export function firstJsonResult(records: RunRecords, path: string): string {

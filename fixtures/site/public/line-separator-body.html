@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Line separator body</title>
+</head>
+<body>
+<h1>Line separator body</h1>
+<p>On load the page posts a text body that holds the Unicode paragraph separator to replay.tagreeve.invalid.</p>
+<script>
+  fetch('https://replay.tagreeve.invalid/collect', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body: 'before' + String.fromCharCode(0x2029) + 'after',
+  }).catch(function () {});
+</script>
+</body>
+</html>

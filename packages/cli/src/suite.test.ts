@@ -708,6 +708,20 @@ test('labelRecord writes the label, the store and the variant on the run line an
   expect(await readFile(plain, 'utf8')).toBe(before);
 });
 
+test('labelRecord writes U+2028 and U+2029 in the run line as escapes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pw-label-sep-'));
+  const path = join(root, 'a.jsonl');
+  const LS = String.fromCharCode(0x2028);
+  const PS = String.fromCharCode(0x2029);
+  await writeFile(path, `${JSON.stringify({ type: 'run', id: 'run_1', scenario: 's' })}\n{"type":"step","id":"step_1"}\n`);
+  await labelRecord(path, { label: `a${LS}b${PS}c`, out: root, site: 'https://x.example.com' });
+  const text = await readFile(path, 'utf8');
+  expect(text).not.toContain(LS);
+  expect(text).not.toContain(PS);
+  expect(text).toContain('a\\u2028b\\u2029c');
+  expect(JSON.parse(text.split('\n')[0]!)).toMatchObject({ label: `a${LS}b${PS}c` });
+});
+
 const OPTS = 'options:\n  withdrawWith: "#pw-cookie-settings"\n';
 const consentScenario = (first = 'accept', options = OPTS, rules = '    - vendor: ga4\n') =>
   `start: /\n${options}steps:\n  - consent: ${first}\n  - visit: /\nexpect:\n  must:\n${rules}  mustNot: []\n`;
