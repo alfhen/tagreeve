@@ -44,6 +44,8 @@ interface Change {
   label: EpochLabel;
   /** Backed by a banner event, so it is a visitor decision even when the state does not change. */
   decision: boolean;
+  /** Start of the backing banner action. */
+  decisionT?: number;
 }
 
 /** The latest banner that started at or before the update and whose window is still open, else the earliest one just after it. */
@@ -77,6 +79,7 @@ function mergeChanges(
       state: own[own.length - 1]?.state ?? stateOf(banner.action),
       label: labelOf(stateOf(banner.action)),
       decision: true,
+      decisionT: banner.t,
     });
   });
   return changes.sort((a, b) => a.t - b.t);
@@ -91,7 +94,7 @@ function mergeChanges(
  * Each banner action defines a window [t - lead, tEnd + after]. Consent Mode updates inside it
  * belong to that decision. Its epoch starts at the earliest of the action end and those updates,
  * is labelled by the action, and takes the last Consent Mode state in the window (the action's
- * own state when no update came). Updates outside every window that change state start their
+ * own state when no update came). The epoch also records `decisionT`, the start of the action. Updates outside every window that change state start their
  * own epoch with source consentMode. While undecided, such an update that grants nothing only
  * updates the undecided state and starts no epoch.
  * An epoch after the undecided one is labelled `withdrawn` when it denies a signal that an earlier
@@ -133,7 +136,7 @@ export function buildEpochs(
     if (!change.decision && sameState) continue;
     if (sameState && current.label === label) continue;
     current.endT = change.t;
-    epochs.push({ startT: change.t, endT: null, source: change.source, state: change.state, label });
+    epochs.push({ startT: change.t, endT: null, source: change.source, state: change.state, label, ...(change.decisionT === undefined ? {} : { decisionT: change.decisionT }) });
   }
   return markWithdrawals(epochs);
 }

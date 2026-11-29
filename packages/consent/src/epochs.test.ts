@@ -99,6 +99,29 @@ describe('buildEpochs', () => {
     ]);
   });
 
+  test('the epoch a banner action starts holds the action start as decisionT and the undecided epoch has none', () => {
+    const modes = consentModeChanges([push(10, 'default', denied), push(1700, 'update', granted)]);
+    const epochs = buildEpochs([{ t: 1100, tEnd: 1150, action: 'accept' }], modes, { startT: 0 });
+    expect(epochs.map((e) => [e.startT, e.endT, e.source, e.label])).toEqual([
+      [0, 1150, 'start', 'undecided'],
+      [1150, null, 'banner', 'granted'],
+    ]);
+    expect(epochs[1]?.decisionT).toBe(1100);
+    expect('decisionT' in epochs[0]!).toBe(false);
+  });
+
+  test('decisionT is the action start when an update starts the epoch', () => {
+    const modes = consentModeChanges([push(10, 'default', denied), push(1900, 'update', granted)]);
+    const epochs = buildEpochs([{ t: 1100, tEnd: 1905, action: 'accept' }], modes, { startT: 0 });
+    expect(epochs[1]).toMatchObject({ startT: 1900, source: 'consentMode', decisionT: 1100 });
+  });
+
+  test('an epoch with no banner action has no decisionT', () => {
+    const modes = consentModeChanges([push(10, 'default', denied), push(500, 'update', granted)]);
+    const epochs = buildEpochs([], modes, { startT: 0 });
+    expect(epochs.some((e) => 'decisionT' in e)).toBe(false);
+  });
+
   test('reject starts at the update when it comes first', () => {
     const modes = consentModeChanges([push(10, 'default', denied), push(1090, 'update', denied)]);
     const epochs = buildEpochs([{ t: 1100, action: 'reject' }], modes, { startT: 0 });
