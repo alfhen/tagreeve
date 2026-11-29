@@ -270,19 +270,28 @@ export class ConsentDriver {
       return state.resultSeq > before ? state.result : undefined;
     }, timeoutMs);
     // The end is read on the page clock too: mixing the host clock with t could put it before a hit sent inside the message.
-    let tEnd = t + (Date.now() - sentAt);
-    try {
-      const pageEnd = (await shownFrame.evaluate('performance.timeOrigin + performance.now()')) as number;
-      tEnd = Math.max(tEnd, pageEnd);
-    } catch {
-      // The frame is gone after a navigation, so the main frame's page clock gives the end, and the host-clock end stands if that fails too.
+    const hostEnd = t + (Date.now() - sentAt);
+    const readPageEnd = async (): Promise<number> => {
       try {
-        const mainEnd = (await shownFrame.page().mainFrame().evaluate('performance.timeOrigin + performance.now()')) as number;
-        tEnd = Math.max(tEnd, mainEnd);
+        return Math.max(hostEnd, (await shownFrame.evaluate('performance.timeOrigin + performance.now()')) as number);
       } catch {
-        // The page is gone too.
+        // The frame is gone after a navigation, so the main frame's page clock gives the end, and the host-clock end stands if that fails too.
+        try {
+          return Math.max(hostEnd, (await shownFrame.page().mainFrame().evaluate('performance.timeOrigin + performance.now()')) as number);
+        } catch {
+          return hostEnd;
+        }
       }
-    }
+    };
+    // A busy page can leave the read pending, so the end waits a short while at most and then the host-clock end stands.
+    let timer: NodeJS.Timeout | undefined;
+    const tEnd = await Promise.race([
+      readPageEnd(),
+      new Promise<number>((resolve) => {
+        timer = setTimeout(() => resolve(hostEnd), 500);
+      }),
+    ]);
+    clearTimeout(timer);
     return {
       ...base,
       result: reported ? 'ok' : 'failed',
