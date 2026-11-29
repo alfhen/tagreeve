@@ -1,6 +1,6 @@
 import { newId, type Request } from '@tagreeve/core';
 import { expect, test } from 'vitest';
-import { decodeRequest, decoders, ga4HitIds, gcdLetters, gcdSignals, isCollectionEndpoint, isSandboxPageUrl, sameGcdState } from './index.ts';
+import { decodeRequest, decoders, ga4HitConsentUpdates, ga4HitIds, gcdLetters, gcdSignals, isCollectionEndpoint, isSandboxPageUrl, sameGcdState } from './index.ts';
 
 const PAGE = 'http://localhost:3000/products/fake-tee';
 const SANDBOX = 'http://localhost:3000/web-pixels@0.0.0-fixture/sandbox/modern/';
@@ -317,3 +317,16 @@ test('ga4ClickIds returns one gclid per line and decode output is unchanged', ()
   expect(decodeRequest(r)[0]!.ids).toEqual({ client_id: true });
 });
 import { ga4ClickIds } from './index.ts';
+
+test('ga4HitConsentUpdates reads gcu=1 per hit in decode order, from the URL or a line, and behind the Stape loader', () => {
+  const body = [`en=page_view&cid=${FAKE_CID}`, `en=page_view&cid=${FAKE_CID}&gcu=1`, 'en=scroll'].join('\n');
+  const r = req(`https://region1.google-analytics.com/g/collect?${BASE}`, { method: 'POST', postData: body });
+  expect(ga4HitConsentUpdates(r)).toEqual([false, true, false]);
+  expect(ga4HitConsentUpdates(req(`https://region1.google-analytics.com/g/collect?${BASE}&gcu=1`, { method: 'POST', postData: 'en=a\nen=b' }))).toEqual([true, true]);
+  expect(ga4HitConsentUpdates(req(`https://region1.google-analytics.com/g/collect?${BASE}&xgcu=1`))).toEqual([false]);
+  const inner = `/g/collect?v=2&tid=G-PWTEST0001&cid=${FAKE_CID}&en=page_view&gcu=1`;
+  const wrapped = req(`http://127.0.0.1:4000/pwstape?pk=${encodeURIComponent(Buffer.from(inner).toString('base64'))}`, { resourceType: 'fetch' });
+  expect(ga4HitConsentUpdates(wrapped)).toEqual([true]);
+  expect(ga4HitConsentUpdates(req('https://example.com/other?gcu=1'))).toEqual([]);
+  expect(ga4HitConsentUpdates(req('not a url'))).toEqual([]);
+});

@@ -143,6 +143,13 @@ export function ga4HitIds(req: Request): Ga4HitIds[] {
   return eventLines(real).map((p) => ({ cid: p.get('cid') || undefined, sid: p.get('sid') || undefined }));
 }
 
+/** Whether each hit `decode` returns for `req` carries `gcu=1`, in the same order. gtag sends `gcu=1` on the resend that follows a consent update. */
+export function ga4HitConsentUpdates(req: Request): boolean[] {
+  const real = isGa4Collect(req) ? req : unwrapStapeLoader(req);
+  if (!real || !isGa4Collect(real)) return [];
+  return eventLines(real).map((p) => p.get('gcu') === '1');
+}
+
 /** The `gclid` of each hit `decode` returns for `req`, in the same order. The page URL sent as `dl` is not read, only the `gclid` field. The name `gclid` comes from auto-tagging (https://support.google.com/google-ads/answer/3095550). Google does not document `gclid` as a field of the request. */
 export function ga4ClickIds(req: Request): ClickIds[] {
   const real = isGa4Collect(req) ? req : unwrapStapeLoader(req);
