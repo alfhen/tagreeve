@@ -306,13 +306,13 @@ export async function executeRun(spec: RunSpec, rawIo: Io): Promise<RunOutcome> 
     try {
       const filled = fillVars(text, parsed.vars);
       if (place === 'start') filledStart = filled;
-      for (const [variable, name] of undeclaredInValues(text, parsed.vars)) undeclared.push(`Warning: variable ${variable} holds {${name}}, which no variable declares (${place}).\n`);
+      for (const [variable, name] of undeclaredInValues(text, parsed.vars)) undeclared.push(`${place}: variable ${variable} uses {${name}} but vars has no "${name}".\n`);
     } catch (error) {
       if (!(error instanceof VarCycleError)) throw error;
       return failed(`${place}: ${error.message}. Break the cycle.\n`);
     }
   }
-  for (const line of undeclared) io.stderr(line);
+  if (undeclared.length) return failed(undeclared.join(''));
 
   if (parsed.options.canaries) {
     const held = queryNames(filledStart);
