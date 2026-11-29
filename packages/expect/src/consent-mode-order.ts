@@ -141,6 +141,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
   const grants = (e: ConsentEpoch) => CONSENT_SIGNALS.some((s) => e.state[FIELD_OF[s]] === 'granted');
 
   // Rule 2: a hit between the decision and the update push of the main frame.
+  // The decision starts with the click, so a hit sent inside the click handler counts: decisionT is read here only.
   for (const epoch of decided) {
     if (mainUpdates.length === 0) {
       if (grants(epoch)) notes.add(NO_UPDATE);
@@ -150,14 +151,14 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
     if (!update) continue;
     const late = new Map<Hit, ConsentSignal[]>();
     for (const hit of google) {
-      if (hit.t < epoch.startT || hit.t >= update.t) continue;
+      if (hit.t < Math.min(epoch.decisionT ?? epoch.startT, epoch.startT) || hit.t >= update.t) continue;
       const denied = CONSENT_SIGNALS.filter((s) => epoch.state[FIELD_OF[s]] === 'granted' && hit.consent[FIELD_OF[s]] === 'denied');
       if (denied.length > 0) late.set(hit, denied);
     }
     if (late.size === 0) continue;
     const signals = namesOf([...late.values()].flat());
     findings.push({
-      text: `${late.size} Google hit${late.size === 1 ? ' was' : 's were'} sent after the decision and before the update push of the main frame, and say ${list(signals)} denied where the decision grants ${signals.length === 1 ? 'it' : 'them'}.`,
+      text: `${late.size} Google hit${late.size === 1 ? ' was' : 's were'} sent after the decision and before the update push of the main frame, and ${late.size === 1 ? 'says' : 'say'} ${list(signals)} denied where the decision grants ${signals.length === 1 ? 'it' : 'them'}.`,
       evidence: [...[...late.keys()].map((h) => h.id), update.id],
     });
   }
@@ -241,7 +242,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       if (wrong.length === 0) return;
       const what = outcome === 'denied' ? 'reject' : 'accept';
       findings.push({
-        text: `After the ${what} the main frame state is not what the scenario states: ${list(wrong.map((s) => `${s} is ${state[FIELD_OF[s]]}`))}. A ${what} should ${outcome === 'denied' ? 'deny all four signals' : `grant ${list(namesOf(accepted))} and keep the others as the default`}.`,
+        text: `After the ${what} the main frame state is not what the scenario states: ${list(wrong.map((s) => `${s} is ${state[FIELD_OF[s]]}`))}. ${what === 'accept' ? 'An' : 'A'} ${what} should ${outcome === 'denied' ? 'deny all four signals' : `grant ${list(namesOf(accepted))} and keep the others as the default`}.`,
         evidence: [update.id, ...new Set(wrong.map((s) => setBy[FIELD_OF[s]]?.id).filter((id): id is string => id !== undefined))],
       });
     });

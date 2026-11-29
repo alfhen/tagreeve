@@ -188,6 +188,51 @@ describe('update gap', () => {
     expect(r.message).toContain('analytics_storage');
   });
 
+  test('a hit inside the click, between decisionT and startT, warns and says it in the singular', () => {
+    const eps = decision(1150, 'accept', { decisionT: 1100 });
+    const h = hit(1120, { analytics: 'denied' }, { gcd: '13p3p3p3p5' });
+    const r = must(judge({ dataLayer: dataLayer(1700), hits: [h], epochs: eps }));
+    expect(r.pass).toBe(false);
+    expect(r.evidence).toContain(h.id);
+    expect(r.message).toContain('1 Google hit was sent');
+    expect(r.message).toContain(' and says analytics_storage denied');
+  });
+
+  test('a hit at exactly decisionT counts', () => {
+    const eps = decision(1150, 'accept', { decisionT: 1100 });
+    const r = must(judge({ dataLayer: dataLayer(1700), hits: [hit(1100, { analytics: 'denied' }, { gcd: '13p3p3p3p5' })], epochs: eps }));
+    expect(r.pass).toBe(false);
+  });
+
+  test('two hits agree in number', () => {
+    const r = must(judge({ dataLayer: dataLayer(1700), hits: [hit(1200, { analytics: 'denied' }, { gcd: '13p3p3p3p5' }), hit(1210, { analytics: 'denied' }, { gcd: '13p3p3p3p5' })], epochs: decision(1150, 'accept', { decisionT: 1100 }) }));
+    expect(r.message).toContain('2 Google hits were sent');
+    expect(r.message).toContain(' and say analytics_storage denied');
+  });
+
+  test('the state-after-decision message reads An accept and A reject', () => {
+    const acc = must(judge({ dataLayer: dataLayer(1700), epochs: decision(1150, 'accept'), expected: { accept: ['analytics_storage'] } }));
+    expect(acc.message).toContain('An accept should grant analytics_storage');
+    const keep = { ...signals('denied'), ad_storage: 'granted' };
+    const rej = must(judge({ dataLayer: [dflt(100, {}, signals('granted')), config(110), update(1700, {}, keep)], epochs: decision(1150, 'reject'), expected: { default: 'granted' } }));
+    expect(rej.message).toContain('A reject should deny all four signals');
+  });
+
+  test('a hit before decisionT does not warn', () => {
+    const eps = decision(1150, 'accept', { decisionT: 1100 });
+    expect(must(judge({ dataLayer: dataLayer(1700), hits: [hit(1099, { analytics: 'denied' }, { gcd: '13p3p3p3p5' })], epochs: eps })).pass).toBe(true);
+  });
+
+  test('a non-Google hit in the click window does not warn', () => {
+    const eps = decision(1150, 'accept', { decisionT: 1100 });
+    expect(must(judge({ dataLayer: dataLayer(1700), hits: [hit(1120, { analytics: 'denied' }, { vendor: 'meta' })], epochs: eps })).pass).toBe(true);
+  });
+
+  test('an epoch without decisionT counts only hits at or after startT', () => {
+    const eps = decision(1150, 'accept');
+    expect(must(judge({ dataLayer: dataLayer(1700), hits: [hit(1120, { analytics: 'denied' }, { gcd: '13p3p3p3p5' })], epochs: eps })).pass).toBe(true);
+  });
+
   test('the same hit after the update does not warn', () => {
     const h = { ...slow(), t: 1400 };
     const u = update(1300);

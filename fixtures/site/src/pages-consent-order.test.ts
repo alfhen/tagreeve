@@ -55,3 +55,14 @@ describe('/consent-mode-order', () => {
     for (const id of ids) expect(['G-PWTEST0001', 'AW-000000001', 'GTM-PWTEST1', 'GTM-PWNOVER']).toContain(id);
   });
 });
+
+describe('/consent-update-gap', () => {
+  test.each(['', '?hit=sync', '?hit=delay', '?hit=after'])('%s is served and sends no hit at load', async (query) => {
+    const res = await fetch(`${site.url}/consent-update-gap${query}`);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('id="pw-accept"');
+    expect(html).toContain("q.get('hit')");
+    expect(html.match(/G-[A-Z0-9]+/g)?.every((id) => id === 'G-PWTEST0001')).toBe(true);
+  });
+});

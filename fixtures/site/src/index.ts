@@ -92,6 +92,7 @@ const pages: Record<string, string> = {
   '/meta-early-ids': 'meta-early-ids.html',
   '/consent-mode-hits': 'consent-mode-hits.html',
   '/consent-mode-order': 'consent-mode-order.html',
+  '/consent-update-gap': 'consent-update-gap.html',
   '/consent-state-mismatch': 'consent-state-mismatch.html',
   '/consent-state-mismatch-frame': 'consent-state-mismatch-frame.html',
   '/double-send': 'double-send.html',
