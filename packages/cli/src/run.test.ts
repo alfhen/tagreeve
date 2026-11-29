@@ -508,6 +508,7 @@ test('only a variable that supplies the start and holds the placeholder is named
   const un = await warnRun('start: "{path}"\nvars:\n  path: /c/plain\n  spare: /s/{nope}\n', WAIT);
   expect(un.seen!.vars.spare).toContain('{nope}');
   expect(un.err).not.toContain('uses {');
+  // Code 2 comes from the mocked recorder failing in warnRun. The run started, so the check did not stop it.
   expect(un.code).toBe(2);
   const head = 'start: "{a}"\nvars:\n  a: "{b}"\n  b: /x/{nope}\n';
   const nested = await warnRun(head, WAIT);
