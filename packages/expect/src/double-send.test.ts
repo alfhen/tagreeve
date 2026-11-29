@@ -404,6 +404,22 @@ describe('gtag consent-update resend', () => {
     expect(results(recs(a, b)).map((r) => r.pass)).toEqual([true]);
   });
 
+  test('two equal hits that both have gcu=1 are a double send and warn', () => {
+    const a = stamped(1000, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1', '&gcu=1'));
+    const b = stamped(1150, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1', '&gcu=1'));
+    const f = failing(recs(a, b));
+    expect(f).toHaveLength(1);
+    expect(f[0]!.severity).toBe('warn');
+    expect([...f[0]!.evidence].sort()).toEqual([a.hit.id, b.hit.id].sort());
+    noLeak(recs(a, b));
+  });
+
+  test('gcu=0 on both hits warns, and gcu=0 against gcu=1 does not', () => {
+    const at = (t: number, extra: string) => stamped(t, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1', extra));
+    expect(failing(recs(at(1000, '&gcu=0'), at(1150, '&gcu=0')))).toHaveLength(1);
+    expect(results(recs(at(1000, '&gcu=0'), at(1150, '&gcu=1'))).map((r) => r.pass)).toEqual([true]);
+  });
+
   test('a param named xgcu=1 is not gcu', () => {
     const a = stamped(1000, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1'));
     const b = stamped(1150, 'G111', '13r3r3r2r5l1', G('G111', '13r3r3r2r5l1', '&xgcu=1'));
@@ -432,15 +448,16 @@ describe('gtag consent-update resend', () => {
     expect(failing(recs(a, b))).toHaveLength(1);
   });
 
-  test('gcu=1 in the URL of a batched request, and behind the Stape loader, is read and not paired', () => {
+  test('gcu=1 in the URL of a batched request, and behind the Stape loader, is read, and a pair that differs in gcu is not paired', () => {
     const body = `en=page_view&cid=${CID}\nen=page_view&cid=${CID}`;
-    const batch = (extra: string) => {
-      const req = request(1000, { method: 'POST', resourceType: 'fetch', url: `https://www.google-analytics.com/g/collect?v=2&tid=${TID}${extra}`, postData: body, frame: SUB });
+    const batch = (extra: string, postData = body) => {
+      const req = request(1000, { method: 'POST', resourceType: 'fetch', url: `https://www.google-analytics.com/g/collect?v=2&tid=${TID}${extra}`, postData, frame: SUB });
       const hit = () => ({ ...ga4(1000, SUB, { event: 'page_view' }).hit, requestId: req.id });
       return [req, hit(), hit()];
     };
     expect(failing(batch(''))).toHaveLength(1);
-    expect(results(batch('&gcu=1')).map((r) => r.pass)).toEqual([true]);
+    expect(failing(batch('&gcu=1'))).toHaveLength(1);
+    expect(results(batch('', `en=page_view&cid=${CID}&gcu=1\nen=page_view&cid=${CID}`)).map((r) => r.pass)).toEqual([true]);
 
     const wrap = (extra: string) => `http://127.0.0.1:4000/pwstape?pk=${encodeURIComponent(Buffer.from(`/g/collect?v=2&tid=${TID}&cid=${CID}&en=page_view${extra}`).toString('base64'))}`;
     const a = stamped(1000, 'G111', '13r3r3r2r5l1', { url: wrap(''), resourceType: 'fetch' });

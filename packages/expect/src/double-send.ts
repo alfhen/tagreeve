@@ -114,7 +114,7 @@ export function doubleSend({ dataLayer, hits, requests, visits }: DoubleSendInpu
     if (b.hit.t - a.hit.t > WINDOW_MS) return false;
     if (a.frame.page !== undefined && b.frame.page !== undefined && a.frame.page !== b.frame.page) return false;
     if (a.hit.vendor === 'ga4') {
-      if (a.update || b.update) return false;
+      if (a.update !== b.update) return false;
       if (a.hit.consent.raw.gcs !== b.hit.consent.raw.gcs || a.hit.consent.raw.gcd !== b.hit.consent.raw.gcd) return false;
     }
     return sameParams(a.hit.params, b.hit.params) && !loadBetween(a, b);
