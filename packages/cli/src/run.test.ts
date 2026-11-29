@@ -3,9 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import type { RunArgs } from './args.ts';
-import { fillVars } from '@tagreeve/core';
 import { parseScenario } from '@tagreeve/expect';
-import { prepareServerContainer, resolveNetwork, runCommand } from './run.ts';
+import { executeRun, prepareServerContainer, resolveNetwork, runCommand, type RunSpec } from './run.ts';
 
 const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined }));
 
@@ -437,46 +436,57 @@ async function warnRun(head: string, steps: string, extra: Record<string, unknow
 
 const WAIT = '  - wait: 1s\n';
 
-test('an undeclared {name} in a variable value warns once and the recorder gets the same start', async () => {
+test('an undeclared {name} in a variable value exits 2 before the recorder starts', async () => {
   const head = 'start: "{path}"\nvars:\n  path: /collections/{nope}\n';
   const r = await warnRun(head, WAIT);
-  expect(r.warnings).toHaveLength(1);
-  expect(r.warnings[0]).toContain('{nope}');
-  expect(r.warnings[0]).toContain('path');
-  expect(r.warnings[0]).toContain('start');
-  expect(r.seen!.start).toBe('{path}');
-  expect(fillVars(r.seen!.start, r.seen!.vars)).toBe('/collections/{nope}');
   expect(r.code).toBe(2);
+  expect(r.err).toBe('start: variable path uses {nope} but vars has no "nope".\n');
+  expect(r.seen).toBeUndefined();
   const k = await warnRun(`${head}options:\n  canaries: true\n  seed: 7\n`, WAIT);
-  expect(k.seen!.start.startsWith('/collections/{nope}?gclid=')).toBe(true);
-  expect(k.warnings).toHaveLength(1);
+  expect(k.code).toBe(2);
+  expect(k.seen).toBeUndefined();
 });
 
-test('the warning names step N for a visit path, and a --var value warns the same way', async () => {
+test('the error names step N for a visit path, and a --var or store override brings it in the same way', async () => {
   const a = await warnRun('start: /\nvars:\n  path: /collections/{nope}\n', `${WAIT}  - visit: "{path}"\n`);
-  expect(a.warnings).toHaveLength(1);
-  expect(a.warnings[0]).toContain('{nope}');
-  expect(a.warnings[0]).toContain('path');
-  expect(a.warnings[0]).toContain('step 2');
-  expect(a.warnings[0]).not.toContain('(start)');
-  expect(a.seen!.start).toBe('/');
+  expect(a.code).toBe(2);
+  expect(a.err).toBe('step 2: variable path uses {nope} but vars has no "nope".\n');
+  expect(a.seen).toBeUndefined();
   const text = 'start: "{path}"\nvars:\n  path: /c/plain\n';
   expect(parseScenario(`${text}steps:\n${WAIT}`).vars.path).not.toContain('{nope}');
   const b = await warnRun(text, WAIT, {}, { path: '/c/{nope}' });
-  expect(b.warnings).toHaveLength(1);
-  expect(b.warnings[0]).toMatch(/path.*\{nope\}.*start/);
-  expect(b.seen!.vars.path).toBe('/c/{nope}');
+  expect(b.code).toBe(2);
+  expect(b.err).toBe('start: variable path uses {nope} but vars has no "nope".\n');
+  expect(b.seen).toBeUndefined();
+  // A store override reaches executeRun as a changed parsed.vars, like a --var value.
+  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const store = parseScenario(`${text}steps:\n${WAIT}expect:\n  must: []\n  mustNot: []\n`);
+  failStart.on = true;
+  failStart.seen = undefined as typeof failStart.seen;
+  const err: string[] = [];
+  let outcome;
+  try {
+    outcome = await executeRun(
+      { parsed: { ...store, vars: { ...store.vars, path: '/c/pw-store-7/{nope}' } }, site: 'http://127.0.0.1:9', out: dir, scenarioName: 's' } as unknown as RunSpec,
+      { stdout: () => undefined, stderr: (t) => err.push(t) },
+    );
+  } finally {
+    failStart.on = false;
+  }
+  expect(outcome.code).toBe(2);
+  expect(err.join('')).toBe('start: variable path uses {nope} but vars has no "nope".\n');
+  expect(failStart.seen).toBeUndefined();
 });
 
-test('the warning holds no value but the undeclared name', async () => {
+test('the error holds no value but the undeclared name', async () => {
   const a = await warnRun('start: "{path}"\nvars:\n  path: /pw-marker-7/{nope}\n', WAIT);
-  expect(a.seen!.vars.path).toContain('pw-marker-7');
+  expect(a.code).toBe(2);
   expect(a.err).not.toContain('pw-marker-7');
-  expect(a.warnings.some((l) => l.includes('path') && l.includes('{nope}'))).toBe(true);
+  expect(a.out).not.toContain('pw-marker-7');
   const b = await warnRun('start: "{path}"\nvars:\n  path: /c\n', WAIT, {}, { path: '/pw-cli-9/{nope}' });
-  expect(b.seen!.vars.path).toContain('pw-cli-9');
+  expect(b.code).toBe(2);
   expect(b.err).not.toContain('pw-cli-9');
-  expect(b.warnings.some((l) => l.includes('path') && l.includes('{nope}'))).toBe(true);
+  expect(b.err).toContain('variable path uses {nope}');
 });
 
 test('no warning for a declared nested variable, and the parser exit is unchanged', async () => {
@@ -495,51 +505,39 @@ test('no warning for a declared nested variable, and the parser exit is unchange
 });
 
 test('only a variable that supplies the start and holds the placeholder is named', async () => {
-  const un = await warnRun('start: "{path}"\nvars:\n  path: /c/{nope}\n  spare: /s/{nope}\n', WAIT);
+  const un = await warnRun('start: "{path}"\nvars:\n  path: /c/plain\n  spare: /s/{nope}\n', WAIT);
   expect(un.seen!.vars.spare).toContain('{nope}');
-  expect(un.warnings.some((l) => l.includes('path'))).toBe(true);
-  expect(un.warnings.some((l) => /\bspare\b/.test(l))).toBe(false);
-  const head = 'start: "{path}"\nvars:\n  path: /c/{mid}\n  mid: /m/{nope}\n';
-  const vars = parseScenario(`${head}steps:\n${WAIT}`).vars;
-  expect(vars.path).toContain('{mid}');
-  expect(vars.path).not.toContain('{nope}');
-  const pass = await warnRun(head, WAIT);
-  expect(pass.warnings).toHaveLength(1);
-  expect(pass.warnings[0]).toMatch(/mid.*\{nope\}/);
-  expect(pass.warnings.some((l) => /\bpath\b/.test(l))).toBe(false);
+  expect(un.err).not.toContain('uses {');
+  expect(un.code).toBe(2);
+  const head = 'start: "{a}"\nvars:\n  a: "{b}"\n  b: /x/{nope}\n';
+  const nested = await warnRun(head, WAIT);
+  expect(nested.code).toBe(2);
+  expect(nested.err).toBe('start: variable b uses {nope} but vars has no "nope".\n');
+  expect(nested.seen).toBeUndefined();
   const whole = await warnRun('start: "{path}"\nvars:\n  path: "{nope}"\n', WAIT);
-  expect(whole.warnings).toHaveLength(1);
-  expect(whole.warnings[0]).toMatch(/path.*\{nope\}/);
+  expect(whole.err).toBe('start: variable path uses {nope} but vars has no "nope".\n');
   const proto = await warnRun('start: "{path}"\nvars:\n  path: /c/{constructor}\n', WAIT);
-  expect(proto.warnings).toHaveLength(1);
-  expect(proto.warnings[0]).toMatch(/path.*\{constructor\}/);
+  expect(proto.err).toBe('start: variable path uses {constructor} but vars has no "constructor".\n');
 });
 
-test('one warning line for each variable, placeholder and place, and none on stdout with --json', async () => {
+test('one error line for each variable, placeholder and place, and no value on stdout with --json', async () => {
   const a = await warnRun('start: "{path}{path}"\nvars:\n  path: /c/{nope}/{nope}\n', `${WAIT}  - visit: "{path}"\n`);
-  const nope = a.warnings.filter((l) => l.includes('{nope}'));
-  expect(nope).toHaveLength(2);
-  expect(nope.filter((l) => l.includes('(start)'))).toHaveLength(1);
-  expect(nope.filter((l) => l.includes('step 2'))).toHaveLength(1);
+  expect(a.err.split('\n').filter(Boolean).sort()).toEqual(['start: variable path uses {nope} but vars has no "nope".', 'step 2: variable path uses {nope} but vars has no "nope".']);
   const b = await warnRun('start: "{path}"\nvars:\n  path: /c/{nope}/{nada}\n', WAIT);
-  expect(b.warnings.filter((l) => l.includes('path') && l.includes('{nope}'))).toHaveLength(1);
-  expect(b.warnings.filter((l) => l.includes('path') && l.includes('{nada}'))).toHaveLength(1);
-  expect(b.warnings).toHaveLength(2);
+  expect(b.err.split('\n').filter(Boolean)).toHaveLength(2);
   const c = await warnRun('start: "{path}"\nvars:\n  path: /collections/{nope}\n', WAIT, { json: true });
-  expect(c.warnings).toHaveLength(1);
-  expect(c.out).not.toContain('Warning: ');
+  expect(c.code).toBe(2);
   expect(c.out).not.toContain('{nope}');
 });
 
-test('the real scenario tiles-any.yml warns only for a --var value with an undeclared name', async () => {
+test('the real scenario tiles-any.yml exits 2 only for a --var value with an undeclared name', async () => {
   const file = join(process.cwd(), 'e2e/scenarios/tiles-any.yml');
   const a = await warnRun('', '', {}, {}, file);
-  expect(a.warnings).toEqual([]);
+  expect(a.err).not.toContain('uses {');
   expect(a.seen!.start).toBe('/tiles?theme={theme}');
   expect(a.code).toBe(2);
-  const b = await warnRun('', '', {}, { theme: 'radio-{nope}' }, file);
-  expect(b.warnings).toHaveLength(1);
-  expect(b.warnings[0]).toMatch(/theme.*\{nope\}.*start/);
-  expect(b.seen!.start).toBe('/tiles?theme={theme}');
+  const b = await warnRun('', '', {}, { theme: 'radio-pw-cli-9-{nope}' }, file);
   expect(b.code).toBe(2);
+  expect(b.err).toBe('start: variable theme uses {nope} but vars has no "nope".\n');
+  expect(b.seen).toBeUndefined();
 });
