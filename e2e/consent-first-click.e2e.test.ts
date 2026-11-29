@@ -23,7 +23,7 @@ async function firstClick() {
 }
 
 test('a denied hit sent inside an autoconsent click warns for the update gap', async () => {
-  const { code, result, records, hit, update, granted } = await firstClick();
+  const { code, result, records, hit, update, granted, click } = await firstClick();
   expect(hit, 'a GA4 page_view hit').toBeDefined();
   expect(hit!.params.tid).toBe('G-PWTEST0001');
   expect(Object.values(hit!.consent).some((v) => v === 'denied')).toBe(true);
@@ -32,6 +32,10 @@ test('a denied hit sent inside an autoconsent click warns for the update gap', a
   expect(update!.t - hit!.t).toBeGreaterThanOrEqual(400);
   expect(granted, 'a granted epoch').toBeDefined();
   expect(hit!.t).toBeLessThan(granted!.startT);
+  // The hit's own time lags the click by a few ms, so only the decision start against the click tells a late read apart.
+  expect(click, 'the accept_click push').toBeDefined();
+  expect(granted!.decisionT, 'the decision start').toBeDefined();
+  expect(granted!.decisionT!).toBeLessThanOrEqual(click!.t);
   expect(code).toBe(0);
   expect(result).toBeDefined();
   expect(result!.pass).toBe(false);
