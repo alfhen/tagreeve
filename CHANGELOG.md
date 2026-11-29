@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.10.0-rc.2
+
+`npm i -g tagreeve@next` installs this release candidate. 0.10.0-rc.2 fixes two bugs found in the rc.1 field test. It has no new command or option. The record stays at schema version 5. An rc.1 record reads as before.
+
+### Fixes in 0.10.0-rc.2
+
+- `doubleSend` no longer warns on gtag's consent-update resend after an accept. A `ga4` pair is left out when either hit has `gcu=1` or the two hits differ in `gcs` or `gcd`. Reads in a batched request stay aligned per line. No value is printed (#1694, #1695).
+- A record whose body holds U+2028 or U+2029 reads back, and the CLI writes both characters as escapes. Before, such a record could not be read. This bug is in 0.9.x too (#1691, #1696).
+
+### Known in 0.10.0-rc.2
+
+Issues still open that you can meet, in addition to those in 0.10.0-rc.1 below:
+
+- #1692: `consentModeOrder` misses a hit sent inside the banner click handler in the update gap.
+- #1693: Variables: an undeclared `{name}` inside a value only warns, while in `start` or `visit` it exits 2.
+- #1683: an update push more than 2 s after the banner action is not judged for the update gap.
+- #1684: `consentModeOrder` passes saying the setup was found when nothing was compared.
+- #1688: `fbc` is compared as a whole string, so one click with two creation times warns.
+
 ## 0.10.0-rc.1
 
 `npm i -g tagreeve@next` installs this release candidate. 0.10.0-rc.1 adds four built-in checks and one scenario option. It has no new command. The record stays at schema version 5. A 0.9 record reads as before.
