@@ -141,7 +141,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
   const grants = (e: ConsentEpoch) => CONSENT_SIGNALS.some((s) => e.state[FIELD_OF[s]] === 'granted');
 
   // Rule 2: a hit between the decision and the update push of the main frame.
-  // Only rule 2 reads decisionT; other checks keep startT (design §7.3).
+  // The decision starts with the click, so a hit sent inside the click handler counts: decisionT is read here only.
   for (const epoch of decided) {
     if (mainUpdates.length === 0) {
       if (grants(epoch)) notes.add(NO_UPDATE);
