@@ -75,7 +75,7 @@ function list(names: readonly string[]): string {
 export function doubleSend({ dataLayer, hits, requests, visits }: DoubleSendInput): DoubleSend | undefined {
   const byRequest = new Map<string, Hit[]>();
   for (const hit of hits) {
-    if (!(hit.vendor in TAG_KEYS) || hit.event === null) continue;
+    if (!(hit.vendor in TAG_KEYS)) continue;
     byRequest.set(hit.requestId, [...(byRequest.get(hit.requestId) ?? []), hit]);
   }
 
@@ -85,7 +85,9 @@ export function doubleSend({ dataLayer, hits, requests, visits }: DoubleSendInpu
     if (!req?.frame) continue;
     const ids = own[0]!.vendor === 'ga4' ? ga4HitIds(req) : [];
     const updates = own[0]!.vendor === 'ga4' ? ga4HitConsentUpdates(req) : [];
+    // Every decoded hit stays in `own`, so index i matches line i of the readers. Hits with no event are skipped here.
     own.forEach((hit, i) => {
+      if (hit.event === null) return;
       const cid = ids[i]?.cid;
       if (hit.vendor === 'ga4' && !cid) return;
       const name = mappedEventName(hit.event!);

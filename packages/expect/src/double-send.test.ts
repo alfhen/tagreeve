@@ -449,3 +449,26 @@ describe('gtag consent-update resend', () => {
     expect(results(recs(a, b('&gcu=1'))).map((r) => r.pass)).toEqual([true]);
   });
 });
+
+describe('a batched request with a line that has no event', () => {
+  const base = `https://www.google-analytics.com/g/collect?v=2&tid=${TID}`;
+  const batch = (body: string, hitEvents: (string | null)[], url = base) => {
+    const req = request(1000, { method: 'POST', resourceType: 'fetch', url, postData: body, frame: SUB });
+    const hits = hitEvents.map((event) => ({ ...ga4(1000, SUB, { event }).hit, requestId: req.id }));
+    return [req, ...hits];
+  };
+  const single = (cid: string) => {
+    const s = ga4(1300, MAIN, { event: 'page_view', cid });
+    return [s.req, s.hit];
+  };
+
+  test('a gcu=1 line with no event before a page_view does not make the page_view a consent update', () => {
+    const records = [...batch(`gcu=1\nen=page_view&cid=${CID}`, [null, 'page_view']), ...single(CID)];
+    expect(failing(records)).toHaveLength(1);
+  });
+
+  test('the cid of a line with no event does not become the cid of the page_view after it', () => {
+    const records = [...batch(`cid=999000111.1700000009\nen=page_view&cid=${CID}`, [null, 'page_view']), ...single(CID)];
+    expect(failing(records)).toHaveLength(1);
+  });
+});
