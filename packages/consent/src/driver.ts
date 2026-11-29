@@ -275,7 +275,13 @@ export class ConsentDriver {
       const pageEnd = (await shownFrame.evaluate('performance.timeOrigin + performance.now()')) as number;
       tEnd = Math.max(tEnd, pageEnd);
     } catch {
-      // The frame is gone after a navigation, so the host-clock end stands.
+      // The frame is gone after a navigation, so the main frame's page clock gives the end, and the host-clock end stands if that fails too.
+      try {
+        const mainEnd = (await shownFrame.page().mainFrame().evaluate('performance.timeOrigin + performance.now()')) as number;
+        tEnd = Math.max(tEnd, mainEnd);
+      } catch {
+        // The page is gone too.
+      }
     }
     return {
       ...base,
