@@ -80,24 +80,31 @@ export class RunWriter {
 }
 
 /**
- * One JSONL line. U+2028 and U+2029 are escaped so a reader that splits on them cannot cut the line.
- * Every JSONL line the CLI writes goes through here.
+ * JSON text with U+2028 and U+2029 escaped, so a reader that splits on them cannot cut a line.
+ * Every JSONL line the CLI writes goes through here or `jsonLine`.
  */
+export function jsonText(value: unknown): string {
+  return JSON.stringify(value).replace(/[\u2028\u2029]/g, (c) => (c === '\u2028' ? '\\u2028' : '\\u2029'));
+}
+
 export function jsonLine(value: unknown): string {
-  return JSON.stringify(value).replace(/[\u2028\u2029]/g, (c) => (c === '\u2028' ? '\\u2028' : '\\u2029')) + '\n';
+  return jsonText(value) + '\n';
 }
 
 /** Splits on the newline character only. Records that 0.9.x wrote can hold a raw U+2028 or U+2029 in a string. */
-async function* readLines(path: string): AsyncGenerator<string> {
+export async function* readLines(input: AsyncIterable<string>): AsyncGenerator<string> {
   let rest = '';
-  for await (const chunk of createReadStream(path, 'utf8')) {
+  // Where the next newline search starts, so a long line that spans many chunks is scanned once.
+  let scanned = 0;
+  for await (const chunk of input) {
     rest += chunk;
     let from = 0;
-    for (let at = rest.indexOf('\n'); at >= 0; at = rest.indexOf('\n', from)) {
+    for (let at = rest.indexOf('\n', Math.max(from, scanned)); at >= 0; at = rest.indexOf('\n', from)) {
       yield rest.slice(from, at);
       from = at + 1;
     }
     rest = rest.slice(from);
+    scanned = rest.length;
   }
   if (rest !== '') yield rest;
 }
@@ -146,7 +153,7 @@ export async function readRun(path: string, options: ReadRunOptions = {}): Promi
   let out: RunRecords | undefined;
   let lineNo = 0;
   let badLine = 0;
-  for await (const line of readLines(path)) {
+  for await (const line of readLines(createReadStream(path, 'utf8'))) {
     lineNo++;
     if (line.trim() === '') continue;
     // Only the last non-empty line may be cut off by a crash; a bad line followed by more records is corruption.

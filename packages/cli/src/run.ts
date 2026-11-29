@@ -1,6 +1,6 @@
 import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { canaryValues, CANARY_NAMES, fillVars, jsonLine, readRun, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
+import { canaryValues, CANARY_NAMES, fillVars, jsonLine, jsonText, readRun, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
 import { parseTrackerList, type TrackerEntry } from '@tagreeve/decoders';
 import { DEFAULT_GRACE_MS, evaluate, isLoopbackPattern, mergeOptions, parseScenario, ScenarioError, type Scenario, type Viewport } from '@tagreeve/expect';
 import {
@@ -213,7 +213,7 @@ export async function labelRecord(path: string, spec: Pick<RunSpec, 'label' | 's
     ...(canaries && { canaries }),
     ...(variant && { variant: variant.name }),
   };
-  await writeFile(path, `${JSON.stringify(run)}${text.slice(newline)}`);
+  await writeFile(path, `${jsonText(run)}${text.slice(newline)}`);
   if (!variant) return path;
   const target = join(out, `${[variant.fileStem, consentCell, variant.name].filter(Boolean).join('.')}.jsonl`);
   await rename(path, target);

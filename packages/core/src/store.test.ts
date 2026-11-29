@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { newId } from './ids.ts';
 import { createIdentity } from './identity.ts';
 import { RECORD_SCHEMA_VERSION, type ConsentEpoch, type Flag, type Hit, type Request, type Run, type Step } from './records.ts';
-import { RunWriter, jsonLine, readRun, runFilePath } from './store.ts';
+import { RunWriter, jsonLine, readLines, readRun, runFilePath } from './store.ts';
 
 let dir: string;
 beforeEach(async () => {
@@ -346,4 +347,31 @@ test('a record line with a raw U+2029 inside a string, as 0.9.x wrote it, reads 
   const loaded = await readRun(path);
   expect(loaded.requests).toEqual([req]);
   expect(loaded.truncatedAtLine).toBeUndefined();
+});
+
+async function* chunks(...parts: string[]): AsyncGenerator<string> {
+  for (const part of parts) yield part;
+}
+
+async function collect(input: AsyncIterable<string>): Promise<string[]> {
+  const out: string[] = [];
+  for await (const line of readLines(input)) out.push(line);
+  return out;
+}
+
+test('readLines splits on the newline only, also when chunks cut around U+2028 and U+2029', async () => {
+  const lines = await collect(chunks(`{"a":"x${PS}`, `y${LS}`, `z"}\n{"b":1}`, '\n', '\n{"c":2}'));
+  expect(lines).toEqual([`{"a":"x${PS}y${LS}z"}`, '{"b":1}', '', '{"c":2}']);
+});
+
+test('readLines gives one line for a raw separator in a file', async () => {
+  const path = join(dir, 'ps.jsonl');
+  await writeFile(path, `{"s":"a${PS}b"}\n`);
+  expect(await collect(createReadStream(path, 'utf8'))).toEqual([`{"s":"a${PS}b"}`]);
+});
+
+test('readLines finds a newline in a long line that arrives in many chunks', async () => {
+  const parts = Array.from({ length: 2000 }, () => 'abcdefghij');
+  const lines = await collect(chunks(...parts, '\nnext'));
+  expect(lines).toEqual(['abcdefghij'.repeat(2000), 'next']);
 });

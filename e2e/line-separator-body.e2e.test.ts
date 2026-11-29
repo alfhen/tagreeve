@@ -9,7 +9,8 @@ test('a body that holds U+2029 is recorded, and report reads the record', async 
   const r = await run('line-separator-body');
   const { path } = JSON.parse(r.stdout) as { path: string };
   const raw = await readFile(path, 'utf8');
-  expect(raw.includes('before\\u2029after') || raw.includes(`before${PS}after`)).toBe(true);
+  expect(raw).toContain('before\\u2029after');
+  expect(raw).not.toContain(PS);
   expect(r.records?.requests.some((q) => (q.postData ?? '').includes(`before${PS}after`))).toBe(true);
 
   const out = join(outDir, 'line-separator-body.html');
