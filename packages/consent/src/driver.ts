@@ -269,12 +269,20 @@ export class ConsentDriver {
       if (current !== state) return false;
       return state.resultSeq > before ? state.result : undefined;
     }, timeoutMs);
+    // The end is read on the page clock too: mixing the host clock with t could put it before a hit sent inside the message.
+    let tEnd = t + (Date.now() - sentAt);
+    try {
+      const pageEnd = (await shownFrame.evaluate('performance.timeOrigin + performance.now()')) as number;
+      tEnd = Math.max(tEnd, pageEnd);
+    } catch {
+      // The frame is gone after a navigation, so the host-clock end stands.
+    }
     return {
       ...base,
       result: reported ? 'ok' : 'failed',
       ...(reported ? {} : { note: 'autoconsent reported no successful result' }),
       t,
-      tEnd: t + (Date.now() - sentAt),
+      tEnd,
     };
   }
 }
