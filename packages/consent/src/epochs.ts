@@ -94,8 +94,8 @@ function mergeChanges(
  * Each banner action defines a window [t - lead, tEnd + after]. Consent Mode updates inside it
  * belong to that decision. Its epoch starts at the earliest of the action end and those updates,
  * is labelled by the action, and takes the last Consent Mode state in the window (the action's
- * own state when no update came). The epoch also records `decisionT`, the start of the action. Updates outside every window that change state start their
- * own epoch with source consentMode. While undecided, such an update that grants nothing only
+ * own state when no update came). The epoch also records `decisionT`, the start of the action.
+ * Updates outside every window that change state start their own epoch with source consentMode. While undecided, such an update that grants nothing only
  * updates the undecided state and starts no epoch.
  * An epoch after the undecided one is labelled `withdrawn` when it denies a signal that an earlier
  * decided epoch granted. The label replaces `granted`, `denied` or `mixed`; the state is kept.

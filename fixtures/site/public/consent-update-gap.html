@@ -28,7 +28,10 @@ function sendHit() {
 var when = q.get('hit') || 'sync';
 document.getElementById('pw-accept').addEventListener('click', function () {
   document.getElementById('pw-consent-banner').hidden = true;
-  if (when === 'sync') sendHit();
+  if (when === 'sync') {
+    sendHit();
+    for (var end = Date.now() + 100; Date.now() < end;);
+  }
   if (when === 'delay') setTimeout(sendHit, 100);
   setTimeout(function () {
     gtag('consent', 'update', granted);
