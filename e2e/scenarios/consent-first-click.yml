@@ -1,0 +1,5 @@
+start: /consent-first-click
+steps:
+  - consent: accept
+  - wait: 2s
+options: { seed: 1, allowUnknownDestination: true }

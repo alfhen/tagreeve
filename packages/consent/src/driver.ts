@@ -256,7 +256,8 @@ export class ConsentDriver {
     const sentAt = Date.now();
     try {
       t = (await shownFrame.evaluate(
-        `(() => { autoconsentReceiveMessage({ type: '${message}' }); return performance.timeOrigin + performance.now(); })()`,
+        // The start is read first: a rule that clicks at once runs the page's handler inside the message.
+        `(() => { const t0 = performance.timeOrigin + performance.now(); autoconsentReceiveMessage({ type: '${message}' }); return t0; })()`,
       )) as number;
     } catch {
       const failedT = Date.now();
