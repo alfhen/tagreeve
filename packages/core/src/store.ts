@@ -1,7 +1,6 @@
 import { createReadStream } from 'node:fs';
 import { mkdir, open, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { isId } from './ids.ts';
 import { RECORD_SCHEMA_VERSION } from './records.ts';
 import type {
@@ -65,7 +64,7 @@ export class RunWriter {
 
   append(record: TagreeveRecord): Promise<void> {
     if (this.closed) return Promise.reject(new Error('RunWriter is closed'));
-    const line = JSON.stringify(record) + '\n';
+    const line = jsonLine(record);
     // Chained so lines never interleave; the caller still sees its own write's failure.
     const next = this.queue.then(() => this.handle.appendFile(line));
     this.queue = next.catch(() => undefined);
@@ -78,6 +77,29 @@ export class RunWriter {
     await this.queue;
     await this.handle.close();
   }
+}
+
+/**
+ * One JSONL line. U+2028 and U+2029 are escaped so a reader that splits on them cannot cut the line.
+ * Every JSONL line the CLI writes goes through here.
+ */
+export function jsonLine(value: unknown): string {
+  return JSON.stringify(value).replace(/[\u2028\u2029]/g, (c) => (c === '\u2028' ? '\\u2028' : '\\u2029')) + '\n';
+}
+
+/** Splits on the newline character only. Records that 0.9.x wrote can hold a raw U+2028 or U+2029 in a string. */
+async function* readLines(path: string): AsyncGenerator<string> {
+  let rest = '';
+  for await (const chunk of createReadStream(path, 'utf8')) {
+    rest += chunk;
+    let from = 0;
+    for (let at = rest.indexOf('\n'); at >= 0; at = rest.indexOf('\n', from)) {
+      yield rest.slice(from, at);
+      from = at + 1;
+    }
+    rest = rest.slice(from);
+  }
+  if (rest !== '') yield rest;
 }
 
 function emptyRecords(run: Run): RunRecords {
@@ -121,11 +143,10 @@ export interface ReadRunOptions {
 
 export async function readRun(path: string, options: ReadRunOptions = {}): Promise<RunRecords> {
   const warn = options.onWarning ?? ((message: string) => console.warn(message));
-  const lines = createInterface({ input: createReadStream(path, 'utf8'), crlfDelay: Infinity });
   let out: RunRecords | undefined;
   let lineNo = 0;
   let badLine = 0;
-  for await (const line of lines) {
+  for await (const line of readLines(path)) {
     lineNo++;
     if (line.trim() === '') continue;
     // Only the last non-empty line may be cut off by a crash; a bad line followed by more records is corruption.

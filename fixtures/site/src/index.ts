@@ -65,6 +65,7 @@ const pages: Record<string, string> = {
   '/unload-request-body': 'unload-request-body.html',
   '/compressed-beacon': 'compressed-beacon.html',
   '/body-paths': 'body-paths.html',
+  '/line-separator-body': 'line-separator-body.html',
   '/stable-ids': 'stable-ids.html',
   '/shared-hashes': 'shared-hashes.html',
   '/sgtm-data-tag': 'sgtm-data-tag.html',

@@ -1,6 +1,6 @@
 import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { canaryValues, CANARY_NAMES, fillVars, readRun, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
+import { canaryValues, CANARY_NAMES, fillVars, jsonLine, readRun, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
 import { parseTrackerList, type TrackerEntry } from '@tagreeve/decoders';
 import { DEFAULT_GRACE_MS, evaluate, isLoopbackPattern, mergeOptions, parseScenario, ScenarioError, type Scenario, type Viewport } from '@tagreeve/expect';
 import {
@@ -381,7 +381,7 @@ export async function executeRun(spec: RunSpec, rawIo: Io): Promise<RunOutcome> 
   if (variant) records.run.variant = variant.name;
   let results: Result[] = evaluate(allRecords(records), parsed);
   if (scrubber) results = scrubber.deep(results);
-  await appendFile(path, results.map((r) => JSON.stringify(r) + '\n').join(''));
+  await appendFile(path, results.map((r) => jsonLine(r)).join(''));
   return { code: exitCodeFor(results), path, summary: buildSummary(records, results, path) };
 }
 

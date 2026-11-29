@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { newId } from './ids.ts';
 import { createIdentity } from './identity.ts';
 import { RECORD_SCHEMA_VERSION, type ConsentEpoch, type Flag, type Hit, type Request, type Run, type Step } from './records.ts';
-import { RunWriter, readRun, runFilePath } from './store.ts';
+import { RunWriter, jsonLine, readRun, runFilePath } from './store.ts';
 
 let dir: string;
 beforeEach(async () => {
@@ -315,4 +315,35 @@ test('a version 1 file reads with no field names and no error', async () => {
 test('a version that is not a non-negative integer is rejected', async () => {
   const path = await writeLines('bad.jsonl', { ...makeRun(), recordSchemaVersion: '1' });
   await expect(readRun(path)).rejects.toThrow('recordSchemaVersion');
+});
+
+const LS = String.fromCharCode(0x2028);
+const PS = String.fromCharCode(0x2029);
+
+test('a request body that holds U+2028 and U+2029 is written escaped and reads back equal', async () => {
+  const run = makeRun();
+  const req = { ...makeRequest(run, 1), postData: `a${LS}b${PS}c` };
+  const writer = await RunWriter.create(dir, run);
+  const path = writer.path;
+  await writer.append(req);
+  await writer.close();
+  const raw = await readFile(path, 'utf8');
+  expect(raw).not.toContain(LS);
+  expect(raw).not.toContain(PS);
+  expect(raw).toContain('\\u2028');
+  expect(raw).toContain('\\u2029');
+  expect((await readRun(path)).requests[0]!.postData).toBe(`a${LS}b${PS}c`);
+  expect(jsonLine({ s: PS })).toBe('{"s":"\\u2029"}\n');
+});
+
+test('a record line with a raw U+2029 inside a string, as 0.9.x wrote it, reads back', async () => {
+  const run = makeRun();
+  const req = { ...makeRequest(run, 1), postData: `x${PS}y${LS}z` };
+  const path = join(dir, 'raw.jsonl');
+  const line = JSON.stringify(req);
+  expect(line).toContain(PS);
+  await writeFile(path, [JSON.stringify(run), line].join('\n') + '\n');
+  const loaded = await readRun(path);
+  expect(loaded.requests).toEqual([req]);
+  expect(loaded.truncatedAtLine).toBeUndefined();
 });
