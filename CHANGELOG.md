@@ -19,7 +19,7 @@
 
 Issues still open that you can meet, in addition to those in 0.10.0-rc.1 below:
 
-- #1683: an update push more than 2 s after the banner action is not judged for the update gap.
+- #1683: a denied hit sent before an update that leaves the banner's state unchanged is judged for the update gap, whatever the update's delay after the banner action. An update that changes the state ends the epoch, and hits after it are not judged.
 - #1684: `consentModeOrder` passes saying the setup was found when nothing was compared.
 - #1688: `fbc` is compared as a whole string, so one click with two creation times warns.
 
@@ -38,7 +38,7 @@ Issues still open that you can meet, in addition to those in 0.10.0-rc.1 below:
 
 - #1692: `consentModeOrder` misses a hit sent inside the banner click handler in the update gap.
 - #1693: Variables: an undeclared `{name}` inside a value only warns, while in `start` or `visit` it exits 2.
-- #1683: an update push more than 2 s after the banner action is not judged for the update gap.
+- #1683: a denied hit sent before an update that leaves the banner's state unchanged is judged for the update gap, whatever the update's delay after the banner action. An update that changes the state ends the epoch, and hits after it are not judged.
 - #1684: `consentModeOrder` passes saying the setup was found when nothing was compared.
 - #1688: `fbc` is compared as a whole string, so one click with two creation times warns.
 
@@ -73,7 +73,7 @@ Issues still open that you can meet, in addition to those in 0.9.2:
 - #935, #938 and #939 (value classes in `dataLayer` shapes, linking a push to its hits, and comparing values of non-identity keys) are not built.
 - There is no user event map for `doubleSend`, no click IDs read from cookies, no emulated visitor region, no `wait_for_update` value check and no check per GTM container.
 - The `doubleSend` and update windows are fixed at 1000 ms and 2000 ms.
-- #1683: an update push more than 2 s after the banner action is not judged for the update gap.
+- #1683: a denied hit sent before an update that leaves the banner's state unchanged is judged for the update gap, whatever the update's delay after the banner action. An update that changes the state ends the epoch, and hits after it are not judged.
 - #1684: `consentModeOrder` passes saying the setup was found when nothing was compared.
 - #1688: `fbc` is compared as a whole string, so one click with two creation times warns.
 
