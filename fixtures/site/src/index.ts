@@ -94,6 +94,7 @@ const pages: Record<string, string> = {
   '/consent-mode-order': 'consent-mode-order.html',
   '/consent-update-gap': 'consent-update-gap.html',
   '/consent-first-click': 'consent-first-click.html',
+  '/consent-busy-click': 'consent-busy-click.html',
   '/consent-state-mismatch': 'consent-state-mismatch.html',
   '/consent-state-mismatch-frame': 'consent-state-mismatch-frame.html',
   '/double-send': 'double-send.html',

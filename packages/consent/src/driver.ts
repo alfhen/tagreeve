@@ -16,7 +16,7 @@ export interface BannerResult {
    * `banner not shown` it is Node time, taken when the wait ended.
    */
   t: number;
-  /** Epoch milliseconds on the same clock as `t`, when the action's result arrived. Equals `t` for `none` and failures. */
+  /** Epoch milliseconds on the same clock as `t`, when the action's result arrived. At or after `t`. Equals `t` for `none` and for failures to send. */
   tEnd: number;
 }
 
@@ -36,6 +36,7 @@ export interface ConsentOptions {
 }
 
 export interface AnswerOptions extends ConsentOptions {
+  /** Bounds the banner wait and, separately, the action (start read and result wait), so an answer takes up to about twice this plus 500 ms. */
   timeoutMs?: number;
 }
 
@@ -199,7 +200,7 @@ export class ConsentDriver {
   // Autoconsent reports a popup once per document and gives up looking after its detection
   // retries. Running detection again (rules are already loaded, so none are sent) reports a
   // banner that opened later, or that was reopened after an action.
-  async #redetect(frames: Frame[]): Promise<void> {
+  async #redetect(frames: Frame[], timeoutMs: number): Promise<void> {
     const now = Date.now();
     await Promise.all(
       frames.map(async (frame) => {
@@ -208,9 +209,11 @@ export class ConsentDriver {
         if (!state.acted && now - state.detectT < this.#detectWindowMs) return;
         state.acted = false;
         state.detectT = now;
-        await frame
-          .evaluate(`autoconsentReceiveMessage({ type: 'initResp', config: ${this.#config}, rules: null })`)
-          .catch(() => {});
+        // A frame whose page stays busy is skipped at the deadline, and its late settle changes nothing.
+        await withDeadline(
+          frame.evaluate(`autoconsentReceiveMessage({ type: 'initResp', config: ${this.#config}, rules: null })`),
+          timeoutMs,
+        );
       }),
     );
   }
@@ -218,7 +221,14 @@ export class ConsentDriver {
   async #waitForBanner(frames: () => Frame[], timeoutMs: number): Promise<Frame | undefined> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      await this.#redetect(frames());
+      // A frame that reports a banner ends the wait at once, even while another frame's read is still pending.
+      const redetect = this.#redetect(frames(), Math.max(0, deadline - Date.now()));
+      const early = await Promise.race([
+        redetect.then((): Frame | undefined => undefined),
+        this.#waitUntil(() => this.#shownFrame(frames), Math.max(0, deadline - Date.now())),
+      ]);
+      if (early) return early;
+      await redetect;
       const remaining = deadline - Date.now();
       const found = await this.#waitUntil(() => this.#shownFrame(frames), Math.max(0, Math.min(remaining, 1000)));
       if (found || remaining <= 1000) return found;
@@ -252,23 +262,30 @@ export class ConsentDriver {
     state.acted = true;
     // Autoconsent keeps its detected CMP after a first action, so a later message can act again.
     const message = action === 'accept' ? 'optIn' : 'optOut';
-    let t: number;
     const sentAt = Date.now();
-    try {
-      t = (await shownFrame.evaluate(
+    // A handler that keeps the page busy leaves this read pending, so it stops at the action timeout.
+    const started = await withDeadline(
+      shownFrame.evaluate(
         // The start is read first: a rule that clicks at once runs the page's handler inside the message.
         `(() => { const t0 = performance.timeOrigin + performance.now(); autoconsentReceiveMessage({ type: '${message}' }); return t0; })()`,
-      )) as number;
-    } catch {
+      ) as Promise<number>,
+      timeoutMs,
+    );
+    if (started.status === 'timeout') {
+      const failedT = Date.now();
+      return { ...base, result: 'failed', note: 'autoconsent reported no successful result', t: sentAt, tEnd: failedT };
+    }
+    if (started.status === 'error') {
       const failedT = Date.now();
       return { ...base, result: 'failed', note: 'the action could not be sent to the page', t: failedT, tEnd: failedT };
     }
+    const t = started.value;
     // A navigation replaces the frame's state, so read it afresh and stop waiting once it changes.
     const reported = await this.#waitUntil(() => {
       const current = this.#frames.get(shownFrame);
       if (current !== state) return false;
       return state.resultSeq > before ? state.result : undefined;
-    }, timeoutMs);
+    }, Math.max(0, timeoutMs - (Date.now() - sentAt)));
     // The end is read on the page clock too: mixing the host clock with t could put it before a hit sent inside the message.
     const hostEnd = t + (Date.now() - sentAt);
     const readPageEnd = async (): Promise<number> => {
@@ -284,14 +301,8 @@ export class ConsentDriver {
       }
     };
     // A busy page can leave the read pending, so the end waits a short while at most and then the host-clock end stands.
-    let timer: NodeJS.Timeout | undefined;
-    const tEnd = await Promise.race([
-      readPageEnd(),
-      new Promise<number>((resolve) => {
-        timer = setTimeout(() => resolve(hostEnd), 500);
-      }),
-    ]);
-    clearTimeout(timer);
+    const end = await withDeadline(readPageEnd(), 500);
+    const tEnd = end.status === 'ok' ? end.value : hostEnd;
     return {
       ...base,
       result: reported ? 'ok' : 'failed',
@@ -300,6 +311,25 @@ export class ConsentDriver {
       tEnd,
     };
   }
+}
+
+type Bounded<T> = { status: 'ok'; value: T } | { status: 'error' } | { status: 'timeout' };
+
+// Never rejects. A read that settles after the deadline is absorbed here, so it is not unhandled.
+async function withDeadline<T>(read: Promise<T>, timeoutMs: number): Promise<Bounded<T>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const settled = read.then(
+    (value): Bounded<T> => ({ status: 'ok', value }),
+    (): Bounded<T> => ({ status: 'error' }),
+  );
+  const result = await Promise.race([
+    settled,
+    new Promise<Bounded<T>>((resolve) => {
+      timer = setTimeout(() => resolve({ status: 'timeout' }), timeoutMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  return result;
 }
 
 const drivers = new WeakMap<BrowserContext, ConsentDriver>();

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Consent busy click</title>
+</head>
+<body>
+<h1>Consent busy click</h1>
+<p>A cookie banner whose accept handler keeps the page busy for about 6 s, longer than a short action timeout. It sends no hit and pushes nothing. The rule in <code>rules/first-click.json</code> clicks <code>#accept</code> at once, so autoconsent runs the handler before its message returns.</p>
+<div id="pw-first-banner">
+  <p>We use cookies for analytics and ads.</p>
+  <button id="accept" type="button">Accept</button>
+  <button id="reject" type="button">Reject</button>
+</div>
+<script>
+document.getElementById('accept').addEventListener('click', function () {
+  var spin = performance.now();
+  while (performance.now() - spin < 6000) {}
+  document.getElementById('pw-first-banner').hidden = true;
+});
+document.getElementById('reject').addEventListener('click', function () { document.getElementById('pw-first-banner').hidden = true; });
+</script>
+</body>
+</html>
