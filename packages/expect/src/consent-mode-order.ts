@@ -27,7 +27,7 @@ const FIELD_OF: Record<ConsentSignal, keyof ConsentState> = signalToField;
 
 const LATE_UPDATE = 'the consent update came more than 2 s after the banner action, so the update gap was not judged';
 
-const LATE_STATE = 'the consent update came more than 2 s after the banner action and left a state that is not a plain accept or reject, so the update gap and the state after the decision were not judged';
+const LATE_STATE = 'the consent update came more than 2 s after the banner action and left a state that differs from the decision, so the update gap and the state after the decision were not judged';
 
 const NO_UPDATE = 'the consent update was not in the dataLayer, so the update gap and the state after the decision were not judged';
 
@@ -248,8 +248,11 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
         else {
           const n = lateEpochs.get(epoch);
           const nextOutcome = n?.label === 'withdrawn' ? n.outcome : n?.label;
-          // Only the next epoch's own update push is judged below, and only for a plain accept or reject.
-          if (nextOutcome !== 'granted' && nextOutcome !== 'denied') notes.add(LATE_STATE);
+          // The next epoch's own update push is judged below against that epoch's outcome, so it vouches for this decision only when the outcome is the same.
+          if (nextOutcome !== outcome) {
+            notes.delete(LATE_UPDATE);
+            notes.add(LATE_STATE);
+          }
         }
         return;
       }

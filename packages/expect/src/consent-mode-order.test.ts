@@ -773,8 +773,29 @@ describe('notes for what was not judged', () => {
     const r = must(judge({ dataLayer, hits: [denied()], epochs }));
     expect(r).toEqual({ pass: true, evidence: [], message: lateNote });
     const stated = must(judge({ dataLayer, hits: [denied()], epochs, expected: { default: 'denied' } }));
-    expect(stated.message).toContain(lateNote);
+    expect(stated.message).toContain('so the update gap and the state after the decision were not judged');
     expect(stated.message).not.toContain('was not in the dataLayer');
+  });
+
+  test.each([
+    ['reject', 'granted'],
+    ['accept', 'denied'],
+  ] as const)('a %s followed by a late update that sets all %s says the state after the decision was not judged', (action, value) => {
+    const epochs = buildEpochs(
+      [{ t: 1000, tEnd: 1000, action }],
+      [{ t: 100, command: 'default', state: all(value), signals: all(value) }, { t: 3500, command: 'update', state: all(value), signals: all(value) }],
+      { startT: 0 },
+    ).map((d) => epoch(d));
+    expect(epochs[2]).toMatchObject({ source: 'consentMode' });
+    const dataLayer = [dflt(100, {}, signals(value)), config(110), update(3500, {}, signals(value))];
+    const r = must(judge({ dataLayer, epochs, expected: { default: value } }));
+    expect(r.pass).toBe(true);
+    expect(r.evidence).toEqual([]);
+    expect(r.message).not.toContain('found it so');
+    expect(r.message).not.toContain('was not in the dataLayer');
+    expect(r.message).toContain('the state after the decision were not judged');
+    expect(r.message).toContain('2 s');
+    expect(r.message.match(/not judged/g)).toHaveLength(1);
   });
 
   test('a late update that leaves a mixed state says the state after the decision was not judged', () => {
