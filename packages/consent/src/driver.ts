@@ -36,6 +36,7 @@ export interface ConsentOptions {
 }
 
 export interface AnswerOptions extends ConsentOptions {
+  /** Bounds the banner wait and, separately, the action (start read and result wait), so an answer takes up to about twice this plus 500 ms. */
   timeoutMs?: number;
 }
 
