@@ -788,6 +788,10 @@ describe('notes for what was not judged', () => {
     expect(r.pass).toBe(false);
     expect(r.message).not.toContain('was not judged');
     expect(r.message).not.toContain(noDefault);
+    // With a default also stated, the same push is a region only: the note names the default and not the region.
+    const both = must(judge({ dataLayer: [regional, config(20)], expected: { default: 'denied', region: ['DK'] } }));
+    expect(both.message).toContain(`${noGlobal}, so the stated default was not judged`);
+    expect(both.message).not.toContain('region');
   });
 
   test('the reject note stays first when the default is not judged', () => {
