@@ -124,6 +124,56 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.10.0', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const final = sectionOf('0.10.0');
+    const partOf = (heading: string) => {
+      const start = final.indexOf(`### ${heading}\n`);
+      const end = final.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : final.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.10.0 section above rc.3 with the final install line', () => {
+      expect(final).not.toBe('');
+      expect(text.indexOf('## 0.10.0\n')).toBeLessThan(text.indexOf('## 0.10.0-rc.3\n'));
+      expect(final).toContain('`npm i -g tagreeve`');
+      expect(final).not.toContain('@next');
+    });
+
+    it('names the fix after rc.3 in Fixes in 0.10.0', () => {
+      const fixes = partOf('Fixes in 0.10.0');
+      expect(fixes).not.toBe('');
+      expect(fixes).toContain('#1703');
+    });
+
+    it('has an Upgrading from 0.9 part with the {name} exit, decisionT, doubleSend and server image notes', () => {
+      const upgrade = partOf('Upgrading from 0.9');
+      expect(upgrade).not.toBe('');
+      expect(upgrade).toContain('exits 2');
+      expect(upgrade).toContain('`decisionT`');
+      expect(upgrade).toContain('no `doubleSend` result');
+      expect(upgrade).toContain('`tagreeve server-container build`');
+    });
+
+    it('has a Known in 0.10.0 part that names #1683, #1684, #1688 and #1704', () => {
+      const known = partOf('Known in 0.10.0');
+      expect(known).not.toBe('');
+      for (const issue of ['#1683', '#1684', '#1688', '#1704']) expect(known).toContain(issue);
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.10.0')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.10.0', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.10.0')!))).toBe(false);
+    });
+  });
+
   describe('0.8.0-rc.2 and 0.8.0-rc.1', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);
