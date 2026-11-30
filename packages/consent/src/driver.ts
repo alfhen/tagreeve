@@ -273,7 +273,8 @@ export class ConsentDriver {
     );
     if (started.status === 'timeout') {
       const failedT = Date.now();
-      return { ...base, result: 'failed', note: 'autoconsent reported no successful result', t: sentAt, tEnd: failedT };
+      const note = `the page stayed busy for the consent timeout (${timeoutMs / 1000}s) after the banner action started. The click may still have run. Raise options.consentTimeout if the site's banner handler is slow`;
+      return { ...base, result: 'failed', note, t: sentAt, tEnd: failedT };
     }
     if (started.status === 'error') {
       const failedT = Date.now();
