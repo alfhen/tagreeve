@@ -330,7 +330,7 @@ test('a click handler that keeps the page busy ends the action as failed near it
     const elapsed = Date.now() - began;
     expect(result).not.toBe('hung');
     if (result === 'hung') return;
-    expect(result).toMatchObject({ shown: true, result: 'failed', note: 'autoconsent reported no successful result' });
+    expect(result).toMatchObject({ shown: true, result: 'failed', note: expect.stringContaining('the page stayed busy for the consent timeout (2s)') });
     expect(elapsed).toBeLessThan(3500);
     expect(result.t).toBeGreaterThanOrEqual(began);
     expect(result.tEnd).toBeGreaterThanOrEqual(result.t);

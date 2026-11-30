@@ -27,7 +27,7 @@ export const bannerConsentHandler: ConsentHandler = async (answer, { recorder, p
   if (result.result === 'banner not shown') {
     throw new Error(answer === 'withdraw' ? 'banner not shown (withdraw needs the banner reopened first)' : 'banner not shown');
   }
-  if (result.result === 'failed') throw new Error(`consent ${answer} failed`);
+  if (result.result === 'failed') throw new Error(result.note ? `consent ${answer} failed: ${result.note}` : `consent ${answer} failed`);
   recorder.recordBanner(result);
 };
 

@@ -1,0 +1,4 @@
+start: /consent-busy-click
+steps:
+  - consent: accept
+options: { seed: 1, consentTimeout: 2s, allowUnknownDestination: true }

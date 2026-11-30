@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TEST_LOOPBACK_IS_HOSTED_ENV, isGuardExemptHost, isLoopbackHost, isSensitiveField } from './guard.ts';
 import {
+  bannerConsentHandler,
   createCartCheck,
   fillValue,
   hasHandoff,
@@ -726,5 +727,20 @@ describe('the addToCart failure message', () => {
     const other = await answered([post('req_1', '/cart.js')], [{ requestId: 'req_1', status: 429 }]);
     expect(other).toMatch(/click did not add to cart$/);
     expect(other).not.toContain('429');
+  });
+});
+
+describe('bannerConsentHandler failure', () => {
+  const failed = (note?: string) => ({ detected: true, shown: true, cmp: 'x', action: 'accept', result: 'failed', t: 1, tEnd: 2, ...(note ? { note } : {}) });
+  const handle = (answer: 'accept' | 'withdraw', result: unknown) =>
+    bannerConsentHandler(answer, { recorder: { consent: { answer: async () => result }, recordBanner: () => {} } as never, page: {} as never, timeoutMs: 3000 });
+
+  test('carries the result note', async () => {
+    await expect(handle('accept', failed('the page stayed busy'))).rejects.toThrow('consent accept failed: the page stayed busy');
+    await expect(handle('withdraw', failed('the page stayed busy'))).rejects.toThrow('consent withdraw failed: the page stayed busy');
+  });
+
+  test('keeps the bare error without a note', async () => {
+    await expect(handle('accept', failed())).rejects.toThrow(/^consent accept failed$/);
   });
 });
