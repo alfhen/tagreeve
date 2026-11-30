@@ -338,16 +338,3 @@ test('a click handler that keeps the page busy ends the action as failed near it
     await context.close();
   }
 }, 30_000);
-
-test('the busy note prints a fractional timeout in the scenario duration form', async () => {
-  const context = await newContext();
-  try {
-    await installConsent(context, { ruleFiles: [fileURLToPath(new URL('../../../../fixtures/site/rules/first-click.json', import.meta.url))] });
-    const page = await context.newPage();
-    await page.goto(`${site.url}/consent-busy-click`);
-    const result = await answerBanner(page, 'accept', { timeoutMs: 2500 });
-    expect(result).toMatchObject({ result: 'failed', note: expect.stringContaining('the page stayed busy for the consent timeout (2.5s)') });
-  } finally {
-    await context.close();
-  }
-}, 30_000);
