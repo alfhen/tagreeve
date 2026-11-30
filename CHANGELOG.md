@@ -6,7 +6,7 @@
 
 ### Fixes in 0.10.1
 
-- `consentModeOrder` says when it did not judge something, where it passed as if it had. An update push more than 2 s after the banner action, which starts its own epoch, adds a note that the update gap was not judged. A stated default or region with no main-frame default to compare adds a note that it was not judged (#1683, #1684, #1710).
+- `consentModeOrder` says when it did not judge something, where it passed as if it had. An update push more than 2 s after the banner action, which starts its own epoch, adds a note that the update gap was not judged. A stated default with no main-frame default before the first decision that sets one of its signals, or a stated region with no main-frame default at all, adds a note that it was not judged (#1683, #1684, #1710).
 - `clickIdHandover` compares `fbc` by its fbclid part, the text after the third `.`, when the value has the form `fb.<digits>.<digits>.<fbclid>`. One click with two creation times no longer warns `fbc differs`. Another value is compared whole, as before (#1688, #1708).
 - The undeclared-variable and variable-cycle errors name a visit step as `steps[<index>]`, 0-based, the same form the scenario parser uses. Before, they said `step 2` for `steps[1]` (#1704, #1707).
 - A banner action that timed out on a page that stayed busy now says why it failed: the page stayed busy for the consent timeout, the click may still have run, and `options.consentTimeout` can be raised (#1706, #1709).
