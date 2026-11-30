@@ -1,0 +1,12 @@
+{
+  "autoconsent": [
+    {
+      "name": "tagreeve-fixture-first-click",
+      "vendorUrl": "https://example.com/tagreeve-fixture-first-click",
+      "detectCmp": [{ "exists": "#pw-first-banner" }],
+      "detectPopup": [{ "visible": "#pw-first-banner" }],
+      "optIn": [{ "click": "#accept" }, { "wait": 200 }],
+      "optOut": [{ "click": "#reject" }]
+    }
+  ]
+}
