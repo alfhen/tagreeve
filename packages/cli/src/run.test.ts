@@ -447,7 +447,7 @@ test('an undeclared {name} in a variable value exits 2 before the recorder start
   expect(k.seen).toBeUndefined();
 });
 
-test('the error names step N for a visit path, and a --var or store override brings it in the same way', async () => {
+test('the error names steps[N] for a visit path, and a --var or store override brings it in the same way', async () => {
   const a = await warnRun('start: /\nvars:\n  path: /collections/{nope}\n', `${WAIT}  - visit: "{path}"\n`);
   expect(a.code).toBe(2);
   expect(a.err).toBe('steps[1]: variable path uses {nope} but vars has no "nope".\n');
