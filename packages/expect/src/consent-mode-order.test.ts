@@ -777,6 +777,22 @@ describe('notes for what was not judged', () => {
     expect(stated.message).not.toContain('was not in the dataLayer');
   });
 
+  test('a late update that leaves a mixed state says the state after the decision was not judged', () => {
+    const state = { ...all('denied'), analytics: 'granted' as const };
+    const epochs = buildEpochs(
+      [{ t: 1000, tEnd: 1000, action: 'accept' }],
+      [{ t: 100, command: 'default', state: all('denied'), signals: all('denied') }, { t: 3500, command: 'update', state, signals: { analytics: 'granted' } }],
+      { startT: 0 },
+    ).map((d) => epoch(d));
+    expect(epochs[2]).toMatchObject({ source: 'consentMode' });
+    const dataLayer = [dflt(100), config(110), update(3500, {}, { analytics_storage: 'granted' })];
+    const r = must(judge({ dataLayer, epochs, expected: { default: 'denied', accept: ['analytics_storage', 'ad_storage'] } }));
+    expect(r.pass).toBe(true);
+    expect(r.message).not.toContain('found it so');
+    expect(r.message).toContain('the state after the decision were not judged');
+    expect(r.message).not.toContain('was not in the dataLayer');
+  });
+
   test('a banner epoch whose own update came before the action ended is not a late update', () => {
     const epochs = [
       epoch({ startT: 0, endT: 1000, label: 'undecided', source: 'start', state: all('denied') }),

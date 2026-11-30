@@ -27,6 +27,8 @@ const FIELD_OF: Record<ConsentSignal, keyof ConsentState> = signalToField;
 
 const LATE_UPDATE = 'the consent update came more than 2 s after the banner action, so the update gap was not judged';
 
+const LATE_STATE = 'the consent update came more than 2 s after the banner action and left a state that is not a plain accept or reject, so the update gap and the state after the decision were not judged';
+
 const NO_UPDATE = 'the consent update was not in the dataLayer, so the update gap and the state after the decision were not judged';
 
 interface Finding {
@@ -144,7 +146,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
 
   // Rule 2: a hit between the decision and the update push of the main frame.
   // The decision starts with the click, so a hit sent inside the click handler counts: decisionT is read here only.
-  const lateEpochs = new Set<ConsentEpoch>();
+  const lateEpochs = new Map<ConsentEpoch, ConsentEpoch | undefined>();
   for (const epoch of decided) {
     if (mainUpdates.length === 0) {
       if (grants(epoch)) notes.add(NO_UPDATE);
@@ -163,7 +165,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       if (denied.length > 0) late.set(hit, denied);
     }
     if (!update) {
-      lateEpochs.add(epoch);
+      lateEpochs.set(epoch, next);
       if (late.size > 0) notes.add(LATE_UPDATE);
       continue;
     }
@@ -243,6 +245,12 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       if (!update || !replay) {
         if (outcome === 'denied' && i === 0 && defaultDeniesAll) notes.add('no update was needed: the default denies all four');
         else if (!lateEpochs.has(epoch)) notes.add(NO_UPDATE);
+        else {
+          const n = lateEpochs.get(epoch);
+          const nextOutcome = n?.label === 'withdrawn' ? n.outcome : n?.label;
+          // Only the next epoch's own update push is judged below, and only for a plain accept or reject.
+          if (nextOutcome !== 'granted' && nextOutcome !== 'denied') notes.add(LATE_STATE);
+        }
         return;
       }
       const { state, setBy } = replay.stateAt(epoch.endT ?? Infinity, false);
