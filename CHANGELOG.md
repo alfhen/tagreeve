@@ -17,17 +17,17 @@ The four checks print no value. Each check has default severity `warn` and can b
 
 ### Fixes in 0.10.0
 
-- A banner action on a page that stays busy now ends after about 2 x the banner timeout + 500 ms (the timeout is 10 s by default), where it could wait without a bound. The start read and the banner re-check have a time limit, and a start read that runs out of time ends the action as failed (#1703).
+- A banner action on a page that stays busy now ends after about 2 x the banner timeout + 500 ms (the scenario option `consentTimeout`, 10 s by default), where it could wait without a bound. The start read and the banner re-check have a time limit, and a start read that runs out of time ends the action as failed (#1703).
 - An undeclared `{name}` inside a variable value that a `start` or a `visit` reaches now exits 2 before the recorder starts. In 0.9.2 it only warned (#1693, #1698).
 - A record whose body holds U+2028 or U+2029 reads back, and the CLI writes both characters as escapes. Before, such a record could not be read. This bug is in 0.9.x too (#1691, #1696).
 - `doubleSend`: two equal GA4 hits that both carry `gcu=1` are a double send. Reads in a batched request stay aligned per line (#1694, #1695, #1699).
-- `consentModeOrder`: a consent epoch has a new optional field `decisionT`, the time the click handler started. The action start is read before autoconsent clicks, so a click that autoconsent makes at once is counted too. The `says` and `An accept` wording of the check messages is fixed (#1692, #1700, #1702).
+- `consentModeOrder` counts a denied Google hit sent inside the banner click handler in the update gap. A consent epoch has a new optional field `decisionT`, the time the click handler started. The action start is read before autoconsent clicks, so a hit sent in a click that autoconsent makes at once is counted too. The `says` and `An accept` wording of the check messages is fixed (#1692, #1700, #1702).
 
 ### Upgrading from 0.9
 
 - **Four new built-in names.** `consentModeOrder`, `consentStateMismatch`, `doubleSend` and `clickIdHandover` are accepted in `options.builtins`. Their default is `warn`, so no run starts to fail.
 - **New entries in results.** A run that has input for one of them gets a new entry in `results`, in `--json` and in the report. A script that counts `results` sees more entries on those runs.
-- **`doubleSend` can give no result.** A run with no two hits that qualify (the same vendor, tag ID, event name and, for `ga4`, client ID, with no page load between) has no `doubleSend` result. So the result count can differ between two runs of one scenario, and from an rc.2 run that recorded a pass. A pair that is left out, such as gtag's consent-update resend, still counts as two hits that qualify, and the check passes.
+- **`doubleSend` can give no result.** A run with no two hits that qualify (the same vendor, tag ID, event name and, for `ga4`, client ID, with no page load between) has no `doubleSend` result. So the result count can differ between two runs of one scenario. A pair that is left out, such as gtag's consent-update resend, still counts as two hits that qualify, and the check passes.
 - **One new scenario option.** `consentMode` is a scenario option and is not accepted in `config.yml`. A scenario that does not set it is not changed.
 - **An undeclared `{name}` in a variable value now exits 2 where 0.9.2 only warned.** This turns a warning into an error for a run whose `start` or `visit` reaches such a value. Declare the name in `vars`, or remove the braces. A run that did not reach the value is not changed.
 - **The record stays at schema version 5.** A banner epoch may carry the new optional field `decisionT`. A script that reads epochs and rejects unknown fields sees it. A baseline made by 0.9 reads as before.
