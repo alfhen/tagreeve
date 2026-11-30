@@ -318,23 +318,20 @@ test('banner not shown says when autoconsent never ran', async () => {
 
 test('a click handler that keeps the page busy ends the action as failed near its timeout', async () => {
   const context = await newContext();
-  try {
-    await installConsent(context, { ruleFiles: [fileURLToPath(new URL('../../../../fixtures/site/rules/first-click.json', import.meta.url))] });
-    const page = await context.newPage();
-    await page.goto(`${site.url}/consent-busy-click`);
-    const began = Date.now();
-    const result = await Promise.race([
-      answerBanner(page, 'accept', { timeoutMs: 2000 }),
-      new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 20_000)),
-    ]);
-    const elapsed = Date.now() - began;
-    expect(result).not.toBe('hung');
-    if (result === 'hung') return;
-    expect(result).toMatchObject({ shown: true, result: 'failed', note: 'autoconsent reported no successful result' });
-    expect(elapsed).toBeLessThan(3500);
-    expect(result.t).toBeGreaterThanOrEqual(began);
-    expect(result.tEnd).toBeGreaterThanOrEqual(result.t);
-  } finally {
-    await context.close();
-  }
+  await installConsent(context, { ruleFiles: [fileURLToPath(new URL('../../../../fixtures/site/rules/first-click.json', import.meta.url))] });
+  const page = await context.newPage();
+  await page.goto(`${site.url}/consent-busy-click`);
+  const began = Date.now();
+  const result = await Promise.race([
+    answerBanner(page, 'accept', { timeoutMs: 2000 }),
+    new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 20_000)),
+  ]);
+  const elapsed = Date.now() - began;
+  expect(result).not.toBe('hung');
+  if (result === 'hung') return;
+  expect(result).toMatchObject({ shown: true, result: 'failed', note: 'autoconsent reported no successful result' });
+  expect(elapsed).toBeLessThan(3500);
+  expect(result.t).toBeGreaterThanOrEqual(began);
+  expect(result.tEnd).toBeGreaterThanOrEqual(result.t);
+  await context.close();
 }, 30_000);
