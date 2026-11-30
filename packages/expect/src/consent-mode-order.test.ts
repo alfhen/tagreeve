@@ -501,7 +501,7 @@ describe('the state after an accept or a reject', () => {
     expect(dl.some((e) => e.args[1] === 'update')).toBe(false);
     const r = must(judge({ dataLayer: dl, epochs: decision(1000, 'reject'), expected: { default: 'denied' } }));
     expect(r.pass).toBe(true);
-    expect(r.message).toMatch(/^no update was needed: the default denies all four; no main-frame default was in the dataLayer/);
+    expect(r.message).toMatch(/^no update was needed: the default denies all four; no main-frame default was in the dataLayer before the first decision/);
   });
 
   test('with a granted default, a reject whose update denies all four passes', () => {
@@ -736,8 +736,8 @@ describe('notes for what was not judged', () => {
   ];
   const denied = (t = 3000, vendor: Hit['vendor'] = 'ga4') => hit(t, all('denied'), { gcd: '13p3p3p3p5', vendor });
   const lateNote = 'the consent update came more than 2 s after the banner action, so the update gap was not judged';
-  const noDefault = 'no main-frame default was in the dataLayer';
-  const noGlobal = 'no main-frame global default was in the dataLayer';
+  const noDefault = 'no main-frame default was in the dataLayer before the first decision';
+  const noGlobal = 'no main-frame global default was in the dataLayer before the first decision';
   const found = 'Expected Consent Mode to be set up as the scenario states, and in order, found it so.';
 
   test('an update after the pair window gives a note and keeps the pass (#1683)', () => {
@@ -775,6 +775,13 @@ describe('notes for what was not judged', () => {
     const stated = must(judge({ dataLayer, hits: [denied()], epochs, expected: { default: 'denied' } }));
     expect(stated.message).toContain('so the update gap and the state after the decision were not judged');
     expect(stated.message).not.toContain('was not in the dataLayer');
+  });
+
+  test('a late update that repeats the state starts no epoch, so the denied hit still warns', () => {
+    const epochs = buildEpochs([{ t: 1000, tEnd: 1000, action: 'accept' }], [{ t: 3500, command: 'update', state: all('granted'), signals: all('granted') }], { startT: 0 }).map((d) => epoch(d));
+    expect(epochs.some((e) => e.source === 'consentMode')).toBe(false);
+    const r = must(judge({ dataLayer: [dflt(100), config(110), update(3500)], hits: [denied()], epochs }));
+    expect(r.message).not.toContain(lateNote);
   });
 
   test.each([

@@ -282,7 +282,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       expected.default !== undefined && globalDefaults.length === 0 ? 'default' : '',
       expected.region && mainDefaults.length === 0 ? 'region' : '',
     ].filter(Boolean);
-    if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default'} was in the dataLayer, so the stated ${stated.join(' and ')} ${stated.length === 1 ? 'was' : 'were'} not judged`);
+    if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default'} was in the dataLayer before the first decision, so the stated ${stated.join(' and ')} ${stated.length === 1 ? 'was' : 'were'} not judged`);
   }
 
   const evidence = [...new Set(findings.flatMap((f) => f.evidence))];
