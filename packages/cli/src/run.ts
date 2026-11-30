@@ -300,7 +300,7 @@ export async function executeRun(spec: RunSpec, rawIo: Io): Promise<RunOutcome> 
   };
 
   let filledStart = parsed.start;
-  const places: [string, string][] = [['start', parsed.start], ...parsed.steps.flatMap((s, i): [string, string][] => (s.kind === 'visit' ? [[`step ${i + 1}`, s.value]] : []))];
+  const places: [string, string][] = [['start', parsed.start], ...parsed.steps.flatMap((s, i): [string, string][] => (s.kind === 'visit' ? [[`steps[${i}]`, s.value]] : []))];
   const undeclared: string[] = [];
   for (const [place, text] of places) {
     try {
