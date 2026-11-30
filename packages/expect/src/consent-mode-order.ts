@@ -144,6 +144,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
 
   // Rule 2: a hit between the decision and the update push of the main frame.
   // The decision starts with the click, so a hit sent inside the click handler counts: decisionT is read here only.
+  const lateEpochs = new Set<ConsentEpoch>();
   for (const epoch of decided) {
     if (mainUpdates.length === 0) {
       if (grants(epoch)) notes.add(NO_UPDATE);
@@ -152,7 +153,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
     const update = mainUpdates.find((u) => u.t >= epoch.startT && (epoch.endT === null || u.t < epoch.endT));
     // An update after the pair window starts its own consentMode epoch (§7.3), so it is not this decision's update.
     const next = update || epoch.endT === null ? undefined : epochs.filter((e) => e.startT >= epoch.endT!).sort((a, b) => a.startT - b.startT)[0];
-    const lateUpdate = next?.source === 'consentMode' ? mainUpdates.find((u) => u.t === next.startT) : undefined;
+    const lateUpdate = next?.source === 'consentMode' && next.decisionT === undefined ? mainUpdates.find((u) => u.t === next.startT) : undefined;
     const closing = update ?? lateUpdate;
     if (!closing) continue;
     const late = new Map<Hit, ConsentSignal[]>();
@@ -162,6 +163,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       if (denied.length > 0) late.set(hit, denied);
     }
     if (!update) {
+      lateEpochs.add(epoch);
       if (late.size > 0) notes.add(LATE_UPDATE);
       continue;
     }
@@ -240,7 +242,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       const update = mainUpdates.find((u) => u.t >= epoch.startT && (epoch.endT === null || u.t < epoch.endT));
       if (!update || !replay) {
         if (outcome === 'denied' && i === 0 && defaultDeniesAll) notes.add('no update was needed: the default denies all four');
-        else notes.add(NO_UPDATE);
+        else if (!lateEpochs.has(epoch)) notes.add(NO_UPDATE);
         return;
       }
       const { state, setBy } = replay.stateAt(epoch.endT ?? Infinity, false);
@@ -267,7 +269,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       expected.default !== undefined && globalDefaults.length === 0 ? 'default' : '',
       expected.region && mainDefaults.length === 0 ? 'region' : '',
     ].filter(Boolean);
-    if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default'} was in the dataLayer, so the stated ${stated.join(' and ')} was not judged`);
+    if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default'} was in the dataLayer, so the stated ${stated.join(' and ')} ${stated.length === 1 ? 'was' : 'were'} not judged`);
   }
 
   const evidence = [...new Set(findings.flatMap((f) => f.evidence))];

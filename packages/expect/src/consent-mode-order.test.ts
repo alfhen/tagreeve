@@ -2,6 +2,7 @@ import { newId, type ConsentEpoch, type ConsentState, type DataLayerEvent, type 
 import { describe, expect, test } from 'vitest';
 import { consentModeOrder, type ConsentModeOrder } from './consent-mode-order.ts';
 import { epochForHit, evaluate } from './evaluate.ts';
+import { buildEpochs } from '../../consent/src/epochs.ts';
 import { parseScenario, ScenarioError, type ConsentModeExpectation } from './scenario.ts';
 
 const runId = newId('run');
@@ -761,6 +762,34 @@ describe('notes for what was not judged', () => {
     const rs = evaluate(records, parseScenario('start: /')).filter((r) => r.expectation === 'builtin: consentModeOrder');
     expect(rs).toHaveLength(1);
     expect(rs[0]).toMatchObject({ pass: true, severity: 'warn', message: lateNote });
+  });
+
+  test('epochs from buildEpochs: a late update that changes the state gives the note, without the no-update note', () => {
+    const state = { ...all('granted'), analytics: 'denied' as const };
+    const drafts = buildEpochs([{ t: 1000, tEnd: 1000, action: 'accept' }], [{ t: 3500, command: 'update', state, signals: { analytics: 'denied' } }], { startT: 0 });
+    const epochs = drafts.map((d) => epoch(d));
+    expect(epochs.at(-1)).toMatchObject({ source: 'consentMode', label: 'withdrawn' });
+    const dataLayer = [dflt(100), config(110), update(3500, {}, { ...signals('granted'), analytics_storage: 'denied' })];
+    const r = must(judge({ dataLayer, hits: [denied()], epochs }));
+    expect(r).toEqual({ pass: true, evidence: [], message: lateNote });
+    const stated = must(judge({ dataLayer, hits: [denied()], epochs, expected: { default: 'denied' } }));
+    expect(stated.message).toContain(lateNote);
+    expect(stated.message).not.toContain('was not in the dataLayer');
+  });
+
+  test('a banner epoch whose own update came before the action ended is not a late update', () => {
+    const epochs = [
+      epoch({ startT: 0, endT: 1000, label: 'undecided', source: 'start', state: all('denied') }),
+      epoch({ startT: 1000, endT: 4990, label: 'granted', state: all('granted') }),
+      epoch({ startT: 4990, label: 'granted', source: 'consentMode', decisionT: 4980, state: all('granted') }),
+    ];
+    const r = must(judge({ dataLayer: [dflt(100), config(110), update(4990)], hits: [denied()], epochs }));
+    expect(r.message).not.toContain(lateNote);
+  });
+
+  test('both a default and a region not judged read as plural', () => {
+    const r = must(judge({ dataLayer: [config(10)], hits: [hit(30, all('denied'))], expected: { default: 'denied', region: ['DK'] } }));
+    expect(r.message).toContain('the stated default and region were not judged');
   });
 
   test.each([
