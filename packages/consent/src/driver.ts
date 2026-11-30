@@ -256,7 +256,8 @@ export class ConsentDriver {
     const sentAt = Date.now();
     try {
       t = (await shownFrame.evaluate(
-        `(() => { autoconsentReceiveMessage({ type: '${message}' }); return performance.timeOrigin + performance.now(); })()`,
+        // The start is read first: a rule that clicks at once runs the page's handler inside the message.
+        `(() => { const t0 = performance.timeOrigin + performance.now(); autoconsentReceiveMessage({ type: '${message}' }); return t0; })()`,
       )) as number;
     } catch {
       const failedT = Date.now();
@@ -268,12 +269,35 @@ export class ConsentDriver {
       if (current !== state) return false;
       return state.resultSeq > before ? state.result : undefined;
     }, timeoutMs);
+    // The end is read on the page clock too: mixing the host clock with t could put it before a hit sent inside the message.
+    const hostEnd = t + (Date.now() - sentAt);
+    const readPageEnd = async (): Promise<number> => {
+      try {
+        return Math.max(hostEnd, (await shownFrame.evaluate('performance.timeOrigin + performance.now()')) as number);
+      } catch {
+        // The frame is gone after a navigation, so the main frame's page clock gives the end, and the host-clock end stands if that fails too.
+        try {
+          return Math.max(hostEnd, (await shownFrame.page().mainFrame().evaluate('performance.timeOrigin + performance.now()')) as number);
+        } catch {
+          return hostEnd;
+        }
+      }
+    };
+    // A busy page can leave the read pending, so the end waits a short while at most and then the host-clock end stands.
+    let timer: NodeJS.Timeout | undefined;
+    const tEnd = await Promise.race([
+      readPageEnd(),
+      new Promise<number>((resolve) => {
+        timer = setTimeout(() => resolve(hostEnd), 500);
+      }),
+    ]);
+    clearTimeout(timer);
     return {
       ...base,
       result: reported ? 'ok' : 'failed',
       ...(reported ? {} : { note: 'autoconsent reported no successful result' }),
       t,
-      tEnd: t + (Date.now() - sentAt),
+      tEnd,
     };
   }
 }

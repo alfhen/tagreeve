@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Consent first click</title>
+</head>
+<body>
+<h1>Consent first click</h1>
+<p>Pushes a <code>consent default</code> that denies all four signals and a <code>config</code> command for the fake tag <code>G-PWTEST0001</code>. It sends no hit at load. The accept handler first pushes an <code>accept_click</code> event, waits about 5 ms so a late read of the action start is clearly after the push, then sends one GA4 <code>page_view</code> image hit with a denied <code>gcs</code> and <code>gcd</code>, and pushes a <code>consent update</code> that grants all four signals about 600 ms later. The rule in <code>rules/first-click.json</code> starts with a plain click on <code>#accept</code>, so autoconsent runs the handler before its message returns. A 200 ms wait step follows the click, so the action ends well after the hit.</p>
+<div id="pw-first-banner">
+  <p>We use cookies for analytics and ads.</p>
+  <button id="accept" type="button">Accept</button>
+  <button id="reject" type="button">Reject</button>
+</div>
+<script>
+window.dataLayer = window.dataLayer || [];
+window.gtag = function () { window.dataLayer.push(arguments); };
+var denied = { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
+var granted = { ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' };
+gtag('consent', 'default', denied);
+gtag('config', 'G-PWTEST0001', { send_page_view: false });
+
+document.getElementById('accept').addEventListener('click', function () {
+  window.dataLayer.push({ event: 'accept_click' });
+  var spin = performance.now();
+  while (performance.now() - spin < 5) {}
+  document.getElementById('pw-first-banner').hidden = true;
+  new Image().src = 'https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=7777777777.8888888888&en=page_view&gcs=G100&gcd=11p1p1p1p5';
+  setTimeout(function () { gtag('consent', 'update', granted); }, 600);
+});
+document.getElementById('reject').addEventListener('click', function () { document.getElementById('pw-first-banner').hidden = true; });
+</script>
+</body>
+</html>
