@@ -8,7 +8,7 @@
 
 - An undeclared `{name}` inside a variable value that a `start` or a `visit` reaches now exits 2 before the recorder starts. In 0.9.2 it only warned (#1693, #1698).
 - `doubleSend` warns when two equal GA4 hits both carry `gcu=1`. They are a double send as before. Only a pair that differs in `gcu`, `gcs` or `gcd` is left out. No value is printed (#1694, #1699).
-- `consentModeOrder` counts a denied Google hit sent inside the banner click handler in the update gap. A consent epoch has a new optional field `decisionT`, the time the click handler started. The record stays at schema version 5, and a record without the field reads as before. The `says` and `An accept` wording of the check messages is also fixed (#1692, #1700).
+- `consentModeOrder` counts a denied Google hit sent inside the banner click handler in the update gap. A consent epoch has a new optional field `decisionT`, the time the click handler started. The record stays at schema version 5, and a record without the field reads as before. This also holds when autoconsent clicks the banner at once, because the action start is now read before the click. The `says` and `An accept` wording of the check messages is also fixed (#1692, #1700, #1702).
 
 ### Upgrading from 0.10.0-rc.2
 
