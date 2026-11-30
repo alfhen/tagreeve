@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.10.0
+
+`npm i -g tagreeve` installs this release. 0.10.0 adds everything in the 0.10.0 release candidates (below). It is 0.10.0-rc.3 plus one fix: a banner action on a page that stays busy now ends. It has no new command. The record stays at schema version 5, and a 0.9 record reads as before. To upgrade from 0.9, read the next sections.
+
+### What 0.10.0 adds
+
+- `consentModeOrder` warns when the first `consent default` comes after the first `config` of a frame and layer in the `dataLayer`, and when a Google hit that says a signal denied where the banner decision grants it goes out between the decision and its `consent update` push. A hit sent inside the banner click handler counts (#931, #1685, #1692).
+- `consentMode` is a new scenario option. It names the Consent Mode setup the scenario expects, and `consentModeOrder` warns when the pushed setup differs (#931, #1685).
+- `consentStateMismatch` warns when a Google hit says granted after the frame's `dataLayer` denied it with a `consent update` push. A hit within 2000 ms of a consent command of its frame is not judged (#932, #1686).
+- `doubleSend` warns when one `ga4` or `meta` event is sent twice within 1000 ms with no page load between, from one frame or from several frames of the same page. A `ga4` pair is left out when one hit has `gcu=1` and the other not, or the two hits differ in `gcs` or `gcd`, which is gtag's consent-update resend (#933, #1687, #1694).
+- `clickIdHandover` warns when a click ID (`gclid`, `fbc`, `fbp`) differs between contexts (frame kind and page host), for example the main frame and an embedded frame (#1529, #1689). Google does not document gclid as a request field, so the code comments say the check reads it as the decoders see it.
+- 0.10.0 was field-tested on a real Shopify store with a first-party server container and advanced Consent Mode, through rc.1 to rc.3. rc.3 changed no verdict against rc.2.
+
+The four checks print no value. Each check has default severity `warn` and can be set to `fail` in `options.builtins`.
+
+### Fixes in 0.10.0
+
+- A banner action on a page that stays busy now ends after about 2 x the banner timeout + 500 ms (the scenario option `consentTimeout`, 10 s by default), where it could wait without a bound. The start read and the banner re-check have a time limit, and a start read that runs out of time ends the action as failed (#1703).
+- An undeclared `{name}` inside a variable value that a `start` or a `visit` reaches now exits 2 before the recorder starts. In 0.9.2 it only warned (#1693, #1698).
+- A record whose body holds U+2028 or U+2029 reads back, and the CLI writes both characters as escapes. Before, such a record could not be read. This bug is in 0.9.x too (#1691, #1696).
+- `doubleSend`: two equal GA4 hits that both carry `gcu=1` are a double send. Reads in a batched request stay aligned per line (#1694, #1695, #1699).
+- `consentModeOrder` counts a denied Google hit sent inside the banner click handler in the update gap. A consent epoch has a new optional field `decisionT`, the time the click handler started. The action start is read before autoconsent clicks, so a hit sent in a click that autoconsent makes at once is counted too. The `says` and `An accept` wording of the check messages is fixed (#1692, #1700, #1702).
+
+### Upgrading from 0.9
+
+- **Four new built-in names.** `consentModeOrder`, `consentStateMismatch`, `doubleSend` and `clickIdHandover` are accepted in `options.builtins`. Their default is `warn`, so no run starts to fail.
+- **New entries in results.** A run that has input for one of them gets a new entry in `results`, in `--json` and in the report. A script that counts `results` sees more entries on those runs.
+- **`doubleSend` can give no result.** A run with no two hits that qualify (the same vendor, tag ID, event name and, for `ga4`, client ID, with no page load between) has no `doubleSend` result. So the result count can differ between two runs of one scenario. A pair that is left out, such as gtag's consent-update resend, still counts as two hits that qualify, and the check passes.
+- **One new scenario option.** `consentMode` is a scenario option and is not accepted in `config.yml`. A scenario that does not set it is not changed.
+- **An undeclared `{name}` in a variable value now exits 2 where 0.9.2 only warned.** This turns a warning into an error for a run whose `start` or `visit` reaches such a value. Declare the name in `vars`, or remove the braces. A run that did not reach the value is not changed.
+- **The record stays at schema version 5.** A banner epoch may carry the new optional field `decisionT`. A script that reads epochs and rejects unknown fields sees it. A baseline made by 0.9 reads as before.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.10.0
+
+Issues still open that you can meet, in addition to those in 0.9.2 and the limits in 0.10.0-rc.1 below:
+
+- #1683: an update push more than 2 s after the banner action ends that changes the state starts its own epoch. A denied hit sent between the banner action and that update is then not judged for the update gap, and no note says so. An update that leaves the state unchanged is found whatever its delay.
+- #1684: `consentModeOrder` passes saying the setup was found when nothing was compared.
+- #1688: `fbc` is compared as a whole string, so one click with two creation times warns.
+- #1704: the error for an undeclared `{name}` in a variable value names a step 1-based (`step 2`), while the parser error names the same step 0-based (`steps[1]`).
+
 ## 0.10.0-rc.3
 
 `npm i -g tagreeve@next` installs this release candidate. 0.10.0-rc.3 fixes three bugs found in the rc.2 field test. It has no new command or option. The record stays at schema version 5. An rc.2 record reads as before.
