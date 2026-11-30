@@ -12,6 +12,14 @@ const NAMES = ['gclid', 'fbc', 'fbp'] as const;
 const VENDORS = new Set(['ga4', 'google-ads', 'meta', 'meta-capi']);
 const MAX_LISTED = 3;
 
+const FBC_FORM = /^fb\.\d+\.\d+\.(.+)$/s;
+
+/** Meta builds fbc as `fb.<index>.<time>.<fbclid>`, so two contexts that build it from one fbclid at different times send one click. Compares the fbclid part when the value has that form, and the whole string otherwise. The prefix keeps a whole string from matching an fbclid part. */
+const compareKey = (name: string, value: string): string => {
+  const fbclid = name === 'fbc' ? FBC_FORM.exec(value)?.[1] : undefined;
+  return fbclid === undefined ? `w:${value}` : `c:${fbclid}`;
+};
+
 interface HitContext {
   label: string;
   values: Set<string>;
@@ -41,7 +49,7 @@ export function clickIdHandover(hits: readonly Hit[], requests: ReadonlyMap<stri
         const label = contextLabel(req, hit);
         const contexts = byName.get(name) ?? new Map<string, HitContext>();
         const context = contexts.get(label) ?? { label, values: new Set<string>(), hitIds: [] };
-        context.values.add(value);
+        context.values.add(compareKey(name, value));
         context.hitIds.push(hit.id);
         contexts.set(label, context);
         byName.set(name, contexts);

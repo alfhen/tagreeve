@@ -106,6 +106,57 @@ describe.each([
   });
 });
 
+describe('fbc is compared by its fbclid part', () => {
+  const T = 'TEST-FBCLID-AAAA';
+  const fbc = (index: number, time: number, tail = T) => `fb.${index}.${time}.${tail}`;
+  const meta = (base: Spec, value: string): Spec => ({ ...base, kind: 'meta', fbc: value });
+
+  test('a pixel and a sub-frame hit with one fbclid and two creation times pass', () => {
+    const { requests, result } = run([meta(main, fbc(1, 1700000000000)), meta(sub, fbc(1, 1700000005000))]);
+    expect([...requests.values()].map((r) => r.url).join('\n')).toContain('1700000005000');
+    expect(result?.pass).toBe(true);
+    expect(result?.message).not.toContain('fbc differs');
+  });
+
+  test('a different subdomain index passes', () => {
+    expect(run([meta(main, fbc(1, 1700000000000)), meta(sub, fbc(2, 1700000000000))]).result?.pass).toBe(true);
+  });
+
+  test('a browser-sent Conversions API call and a pixel pass', () => {
+    const { result } = run([meta(main, fbc(1, 1700000000000)), { ...sub, kind: 'capi', fbc: fbc(1, 1700000005000) }]);
+    expect(result?.pass).toBe(true);
+  });
+
+  test('a dotted fbclid part is compared whole', () => {
+    expect(run([meta(main, fbc(1, 1700000000000, `${T}.Z`)), meta(sub, fbc(1, 1700000005000, `${T}.Z`))]).result?.pass).toBe(true);
+    expect(run([meta(main, fbc(1, 1700000000000, `${T}.Z`)), meta(sub, fbc(1, 1700000005000, T))]).result?.pass).toBe(false);
+  });
+
+  test.each([
+    ['the same time', 1700000000000],
+    ['another time', 1700000005000],
+  ])('two fbclids warn with %s', (_, time) => {
+    const { result } = run([meta(main, fbc(1, 1700000000000)), meta(sub, fbc(1, time, 'TEST-FBCLID-BBBB'))]);
+    expect(result?.pass).toBe(false);
+    expect(result?.message).toContain('fbc differs');
+  });
+
+  test.each([
+    ['prefix', `xx.1.1700000000000.${T}`, `xx.1.1700000005000.${T}`],
+    ['index', `fb.a.1700000000000.${T}`, `fb.a.1700000005000.${T}`],
+    ['time', `fb.1.T1700000000000.${T}`, `fb.1.T1700000005000.${T}`],
+    ['empty fbclid', 'fb.1.1700000000000.', 'fb.1.1700000005000.'],
+  ])('a malformed %s is compared whole', (_, a, b) => {
+    expect(run([meta(main, a), meta(sub, b)]).result?.message).toContain('fbc differs');
+    expect(run([meta(main, a), meta(sub, a)]).result?.pass).toBe(true);
+  });
+
+  test('fbp is compared whole', () => {
+    const { result } = run([{ ...main, kind: 'meta', fbp: fbc(1, 1700000000000) }, { ...sub, kind: 'meta', fbp: fbc(1, 1700000005000) }]);
+    expect(result?.message).toContain('fbp differs');
+  });
+});
+
 describe('across vendors', () => {
   test('gclid from a ga4 hit and a google-ads hit is one ID: equal values pass', () => {
     const { hits, result } = run([{ ...main, kind: 'ga4', gclid: G_A }, { ...sub, kind: 'ads', gclid: G_A }]);
