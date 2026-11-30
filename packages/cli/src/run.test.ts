@@ -381,7 +381,7 @@ const CYCLE = "vars:\n  loopone: 'pw-v1-{looptwo}'\n  looptwo: 'pw-v2-{loopone}'
 
 test.each([
   ['the start', `start: /p/{loopone}\n${CYCLE}`, '  - wait: 1s\n', {}, /start/],
-  ['a visit step', `start: /\n${CYCLE}`, '  - wait: 1s\n  - visit: /p/{loopone}\n', {}, /step 2|visit-2/],
+  ['a visit step', `start: /\n${CYCLE}`, '  - wait: 1s\n  - visit: /p/{loopone}\n', {}, /steps\[1\]/],
   ['the start, made by a --var value', "start: /p/{loopone}\nvars:\n  loopone: 'pw-v1-{looptwo}'\n  looptwo: 'pw-v2'\n", '  - wait: 1s\n', { looptwo: '{loopone}' }, /start/],
 ])('a variable cycle in %s exits 2 before the recorder starts, with no value', async (_label, head, steps, cliVars, where) => {
   const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
@@ -450,7 +450,7 @@ test('an undeclared {name} in a variable value exits 2 before the recorder start
 test('the error names step N for a visit path, and a --var or store override brings it in the same way', async () => {
   const a = await warnRun('start: /\nvars:\n  path: /collections/{nope}\n', `${WAIT}  - visit: "{path}"\n`);
   expect(a.code).toBe(2);
-  expect(a.err).toBe('step 2: variable path uses {nope} but vars has no "nope".\n');
+  expect(a.err).toBe('steps[1]: variable path uses {nope} but vars has no "nope".\n');
   expect(a.seen).toBeUndefined();
   const text = 'start: "{path}"\nvars:\n  path: /c/plain\n';
   expect(parseScenario(`${text}steps:\n${WAIT}`).vars.path).not.toContain('{nope}');
@@ -523,7 +523,7 @@ test('only a variable that supplies the start and holds the placeholder is named
 
 test('one error line for each variable, placeholder and place, and no value on stdout with --json', async () => {
   const a = await warnRun('start: "{path}{path}"\nvars:\n  path: /c/{nope}/{nope}\n', `${WAIT}  - visit: "{path}"\n`);
-  expect(a.err.split('\n').filter(Boolean).sort()).toEqual(['start: variable path uses {nope} but vars has no "nope".', 'step 2: variable path uses {nope} but vars has no "nope".']);
+  expect(a.err.split('\n').filter(Boolean).sort()).toEqual(['start: variable path uses {nope} but vars has no "nope".', 'steps[1]: variable path uses {nope} but vars has no "nope".']);
   const b = await warnRun('start: "{path}"\nvars:\n  path: /c/{nope}/{nada}\n', WAIT);
   expect(b.err.split('\n').filter(Boolean)).toHaveLength(2);
   const c = await warnRun('start: "{path}"\nvars:\n  path: /collections/{nope}\n', WAIT, { json: true });
