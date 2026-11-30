@@ -500,7 +500,7 @@ describe('the state after an accept or a reject', () => {
     expect(dl.some((e) => e.args[1] === 'update')).toBe(false);
     const r = must(judge({ dataLayer: dl, epochs: decision(1000, 'reject'), expected: { default: 'denied' } }));
     expect(r.pass).toBe(true);
-    expect(r.message).toBe('no update was needed: the default denies all four');
+    expect(r.message).toMatch(/^no update was needed: the default denies all four; no main-frame default was in the dataLayer/);
   });
 
   test('with a granted default, a reject whose update denies all four passes', () => {
@@ -724,5 +724,74 @@ describe('an accept whose update is pushed only in a sub frame', () => {
       expected: { accept: ['analytics_storage'] },
     });
     expect(r?.message ?? '').not.toContain('ad_storage');
+  });
+});
+
+describe('notes for what was not judged', () => {
+  const lateEpochs = (nextSource: 'banner' | 'consentMode' = 'consentMode') => [
+    epoch({ startT: 0, endT: 1000, label: 'undecided', source: 'start', state: all('denied') }),
+    epoch({ startT: 1000, endT: 3500, label: 'granted', state: all('granted') }),
+    epoch({ startT: 3500, label: 'granted', source: nextSource, state: all('granted') }),
+  ];
+  const denied = (t = 3000, vendor: Hit['vendor'] = 'ga4') => hit(t, all('denied'), { gcd: '13p3p3p3p5', vendor });
+  const lateNote = 'the consent update came more than 2 s after the banner action, so the update gap was not judged';
+  const noDefault = 'no main-frame default was in the dataLayer';
+  const found = 'Expected Consent Mode to be set up as the scenario states, and in order, found it so.';
+
+  test('an update after the pair window gives a note and keeps the pass (#1683)', () => {
+    const planted = update(3500, {}, { ...signals('granted'), token: 'PLANTED_TOKEN_1683' });
+    expect(JSON.stringify(planted)).toContain('PLANTED_TOKEN_1683');
+    const r = must(judge({ dataLayer: [dflt(100), config(110), planted], hits: [denied()], epochs: lateEpochs() }));
+    expect(r).toEqual({ pass: true, evidence: [], message: lateNote });
+    expect(JSON.stringify(r)).not.toContain('PLANTED_TOKEN_1683');
+  });
+
+  test.each([
+    ['the next epoch is a banner epoch', { epochs: lateEpochs('banner'), hits: [denied()], dataLayer: [dflt(100), config(110), update(3500)] }],
+    ['the late update is in a sub frame', { epochs: lateEpochs(), hits: [denied()], dataLayer: [dflt(100), config(110), update(3500, { frame: SUB })] }],
+    ['the hit is after the update', { epochs: lateEpochs(), hits: [denied(3600)], dataLayer: [dflt(100), config(110), update(3500)] }],
+    ['the hit is not a Google hit', { epochs: lateEpochs(), hits: [denied(3000, 'meta')], dataLayer: [dflt(100), config(110), update(3500)] }],
+  ])('no late-update note when %s', (_name, run) => {
+    expect(must(judge(run)).message).not.toContain(lateNote);
+  });
+
+  test('through evaluate the late update is one warn-severity pass with the note (#1683)', () => {
+    const records = [...lateEpochs(), dflt(100), config(110), update(3500), denied()];
+    const rs = evaluate(records, parseScenario('start: /')).filter((r) => r.expectation === 'builtin: consentModeOrder');
+    expect(rs).toHaveLength(1);
+    expect(rs[0]).toMatchObject({ pass: true, severity: 'warn', message: lateNote });
+  });
+
+  test.each([
+    ['no default was pushed', { dataLayer: [config(10)], expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
+    ['no default was pushed and a region is stated', { dataLayer: [config(10)], expected: { region: ['DK'] } as ConsentModeExpectation }, 'region'],
+    ['only a sub frame default was pushed', { dataLayer: [dflt(10, { frame: SUB }), config(20, { frame: SUB })], expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
+    ['only a regional main frame default was pushed', { dataLayer: [dflt(10, {}, { ...signals('denied'), region: ['DK'] }), config(20)], expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
+    ['the main frame default came after the first decision', { dataLayer: [update(1000, {}, signals('denied')), dflt(1500), config(1600)], epochs: decision(1000, 'reject'), expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
+  ])('a stated default or region is not judged when %s (#1684)', (_name, run, word) => {
+    const planted = push(10, ['config', TID, { user_id: 'PLANTED_TOKEN_1684' }]);
+    const r = must(judge({ ...run, hits: [hit(30, all('denied'))] }));
+    expect(r.pass).toBe(true);
+    expect(r.evidence).toEqual([]);
+    expect(r.message).toContain(noDefault);
+    expect(r.message).toContain('not judged');
+    expect(r.message).toContain(word);
+    expect(r.message).not.toContain('found it so');
+    expect(JSON.stringify(must(judge({ dataLayer: [planted], expected: { default: 'denied' } })))).not.toContain('PLANTED_TOKEN_1684');
+  });
+
+  test('the reject note stays first when the default is not judged', () => {
+    const r = must(judge({ epochs: decision(1000, 'reject'), expected: { default: 'denied' } }));
+    expect(r.message).toMatch(/^no update was needed: the default denies all four; /);
+    expect(r.message).toContain(noDefault);
+  });
+
+  test('no not-judged note when the default was compared, shown by gcd, or not stated', () => {
+    expect(must(judge({ dataLayer: [dflt(10), config(20)], expected: { default: 'denied' } })).message).toBe(found);
+    expect(must(judge({ dataLayer: [dflt(900), update(1000, {}, signals('denied')), config(1600)], epochs: decision(1000, 'reject'), expected: { default: 'denied' } })).message).toBe(found);
+    const gcd = hit(30, all('denied'), { gcd: '11p1p1p1p5' });
+    expect(must(judge({ dataLayer: [config(10)], hits: [gcd], expected: { default: 'denied' } })).message).toBe('the default was set outside the dataLayer (template API, TCF or other), so no order was judged');
+    expect(must(judge({ dataLayer: [dflt(10, { frame: SUB }), config(20, { frame: SUB })], hits: [gcd], expected: { default: 'denied' } })).message).toBe(found);
+    expect(must(judge({ dataLayer: [config(10)], expected: { accept: ['analytics_storage'] } })).message).toBe(found);
   });
 });
