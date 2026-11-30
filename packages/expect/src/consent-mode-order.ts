@@ -243,9 +243,11 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       if (outcome !== 'granted' && outcome !== 'denied') return;
       const update = mainUpdates.find((u) => u.t >= epoch.startT && (epoch.endT === null || u.t < epoch.endT));
       if (!update || !replay) {
-        if (outcome === 'denied' && i === 0 && defaultDeniesAll) notes.add('no update was needed: the default denies all four');
-        else if (!lateEpochs.has(epoch)) notes.add(NO_UPDATE);
-        else {
+        const noUpdateNeeded = outcome === 'denied' && i === 0 && defaultDeniesAll;
+        if (noUpdateNeeded) notes.add('no update was needed: the default denies all four');
+        if (!lateEpochs.has(epoch)) {
+          if (!noUpdateNeeded) notes.add(NO_UPDATE);
+        } else {
           const n = lateEpochs.get(epoch);
           const nextOutcome = n?.label === 'withdrawn' ? n.outcome : n?.label;
           // The next epoch's own update push is judged below against that epoch's outcome, so it vouches for this decision only when the outcome is the same.

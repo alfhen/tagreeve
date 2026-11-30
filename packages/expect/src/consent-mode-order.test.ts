@@ -798,6 +798,22 @@ describe('notes for what was not judged', () => {
     expect(r.message.match(/not judged/g)).toHaveLength(1);
   });
 
+  test('a reject with a deny-all default followed by a late grant-all says the state after the decision was not judged', () => {
+    const epochs = buildEpochs(
+      [{ t: 1000, tEnd: 1000, action: 'reject' }],
+      [{ t: 100, command: 'default', state: all('denied'), signals: all('denied') }, { t: 3500, command: 'update', state: all('granted'), signals: all('granted') }],
+      { startT: 0 },
+    ).map((d) => epoch(d));
+    expect(epochs[2]).toMatchObject({ source: 'consentMode' });
+    const dataLayer = [dflt(100), config(110), update(3500)];
+    const r = must(judge({ dataLayer, epochs, expected: { default: 'denied' } }));
+    expect(r.pass).toBe(true);
+    expect(r.evidence).toEqual([]);
+    expect(r.message).not.toContain('found it so');
+    expect(r.message).toContain('the state after the decision were not judged');
+    expect(r.message).toContain('2 s');
+  });
+
   test('a late update that leaves a mixed state says the state after the decision was not judged', () => {
     const state = { ...all('denied'), analytics: 'granted' as const };
     const epochs = buildEpochs(
