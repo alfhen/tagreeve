@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.1
+
+`npm i -g tagreeve` installs this release. 0.10.1 is a patch release after 0.10.0. It fixes four issues listed under Known in 0.10.0 and one found in the 0.10.0 field test. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.0 record reads as before.
+
+### Fixes in 0.10.1
+
+- `consentModeOrder` says when it did not judge something, where it passed as if it had. An update push more than 2 s after the banner action, which starts its own epoch, adds a note that the update gap was not judged. A stated default or region with no main-frame default to compare adds a note that it was not judged (#1683, #1684, #1710).
+- `clickIdHandover` compares `fbc` by its fbclid part, the text after the third `.`, when the value has the form `fb.<digits>.<digits>.<fbclid>`. One click with two creation times no longer warns `fbc differs`. Another value is compared whole, as before (#1688, #1708).
+- The undeclared-variable and variable-cycle errors name a visit step as `steps[<index>]`, 0-based, the same form the scenario parser uses. Before, they said `step 2` for `steps[1]` (#1704, #1707).
+- A banner action that timed out on a page that stayed busy now says why it failed: the page stayed busy for the consent timeout, the click may still have run, and `options.consentTimeout` can be raised (#1706, #1709).
+
+### Upgrading from 0.10.0
+
+- **New notes in `consentModeOrder` results.** A run where a late update or a stated default was not judged gets a note in the result. The result and its severity do not change.
+- **Fewer `fbc differs` warnings.** A `clickIdHandover` warning that came only from two creation times of one fbclid is gone. A script that counts warnings sees fewer.
+- **New error text.** The variable errors say `steps[1]` where they said `step 2`, and a timed-out banner action on a busy page has a longer failure message. A script that matches the old text needs the new one. Exit codes do not change.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.10.1
+
+Issues still open that you can meet are those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1683, #1684, #1688 and #1704 from Known in 0.10.0 are fixed.
+
 ## 0.10.0
 
 `npm i -g tagreeve` installs this release. 0.10.0 adds everything in the 0.10.0 release candidates (below). It is 0.10.0-rc.3 plus one fix: a banner action on a page that stays busy now ends. It has no new command. The record stays at schema version 5, and a 0.9 record reads as before. To upgrade from 0.9, read the next sections.

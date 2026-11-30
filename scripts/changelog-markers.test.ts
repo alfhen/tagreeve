@@ -124,6 +124,52 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.10.1', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const patch = sectionOf('0.10.1');
+    const partOf = (heading: string) => {
+      const start = patch.indexOf(`### ${heading}\n`);
+      const end = patch.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : patch.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.10.1 section above 0.10.0 with the final install line', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.10.1\n')).toBeLessThan(text.indexOf('## 0.10.0\n'));
+      expect(patch).toContain('`npm i -g tagreeve`');
+      expect(patch).not.toContain('@next');
+    });
+
+    it('names every fix in Fixes in 0.10.1', () => {
+      const fixes = partOf('Fixes in 0.10.1');
+      expect(fixes).not.toBe('');
+      for (const issue of ['#1683', '#1684', '#1688', '#1704', '#1706']) expect(fixes).toContain(issue);
+    });
+
+    it('has an Upgrading from 0.10.0 part with the error text and server image notes', () => {
+      const upgrade = partOf('Upgrading from 0.10.0');
+      expect(upgrade).not.toBe('');
+      expect(upgrade).toContain('`steps[1]`');
+      expect(upgrade).toContain('`tagreeve server-container build`');
+    });
+
+    it('has a Known in 0.10.1 part', () => {
+      expect(partOf('Known in 0.10.1')).not.toBe('');
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.10.1')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.10.1', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.10.1')!))).toBe(false);
+    });
+  });
+
   describe('0.10.0', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);
