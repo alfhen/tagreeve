@@ -20,7 +20,9 @@
 
 ### Known in 0.10.1
 
-Issues still open that you can meet are those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1683, #1684, #1688 and #1704 from Known in 0.10.0 are fixed.
+Issues still open that you can meet, in addition to those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1683, #1684, #1688 and #1704 from Known in 0.10.0 are fixed.
+
+- #1711: when `options.consentMode` states a default and the pushed main-frame default sets only some of the stated signals, the others are not judged and no note says so.
 
 ## 0.10.0
 

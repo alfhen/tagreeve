@@ -157,8 +157,8 @@ describe('CHANGELOG.md', () => {
       expect(upgrade).toContain('`tagreeve server-container build`');
     });
 
-    it('has a Known in 0.10.1 part', () => {
-      expect(partOf('Known in 0.10.1')).not.toBe('');
+    it('has a Known in 0.10.1 part that names #1711', () => {
+      expect(partOf('Known in 0.10.1')).toContain('#1711');
     });
 
     it('passes the marker check', () => {
