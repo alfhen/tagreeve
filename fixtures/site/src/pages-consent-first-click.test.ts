@@ -28,3 +28,12 @@ test('the rule starts optIn with a plain click on #accept', () => {
   const rules = (JSON.parse(readFileSync(file, 'utf8')) as { autoconsent: { optIn: unknown[] }[] }).autoconsent;
   expect(rules[0]!.optIn[0]).toEqual({ click: '#accept' });
 });
+
+test('/consent-busy-click has a banner whose accept handler spins', async () => {
+  const res = await fetch(`${site.url}/consent-busy-click`);
+  expect(res.status).toBe(200);
+  const html = await res.text();
+  expect(html).toContain('id="pw-first-banner"');
+  expect(html).toContain('id="accept"');
+  expect(html).toContain('< 6000');
+});
