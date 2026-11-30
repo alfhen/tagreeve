@@ -16,7 +16,7 @@ export interface BannerResult {
    * `banner not shown` it is Node time, taken when the wait ended.
    */
   t: number;
-  /** Epoch milliseconds on the same clock as `t`, when the action's result arrived. Equals `t` for `none` and failures. */
+  /** Epoch milliseconds on the same clock as `t`, when the action's result arrived. At or after `t`. Equals `t` for `none` and for failures to send. */
   tEnd: number;
 }
 
@@ -220,7 +220,14 @@ export class ConsentDriver {
   async #waitForBanner(frames: () => Frame[], timeoutMs: number): Promise<Frame | undefined> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      await this.#redetect(frames(), Math.max(0, deadline - Date.now()));
+      // A frame that reports a banner ends the wait at once, even while another frame's read is still pending.
+      const redetect = this.#redetect(frames(), Math.max(0, deadline - Date.now()));
+      const early = await Promise.race([
+        redetect.then((): Frame | undefined => undefined),
+        this.#waitUntil(() => this.#shownFrame(frames), Math.max(0, deadline - Date.now())),
+      ]);
+      if (early) return early;
+      await redetect;
       const remaining = deadline - Date.now();
       const found = await this.#waitUntil(() => this.#shownFrame(frames), Math.max(0, Math.min(remaining, 1000)));
       if (found || remaining <= 1000) return found;
@@ -277,7 +284,7 @@ export class ConsentDriver {
       const current = this.#frames.get(shownFrame);
       if (current !== state) return false;
       return state.resultSeq > before ? state.result : undefined;
-    }, timeoutMs);
+    }, Math.max(0, timeoutMs - (Date.now() - sentAt)));
     // The end is read on the page clock too: mixing the host clock with t could put it before a hit sent inside the message.
     const hostEnd = t + (Date.now() - sentAt);
     const readPageEnd = async (): Promise<number> => {
@@ -293,14 +300,8 @@ export class ConsentDriver {
       }
     };
     // A busy page can leave the read pending, so the end waits a short while at most and then the host-clock end stands.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tEnd = await Promise.race([
-      readPageEnd(),
-      new Promise<number>((resolve) => {
-        timer = setTimeout(() => resolve(hostEnd), 500);
-      }),
-    ]);
-    clearTimeout(timer);
+    const end = await withDeadline(readPageEnd(), 500);
+    const tEnd = end.status === 'ok' ? end.value : hostEnd;
     return {
       ...base,
       result: reported ? 'ok' : 'failed',
