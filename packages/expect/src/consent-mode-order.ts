@@ -278,11 +278,12 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       return signals !== undefined && GCD_SIGNALS.some((n) => !signals[n].notSet && signals[n].default !== 'unknown');
     });
     if (!defaultPushed && showsDefault) notes.add('the default was set outside the dataLayer (template API, TCF or other), so no order was judged');
+    const compared = globalDefaults.some((d) => CONSENT_SIGNALS.some((s) => expectedDefault[s] !== undefined && d.values[s] !== undefined));
     const stated = [
-      expected.default !== undefined && globalDefaults.length === 0 ? 'default' : '',
+      expected.default !== undefined && !compared ? 'default' : '',
       expected.region && mainDefaults.length === 0 ? 'region' : '',
     ].filter(Boolean);
-    if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default'} was in the dataLayer before the first decision, so the stated ${stated.join(' and ')} ${stated.length === 1 ? 'was' : 'were'} not judged`);
+    if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default that sets a stated signal'} was in the dataLayer before the first decision, so the stated ${stated.join(' and ')} ${stated.length === 1 ? 'was' : 'were'} not judged`);
   }
 
   const evidence = [...new Set(findings.flatMap((f) => f.evidence))];
