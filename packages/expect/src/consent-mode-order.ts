@@ -263,8 +263,11 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       return signals !== undefined && GCD_SIGNALS.some((n) => !signals[n].notSet && signals[n].default !== 'unknown');
     });
     if (!defaultPushed && showsDefault) notes.add('the default was set outside the dataLayer (template API, TCF or other), so no order was judged');
-    const stated = [expected.default !== undefined ? 'default' : '', expected.region ? 'region' : ''].filter(Boolean);
-    if (stated.length > 0 && globalDefaults.length === 0 && !showsDefault) notes.add(`no main-frame default was in the dataLayer, so the stated ${stated.join(' and ')} was not judged`);
+    const stated = [
+      expected.default !== undefined && globalDefaults.length === 0 ? 'default' : '',
+      expected.region && mainDefaults.length === 0 ? 'region' : '',
+    ].filter(Boolean);
+    if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default'} was in the dataLayer, so the stated ${stated.join(' and ')} was not judged`);
   }
 
   const evidence = [...new Set(findings.flatMap((f) => f.evidence))];

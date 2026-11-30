@@ -736,6 +736,7 @@ describe('notes for what was not judged', () => {
   const denied = (t = 3000, vendor: Hit['vendor'] = 'ga4') => hit(t, all('denied'), { gcd: '13p3p3p3p5', vendor });
   const lateNote = 'the consent update came more than 2 s after the banner action, so the update gap was not judged';
   const noDefault = 'no main-frame default was in the dataLayer';
+  const noGlobal = 'no main-frame global default was in the dataLayer';
   const found = 'Expected Consent Mode to be set up as the scenario states, and in order, found it so.';
 
   test('an update after the pair window gives a note and keeps the pass (#1683)', () => {
@@ -768,16 +769,25 @@ describe('notes for what was not judged', () => {
     ['only a sub frame default was pushed', { dataLayer: [dflt(10, { frame: SUB }), config(20, { frame: SUB })], expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
     ['only a regional main frame default was pushed', { dataLayer: [dflt(10, {}, { ...signals('denied'), region: ['DK'] }), config(20)], expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
     ['the main frame default came after the first decision', { dataLayer: [update(1000, {}, signals('denied')), dflt(1500), config(1600)], epochs: decision(1000, 'reject'), expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
-  ])('a stated default or region is not judged when %s (#1684)', (_name, run, word) => {
+  ])('a stated default or region is not judged when %s (#1684)', (name, run, word) => {
     const planted = push(10, ['config', TID, { user_id: 'PLANTED_TOKEN_1684' }]);
     const r = must(judge({ ...run, hits: [hit(30, all('denied'))] }));
     expect(r.pass).toBe(true);
     expect(r.evidence).toEqual([]);
-    expect(r.message).toContain(noDefault);
+    expect(r.message).toContain(word === 'default' && name.includes('regional') ? noGlobal : noDefault);
     expect(r.message).toContain('not judged');
     expect(r.message).toContain(word);
     expect(r.message).not.toContain('found it so');
     expect(JSON.stringify(must(judge({ dataLayer: [planted], expected: { default: 'denied' } })))).not.toContain('PLANTED_TOKEN_1684');
+  });
+
+  test('a regional main frame default is a judged region, not an unjudged one (#1684)', () => {
+    const regional = dflt(10, {}, { ...signals('denied'), region: ['DK'] });
+    expect(must(judge({ dataLayer: [regional, config(20)], expected: { region: ['DK'] } })).message).toBe(found);
+    const r = must(judge({ dataLayer: [regional, config(20)], expected: { region: ['DK', 'SE'] } }));
+    expect(r.pass).toBe(false);
+    expect(r.message).not.toContain('was not judged');
+    expect(r.message).not.toContain(noDefault);
   });
 
   test('the reject note stays first when the default is not judged', () => {
