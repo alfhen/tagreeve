@@ -154,11 +154,14 @@ describe('CHANGELOG.md', () => {
       const upgrade = partOf('Upgrading from 0.10.0');
       expect(upgrade).not.toBe('');
       expect(upgrade).toContain('`steps[1]`');
+      expect(upgrade).toContain('`consent <answer> failed`');
       expect(upgrade).toContain('`tagreeve server-container build`');
     });
 
     it('has a Known in 0.10.1 part that names #1711', () => {
-      expect(partOf('Known in 0.10.1')).toContain('#1711');
+      const known = partOf('Known in 0.10.1');
+      expect(known).toContain('#1711');
+      for (const issue of ['#1683', '#1684', '#1688', '#1704']) expect(known).not.toContain(`- ${issue}`);
     });
 
     it('passes the marker check', () => {
