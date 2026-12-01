@@ -797,3 +797,25 @@ describe('canary flags in the text summary', () => {
     expect(text).not.toContain('more routes');
   });
 });
+
+describe('a not-judged note under a passing result', () => {
+  const NOTE = 'the consent update was not in the dataLayer, so the update gap and the state after the decision were not judged';
+  const base = { runId: 'run_1', path: 'runs/run_1.jsonl', pass: true, ok: true, hits: {}, epochs: [], flags: [] };
+  const text = (expectation: string, message: string) => formatSummary({ ...base, results: [{ expectation, pass: true, severity: 'warn', message, evidence: [] }] } as Summary);
+
+  test('a builtin pass with a not-judged note prints it under the PASS line', () => {
+    expect(text('builtin: consentModeOrder', NOTE)).toContain(`  PASS builtin: consentModeOrder\n       ${NOTE}\n`);
+  });
+
+  test('a plain found-it-so pass and a no-update-needed pass print no message', () => {
+    for (const m of ['Expected the consent default before the first config command in each queue, found it so (1 queue).', 'no update was needed: the default denies all four']) {
+      const t = text('builtin: consentModeOrder', m);
+      expect(t).toContain('  PASS builtin: consentModeOrder\n');
+      expect(t).not.toContain(m);
+    }
+  });
+
+  test('a passing rule result never prints its message', () => {
+    for (const e of ['must: {"vendor":"ga4"}', 'mustNot: {"vendor":"ga4"}', 'rule']) expect(text(e, NOTE)).not.toContain(NOTE);
+  });
+});

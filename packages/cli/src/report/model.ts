@@ -1,6 +1,6 @@
 import type { ConsentEpoch, ConsentState, Flag, FlagRoute, Hit, Result, ResultNote, RunRecords } from '@tagreeve/core';
 import { guardFieldName, identifierClass, identifierSignal } from '@tagreeve/decoders';
-import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, TAG_REPORTER_HINT } from '@tagreeve/expect';
+import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, notJudgedNote, TAG_REPORTER_HINT } from '@tagreeve/expect';
 
 export type Mark = 'full' | 'ping' | 'nothing' | 'leak' | 'unchecked' | 'mixed' | 'early';
 export type EpochLabel = ConsentEpoch['label'] | 'unlinked';
@@ -32,6 +32,8 @@ export interface ExpectationView {
   /** Set only on a result that failed or warned. */
   severity?: 'fail' | 'warn';
   note: string | undefined;
+  /** The not-judged note of a passing built-in result. Never a rule result's message. */
+  message?: string;
   evidence: string[];
   evidenceCount: number;
 }
@@ -198,6 +200,7 @@ function expectationView(result: Result): ExpectationView {
     text,
     ...(!result.pass && { severity }),
     note: result.note ? NOTE_TEXT[result.note] : undefined,
+    ...(notJudgedNote(result) !== undefined && { message: notJudgedNote(result) }),
     evidence: result.evidence.slice(0, MAX_EVIDENCE),
     evidenceCount: result.evidence.length,
   };

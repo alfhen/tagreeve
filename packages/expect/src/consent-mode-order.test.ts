@@ -1,6 +1,6 @@
 import { newId, type ConsentEpoch, type ConsentState, type DataLayerEvent, type Hit, type Request, type Step } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
-import { consentModeOrder, type ConsentModeOrder } from './consent-mode-order.ts';
+import { consentModeOrder, notJudgedNote, type ConsentModeOrder } from './consent-mode-order.ts';
 import { epochForHit, evaluate } from './evaluate.ts';
 import { buildEpochs } from '../../consent/src/epochs.ts';
 import { parseScenario, ScenarioError, type ConsentModeExpectation } from './scenario.ts';
@@ -548,7 +548,7 @@ describe('a default that is not in the dataLayer', () => {
     const r = must(judge({ hits: h, expected: { default: 'denied' } }));
     expect(r.pass).toBe(true);
     expect(r.message).toContain('default was set outside the dataLayer');
-    expect(r.message).toContain('no order was judged');
+    expect(r.message).toContain('the order was not judged');
   });
 
   test('without the option the same run has no result', () => {
@@ -906,7 +906,7 @@ describe('notes for what was not judged', () => {
     expect(must(judge({ dataLayer: [dflt(10), config(20)], expected: { default: 'denied' } })).message).toBe(found);
     expect(must(judge({ dataLayer: [dflt(900), update(1000, {}, signals('denied')), config(1600)], epochs: decision(1000, 'reject'), expected: { default: 'denied' } })).message).toBe(found);
     const gcd = hit(30, all('denied'), { gcd: '11p1p1p1p5' });
-    expect(must(judge({ dataLayer: [config(10)], hits: [gcd], expected: { default: 'denied' } })).message).toBe('the default was set outside the dataLayer (template API, TCF or other), so no order was judged');
+    expect(must(judge({ dataLayer: [config(10)], hits: [gcd], expected: { default: 'denied' } })).message).toBe('the default was set outside the dataLayer (template API, TCF or other), so the order was not judged');
     expect(must(judge({ dataLayer: [dflt(10, { frame: SUB }), config(20, { frame: SUB })], hits: [gcd], expected: { default: 'denied' } })).message).toBe(found);
     expect(must(judge({ dataLayer: [config(10)], expected: { accept: ['analytics_storage'] } })).message).toBe(found);
   });
@@ -945,5 +945,16 @@ describe('notes for what was not judged', () => {
       const gcd = hit(30, all('denied'), { gcd: '11p1p1l1l5' });
       expect(must(judge({ dataLayer: [dflt(10, {}, two), config(20)], hits: [gcd], expected: { default: 'denied' } })).message).toBe(found);
     });
+  });
+});
+
+describe('notJudgedNote', () => {
+  const r = (expectation: string, pass: boolean, message?: string) => ({ expectation, pass, message });
+  test('returns the message of a passing builtin result that says not judged', () => {
+    expect(notJudgedNote(r('builtin: consentModeOrder', true, 'x was not judged'))).toBe('x was not judged');
+    expect(notJudgedNote(r('builtin: consentModeOrder', true, 'no update was needed: the default denies all four'))).toBeUndefined();
+    expect(notJudgedNote(r('builtin: consentModeOrder', false, 'x was not judged'))).toBeUndefined();
+    expect(notJudgedNote(r('must: {"vendor":"ga4"}', true, 'x was not judged'))).toBeUndefined();
+    expect(notJudgedNote(r('rule', true, 'x was not judged'))).toBeUndefined();
   });
 });

@@ -740,3 +740,17 @@ describe('identifier routes', () => {
     expect(buildReportModel(records())).not.toHaveProperty('routes');
   });
 });
+
+describe('a not-judged note under a passing result', () => {
+  const NOTE = 'order was not judged in the main frame dataLayer: no config command was pushed';
+  const view = (expectation: string, message: string) => buildReportModel(records({ results: [result(expectation, true, { message })] })).expectations[0]!;
+
+  test('a builtin pass with a not-judged note carries it, a plain pass does not', () => {
+    expect(view('builtin: consentModeOrder', NOTE).message).toBe(NOTE);
+    expect(view('builtin: consentModeOrder', 'Expected Consent Mode to be set up as the scenario states, and in order, found it so.').message).toBeUndefined();
+  });
+
+  test('a rule pass never carries its message', () => {
+    expect(view('must: {"vendor":"ga4"}', NOTE).message).toBeUndefined();
+  });
+});
