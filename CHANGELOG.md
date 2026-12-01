@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.2
+
+`npm i -g tagreeve` installs this release. 0.10.2 is a patch release after 0.10.1. It fixes the one issue listed under Known in 0.10.1. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.1 record reads as before.
+
+### Fixes in 0.10.2
+
+- `consentModeOrder`, with `options.consentMode`: when the main-frame default pushed before the first decision sets some of the stated default signals but not all, and no Google hit shows a default, the result adds a note that names the stated signals no pushed default set and says they were not judged. Before, they were not judged and the result said the setup was found. The note names signals only, never values (#1711, #1713).
+
+### Upgrading from 0.10.1
+
+- **A new note in `consentModeOrder` results.** A run whose pushed default leaves out some stated signals gets the note, and its pass no longer says the setup was found. The pass or fail and the severity do not change.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.10.2
+
+Issues still open that you can meet are those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1711 from Known in 0.10.1 is fixed.
+
 ## 0.10.1
 
 `npm i -g tagreeve` installs this release. 0.10.1 is a patch release after 0.10.0. It fixes four issues listed under Known in 0.10.0 and one found in the 0.10.0 field test. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.0 record reads as before.
