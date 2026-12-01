@@ -817,7 +817,12 @@ describe('a not-judged note under a passing result', () => {
   });
 
   test('a passing rule result never prints its message', () => {
-    for (const e of ['must: {"vendor":"ga4"}', 'mustNot: {"vendor":"ga4"}', 'rule']) expect(text(e, NOTE)).not.toContain(NOTE);
+    expect(text('builtin: consentModeOrder', NOTE)).toContain(`  PASS builtin: consentModeOrder\n       ${NOTE}\n`);
+    for (const e of ['must: {"vendor":"ga4"}', 'mustNot: {"vendor":"ga4"}', 'rule']) {
+      const t = text(e, NOTE);
+      expect(t).toContain(`  PASS ${e}\n`);
+      expect(t).not.toContain(NOTE);
+    }
   });
 
   test('the real messages of earlyIdentityPush and idHandover that say nothing was checked print under PASS', () => {
