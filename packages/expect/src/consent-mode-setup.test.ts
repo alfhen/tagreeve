@@ -1,6 +1,7 @@
 import { newId, type DataLayerEvent, type Hit } from '@tagreeve/core';
 import { expect, test } from 'vitest';
 import { consentModeSetup, GOOGLE_VENDORS } from './consent-mode-setup.ts';
+import { hasNotJudgedNote } from './consent-mode-order.ts';
 import { evaluate } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 
@@ -171,20 +172,25 @@ test('a page parameter tid does not name a Google Ads hit, and a non-digit conve
   expect(two.message).toContain('AW-000000002');
 });
 
-test('hits without gcd are counted, and none at all says the setup could not be read', () => {
+test('hits without gcd are counted, and none at all says the setup was not judged', () => {
   const none = consentModeSetup([hit(undefined), hit(undefined)], []);
   expect(none.pass).toBe(true);
-  expect(none.message).toContain('no Google hit carried gcd, so the setup could not be read');
+  expect(none.message).toContain('no Google hit carried a readable gcd, so the setup was not judged');
   const some = consentModeSetup([hit(FULL), hit(undefined)], []);
   expect(some.pass).toBe(true);
-  expect(some.message).toContain('1 Google hit carried no gcd');
+  expect(some.message).toContain('1 Google hit carried no readable gcd, so the setup was not judged for it');
+  expect(hasNotJudgedNote({ expectation: 'builtin: consentModeSetup', pass: true, message: some.message })).toBe(true);
+  expect(hasNotJudgedNote({ expectation: 'builtin: consentModeSetup', pass: true, message: none.message })).toBe(true);
+  expect(hasNotJudgedNote({ expectation: 'builtin: consentModeSetup', pass: false, message: 'x' })).toBe(false);
+  const short = consentModeSetup([hit('1')], []);
+  expect(short.message).toContain('no Google hit carried a readable gcd');
   const outside = consentModeSetup([hit(FULL), hit(undefined)], []);
   expect(outside.message).toContain('default set outside the dataLayer');
-  expect(outside.message).toContain('1 Google hit carried no gcd');
+  expect(outside.message).toContain('1 Google hit carried no readable gcd, so the setup was not judged for it');
   expect(outside.message).not.toContain('set on every Google hit;');
   const failing = consentModeSetup([hit('13l3r3r3r5'), hit(undefined), hit(undefined)], []);
   expect(failing.pass).toBe(false);
-  expect(failing.message).toContain('2 Google hits carried no gcd');
+  expect(failing.message).toContain('2 Google hits carried no readable gcd, so the setup was not judged for them');
 });
 
 test('letter sets with an l come first, before the cap of three', () => {
@@ -228,7 +234,7 @@ test('hits with only gcs are counted as carrying no gcd and never say every sign
   }
   const r = consentModeSetup(hits, []);
   expect(r.pass).toBe(true);
-  expect(r.message).toContain('no Google hit carried gcd, so the setup could not be read');
+  expect(r.message).toContain('no Google hit carried a readable gcd, so the setup was not judged');
   expect(r.message).not.toContain('found every signal set');
 });
 

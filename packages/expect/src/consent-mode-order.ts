@@ -69,6 +69,14 @@ function namesOf(signals: Iterable<ConsentSignal>): ConsentSignal[] {
 }
 
 /**
+ * Whether a result is a passing built-in one whose message says something was not judged.
+ * Every built-in note that says so uses the words "not judged". A rule result never qualifies: its message can quote values.
+ */
+export function hasNotJudgedNote(result: { expectation: string; pass: boolean; message?: string | undefined }): boolean {
+  return result.pass && !!result.message && /^builtin: [A-Za-z]+$/.test(result.expectation) && /\bnot judged\b/.test(result.message);
+}
+
+/**
  * Judges the order of the consent default and of `config` in each (frame, layer) queue, the gap between a banner
  * decision and the `consent update` push, and, with `options.consentMode`, the setup the scenario states.
  * It reads only pushes that show in the dataLayer: a consent call that does not show gives a pass with a note, never a warning.
@@ -277,7 +285,7 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       const signals = gcdSignals(h.consent.raw.gcd);
       return signals !== undefined && GCD_SIGNALS.some((n) => !signals[n].notSet && signals[n].default !== 'unknown');
     });
-    if (!defaultPushed && showsDefault) notes.add('the default was set outside the dataLayer (template API, TCF or other), so no order was judged');
+    if (!defaultPushed && showsDefault) notes.add('the default was set outside the dataLayer (template API, TCF or other), so the order was not judged');
     const compared = globalDefaults.some((d) => CONSENT_SIGNALS.some((s) => expectedDefault[s] !== undefined && d.values[s] !== undefined));
     const stated = [
       expected.default !== undefined && !compared ? 'default' : '',

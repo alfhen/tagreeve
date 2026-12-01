@@ -5,7 +5,7 @@ Hits
   google-ads: page_view x2, gtag.config x4, consent_update x1, remarketing x1, view_item x3, add_to_cart x3
 dataLayer: 16 pushes, 8 events (add_to_cart, view_item, consent default, …); shapes in --json
 Consent epochs
-  undecided (2.5 s)
+  undecided (2.4 s)
   granted (to end)
 Flags
   unknownDestination: pixel.adnetwork.example x2 (/unknown-pixel)
@@ -13,22 +13,24 @@ Flags
 Expectations
   FAIL mustNot: {"vendor":["meta","google-ads"],"before":"consent"}
        Expected no matching hits before consent, found 2 matching hits (17 before narrowing).
-       evidence: hit_01M8GK8X1S5M7N3EQ3TK97DMQF, hit_01M8GK8X1T2R7A1SDS57MRDCWS
+       evidence: hit_01M8RN7068EZQ74KKAC3XDB7XK, hit_01M8RN7068EZQ74KKAC3XDB7XN
   PASS must: {"vendor":"meta","event":"AddToCart","in":"epoch(granted)"}
-       evidence: hit_01M8GK8X1W9Z26QYXV7THXTQER
+       evidence: hit_01M8RN706BC5C2B8CGJNCC2TQP
   PASS builtin: unknownDestination
-       evidence: flg_01M8GK8X1Y01SMK7SC7DSB3ZBT, flg_01M8GK8X1Z898ZR8RGEA9ASJEB
+       evidence: flg_01M8RN706D4HKC5P5RR5AET7HP, flg_01M8RN706D4HKC5P5RR5AET7HQ
   WARN builtin: sandboxPageUrl
        Expected no hit to carry a sandbox URL as its page, found 2: staging.northwind.example/web-pixels@0.0.0-fixture/sandbox/modern/.
-       evidence: hit_01M8GK8X1S5M7N3EQ3TK97DMQE, hit_01M8GK8X1V316ZYY908WREVKTG
+       evidence: hit_01M8RN7067EN4Q650PF2JNBEEH, hit_01M8RN706942JF3S725HQZJVCG
   PASS builtin: deniedIdentifiers
   PASS builtin: earlyIdentifiers
   PASS builtin: consentModeSetup
+       Expected Consent Mode signals to be set on Google hits, found every signal set (gcd letters: G-PWTEST0001 pppp, rrrr; AW-000000001 pppp, rrrr). 5 Google hits carried no readable gcd, so the setup was not judged for them.
   PASS builtin: consentModeOrder
+  PASS builtin: consentStateMismatch
   PASS builtin: earlyIdentityPush
   WARN builtin: idHandover
        Expected the GA4 client and session ID to carry over between contexts, found 1 difference: G-PWTEST0001: client ID differs between main frame on staging.northwind.example and sub frame on staging.northwind.example.
-       evidence: hit_01M8GK8X1QFB245146JRE8HBSM, hit_01M8GK8X1T2R7A1SDS57MRDCWY, hit_01M8GK8X1V316ZYY908WREVKTH, hit_01M8GK8X1S5M7N3EQ3TK97DMQE, hit_01M8GK8X1V316ZYY908WREVKTG
+       evidence: hit_01M8RN7065C2VKSXA5VRT7TCQR, hit_01M8RN706942JF3S725HQZJVCE, hit_01M8RN706942JF3S725HQZJVCJ, hit_01M8RN7067EN4Q650PF2JNBEEH, hit_01M8RN706942JF3S725HQZJVCG
   PASS builtin: possibleRealData
-Result: fail (1 of 11) with 2 warnings
-Record: tagreeve/runs/2026-01-15/run_01M8GK8PWMEVWBHSS99J8562SV.jsonl
+Result: fail (1 of 12) with 2 warnings
+Record: tagreeve/runs/2026-01-15/run_01M8RN6T7CBJA4KR91R8JBWQRH.jsonl

@@ -85,7 +85,7 @@ export function earlyIdentityPush(
   identity: Identity | undefined,
 ): EarlyIdentityPush {
   if (!identity) {
-    return { pass: true, evidence: [], message: 'Could not check for the run identity in pushes before consent: no identity was given and the run record holds none.' };
+    return { pass: true, evidence: [], message: 'No identity was given and the run record holds none, so the pushes before consent were not judged.' };
   }
   const found: { id: string; leaves: Leaves }[] = [];
   for (const push of pushes) {

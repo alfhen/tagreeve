@@ -66,9 +66,9 @@ export function consentModeSetup(hits: readonly Hit[], dataLayer: readonly DataL
   }
 
   if (noGcd === google.length) {
-    return { pass: true, evidence: [], message: 'Expected Consent Mode signals to be set on Google hits, but no Google hit carried gcd, so the setup could not be read.' };
+    return { pass: true, evidence: [], message: 'Expected Consent Mode signals to be set on Google hits, but no Google hit carried a readable gcd, so the setup was not judged.' };
   }
-  const missingNote = noGcd > 0 ? ` ${noGcd} Google hit${noGcd === 1 ? '' : 's'} carried no gcd.` : '';
+  const missingNote = noGcd > 0 ? ` ${noGcd} Google hit${noGcd === 1 ? '' : 's'} carried no readable gcd, so the setup was not judged for ${noGcd === 1 ? 'it' : 'them'}.` : '';
 
   if (unset.size > 0) {
     const groups = [...unset].map(([tid, names]) => {
@@ -89,7 +89,7 @@ export function consentModeSetup(hits: readonly Hit[], dataLayer: readonly DataL
 
   const pushed = dataLayer.some((e) => consentCommandOf(e.args)?.command === 'default');
   if (showsDefault && !pushed) {
-    return { pass: true, evidence: [], message: `Consent Mode signals are set on every Google hit${noGcd > 0 ? ' that carried gcd' : ''}; default set outside the dataLayer (template API, TCF or other) (gcd letters: ${lettersNote(letterSets)}).${missingNote}` };
+    return { pass: true, evidence: [], message: `Consent Mode signals are set on every Google hit${noGcd > 0 ? ' that carried a readable gcd' : ''}; default set outside the dataLayer (template API, TCF or other) (gcd letters: ${lettersNote(letterSets)}).${missingNote}` };
   }
   return { pass: true, evidence: [], message: `Expected Consent Mode signals to be set on Google hits, found every signal set (gcd letters: ${lettersNote(letterSets)}).${missingNote}` };
 }

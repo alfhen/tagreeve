@@ -34,9 +34,9 @@ export const contextLabel = (req: Request, hit: Hit): string => `${req.frame!.ma
 const passMessage = (byTid: ReadonlyMap<string, ReadonlyMap<string, HitContext>>): string => {
   if ([...byTid.values()].some((contexts) => contexts.size >= 2)) return 'Expected the GA4 client and session ID to carry over between contexts, found no difference.';
   const labels = new Set([...byTid.values()].flatMap((contexts) => [...contexts.keys()]));
-  if (labels.size === 0) return 'Saw no context to compare, so nothing was compared.';
-  if (labels.size === 1) return `Only one context qualified for comparison (${[...labels][0]}), so nothing was compared.`;
-  return 'Saw no measurement ID in more than one context, so nothing was compared.';
+  if (labels.size === 0) return 'Saw no context to compare, so the ID handover was not judged.';
+  if (labels.size === 1) return `Only one context qualified for comparison (${[...labels][0]}), so the ID handover was not judged.`;
+  return 'Saw no measurement ID in more than one context, so the ID handover was not judged.';
 };
 
 /** `hits` must hold browser hits only. Compares the GA4 client ID, then the session ID, between the contexts of each measurement ID. Never keeps an ID value in its result. */

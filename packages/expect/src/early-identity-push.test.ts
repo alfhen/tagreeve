@@ -73,10 +73,10 @@ test('the identity comes from the run record when no option is given', () => {
   expect(check([run, ...undecided, push(100, { user: { email: identity.email } })], {}).pass).toBe(false);
 });
 
-test('with no identity it passes and says it could not check', () => {
+test('with no identity it passes and says the pushes were not judged', () => {
   const r = check([...undecided, push(100, { user: { email: identity.email } })], {});
   expect(r.pass).toBe(true);
-  expect(r.message).toMatch(/could not check/i);
+  expect(r.message).toMatch(/pushes before consent were not judged/);
   expect(r.message).not.toContain(identity.email);
 });
 
