@@ -403,3 +403,13 @@ test('a run with no canarySearch flag has no route section', () => {
   expect(html).not.toContain('Identifier routes');
   expect(html).not.toContain('Searched and skipped');
 });
+
+test('the report shows an escaped not-judged note under a passing builtin row only', () => {
+  const NOTE = 'order was not judged in the main frame dl<b>x</b>&y: no config command was pushed';
+  const html = (expectation: string, message: string) => renderReport(buildReportModel(records({ results: [{ type: 'result', id: newId('result'), runId, expectation, pass: true, evidence: [], message }] })));
+  const noted = html('builtin: consentModeOrder', NOTE);
+  expect(noted).toContain('order was not judged in the main frame dl&lt;b&gt;x&lt;/b&gt;&amp;y: no config command was pushed');
+  expect(noted).not.toContain('<b>x</b>');
+  expect(html('builtin: consentModeOrder', 'found it so, plain message')).not.toContain('plain message');
+  expect(html('must: {"vendor":"ga4"}', NOTE)).not.toContain('not judged');
+});

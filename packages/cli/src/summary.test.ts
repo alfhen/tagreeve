@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { createIdentity, newId } from '@tagreeve/core';
+import { idHandover } from '@tagreeve/expect';
 import { applyBaseline, buildSummary, dataLayerLabelRank, redactFlagDetail, countHits, exitCodeFor, formatDuration, formatSummary, type Summary } from './summary.ts';
 import { main } from './main.ts';
 import { runCommand } from './run.ts';
@@ -795,5 +796,48 @@ describe('canary flags in the text summary', () => {
     const text = formatSummary({ ...base, flags: [route(0), route(1), route(2), searched] });
     for (const i of [0, 1, 2]) expect(text).toContain(`host${i}.example`);
     expect(text).not.toContain('more routes');
+  });
+});
+
+describe('a not-judged note under a passing result', () => {
+  const NOTE = 'the consent update was not in the dataLayer, so the update gap and the state after the decision were not judged';
+  const base = { runId: 'run_1', path: 'runs/run_1.jsonl', pass: true, ok: true, hits: {}, epochs: [], flags: [] };
+  const text = (expectation: string, message: string) => formatSummary({ ...base, results: [{ expectation, pass: true, severity: 'warn', message, evidence: [] }] } as Summary);
+
+  test('a builtin pass with a not-judged note prints it under the PASS line', () => {
+    expect(text('builtin: consentModeOrder', NOTE)).toContain(`  PASS builtin: consentModeOrder\n       ${NOTE}\n`);
+  });
+
+  test('a consentModeSetup pass with one hit lacking gcd prints the note under PASS', () => {
+    const m = 'Expected Consent Mode signals to be set on Google hits, found every signal set (gcd letters: G-PWTEST0001 pppp). 1 Google hit carried no readable gcd, so the setup was not judged for it.';
+    expect(text('builtin: consentModeSetup', m)).toContain(`  PASS builtin: consentModeSetup\n       ${m}\n`);
+  });
+
+  test('a plain found-it-so pass and a no-update-needed pass print no message', () => {
+    for (const m of ['Expected the consent default before the first config command in each queue, found it so (1 queue).', 'no update was needed: the default denies all four']) {
+      const t = text('builtin: consentModeOrder', m);
+      expect(t).toContain('  PASS builtin: consentModeOrder\n');
+      expect(t).not.toContain(m);
+    }
+  });
+
+  test('a passing rule result never prints its message', () => {
+    expect(text('builtin: consentModeOrder', NOTE)).toContain(`  PASS builtin: consentModeOrder\n       ${NOTE}\n`);
+    for (const e of ['must: {"vendor":"ga4"}', 'mustNot: {"vendor":"ga4"}', 'rule']) {
+      const t = text(e, NOTE);
+      expect(t).toContain(`  PASS ${e}\n`);
+      expect(t).not.toContain(NOTE);
+    }
+  });
+
+  test('the real messages of earlyIdentityPush and idHandover that say nothing was checked print under PASS', () => {
+    const cases: [string, string | undefined][] = [
+      ['builtin: earlyIdentityPush', 'No identity was given and the run record holds none, so the pushes before consent were not judged.'],
+      ['builtin: idHandover', idHandover([], new Map())?.message],
+    ];
+    for (const [e, m] of cases) {
+      expect(m).toBeTruthy();
+      expect(text(e, m!)).toContain(`  PASS ${e}\n       ${m}\n`);
+    }
   });
 });

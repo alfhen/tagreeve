@@ -1,6 +1,6 @@
 import { guardFieldName, maskValuePath, OTHER_NAME, platformHostFor } from '@tagreeve/decoders';
 import { canaryPool, type FlagKind, type HitLinkMiss, type Result, type ResultNote, type RunRecords, type ServerContainerErrorClass, type Severity } from '@tagreeve/core';
-import { expectedTagsOf, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
+import { expectedTagsOf, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, hasNotJudgedNote, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
 import { formatDefaultsLine, type DefaultUsed } from './defaults.ts';
 import { NOTE_TEXT } from './report/model.ts';
 
@@ -377,7 +377,8 @@ export function formatSummary(summary: Summary): string {
   for (const r of summary.results) {
     lines.push(`  ${r.pass ? 'PASS' : r.severity === 'warn' ? 'WARN' : 'FAIL'} ${r.expectation}`);
     if (r.note) lines.push(`       note: ${NOTE_TEXT[r.note]}`);
-    if (!r.pass && r.message) lines.push(`       ${r.message}`);
+    const shown = r.pass ? (hasNotJudgedNote(r) ? r.message : undefined) : r.message;
+    if (shown) lines.push(`       ${shown}`);
     if (r.evidence.length) {
       const shown = r.evidence.slice(0, EVIDENCE_CAP);
       const more = r.evidence.length - shown.length;
