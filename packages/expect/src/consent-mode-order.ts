@@ -69,21 +69,21 @@ function namesOf(signals: Iterable<ConsentSignal>): ConsentSignal[] {
 }
 
 /**
- * Judges the order of the consent default and of `config` in each (frame, layer) queue, the gap between a banner
- * decision and the `consent update` push, and, with `options.consentMode`, the setup the scenario states.
- * It reads only pushes that show in the dataLayer: a consent call that does not show gives a pass with a note, never a warning.
- * Returns undefined when it has nothing to judge: no default was pushed and the scenario states no setup.
- * The result holds signal names, `granted` or `denied`, frame kinds, layer names, expected region codes and record IDs.
- */
-/**
  * The message of a passing built-in result that says something was not judged, or undefined.
- * Every note of `consentModeOrder` that says so uses the words "not judged". A rule result never qualifies: its message can quote values.
+ * Every built-in note that says so uses the words "not judged". A rule result never qualifies: its message can quote values.
  */
 export function notJudgedNote(result: { expectation: string; pass: boolean; message?: string | undefined }): string | undefined {
   if (!result.pass || !result.message || !/^builtin: [A-Za-z]+$/.test(result.expectation)) return undefined;
   return /\bnot judged\b/.test(result.message) ? result.message : undefined;
 }
 
+/**
+ * Judges the order of the consent default and of `config` in each (frame, layer) queue, the gap between a banner
+ * decision and the `consent update` push, and, with `options.consentMode`, the setup the scenario states.
+ * It reads only pushes that show in the dataLayer: a consent call that does not show gives a pass with a note, never a warning.
+ * Returns undefined when it has nothing to judge: no default was pushed and the scenario states no setup.
+ * The result holds signal names, `granted` or `denied`, frame kinds, layer names, expected region codes and record IDs.
+ */
 export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }: ConsentModeOrderInput): ConsentModeOrder | undefined {
   const pushes = [...dataLayer].sort((a, b) => a.t - b.t);
   const commandOf = (e: DataLayerEvent) => consentCommandOf(e.args);
