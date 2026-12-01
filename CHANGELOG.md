@@ -6,7 +6,7 @@
 
 ### Fixes in 0.10.2
 
-- `consentModeOrder`, with `options.consentMode`: when the main-frame default pushed before the first decision sets some of the stated default signals but not all, and no Google hit shows a default, the result adds a note that names the stated signals no pushed default set and says they were not judged. Before, they were not judged and the result said the setup was found. The note names signals only, never values (#1711, #1713).
+- `consentModeOrder`, with `options.consentMode`: when the main-frame default pushed before the first decision sets some of the stated default signals but not all, and no Google hit shows a default, the result adds a note that names the stated signals no pushed default set and says they were not judged. Before, they were not judged and a pass with no other note said the setup was found. The note is in the result message, in the record and `--json`. It names signals only, never values (#1711, #1713).
 
 ### Upgrading from 0.10.1
 
@@ -15,7 +15,9 @@
 
 ### Known in 0.10.2
 
-Issues still open that you can meet are those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1711 from Known in 0.10.1 is fixed.
+Issues still open that you can meet, in addition to those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1711 from Known in 0.10.1 is fixed.
+
+- #1714: a passing check's "not judged" note shows only in the record and `--json`. `tagreeve run` and the HTML report show a bare `PASS`. This covers the `consentModeOrder` notes of 0.10.1 and 0.10.2.
 
 ## 0.10.1
 

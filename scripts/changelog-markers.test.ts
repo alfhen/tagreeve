@@ -152,9 +152,9 @@ describe('CHANGELOG.md', () => {
       expect(partOf('Upgrading from 0.10.1')).toContain('`tagreeve server-container build`');
     });
 
-    it('does not list #1711 as open in Known in 0.10.2', () => {
+    it('lists #1714 and not #1711 as open in Known in 0.10.2', () => {
       const known = partOf('Known in 0.10.2');
-      expect(known).not.toBe('');
+      expect(known).toContain('- #1714');
       expect(known).not.toContain('- #1711');
     });
 
