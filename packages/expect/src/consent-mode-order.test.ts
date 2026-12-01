@@ -910,4 +910,40 @@ describe('notes for what was not judged', () => {
     expect(must(judge({ dataLayer: [dflt(10, { frame: SUB }), config(20, { frame: SUB })], hits: [gcd], expected: { default: 'denied' } })).message).toBe(found);
     expect(must(judge({ dataLayer: [config(10)], expected: { accept: ['analytics_storage'] } })).message).toBe(found);
   });
+
+  describe('stated default signals no pushed default set (#1711)', () => {
+    const two = { ad_storage: 'denied', analytics_storage: 'denied' };
+    const rest = { ad_user_data: 'denied', ad_personalization: 'denied' };
+    const note = 'no main-frame global default before the first decision set ad_user_data and ad_personalization, so the stated default for them was not judged';
+
+    test('names the signals no pushed default set, and not found it so', () => {
+      const r = must(judge({ dataLayer: [dflt(10, {}, two), config(20)], expected: { default: 'denied' } }));
+      expect(r.pass).toBe(true);
+      expect(r.evidence).toEqual([]);
+      expect(r.message).toBe(note);
+      expect(r.message).not.toContain(noGlobal);
+    });
+
+    test('keeps the signal order and a mismatch of a compared signal', () => {
+      expect(must(judge({ dataLayer: [dflt(10, {}, { analytics_storage: 'denied' }), config(20)], expected: { default: 'denied' } })).message).toContain('ad_storage, ad_user_data and ad_personalization,');
+      const r = must(judge({ dataLayer: [dflt(10, {}, { ...two, ad_storage: 'granted' }), config(20)], expected: { default: 'denied' } }));
+      expect(r.pass).toBe(false);
+      expect(r.message).toContain('ad_storage is granted, expected denied');
+      expect(r.message).toContain(`Also: ${note}`);
+    });
+
+    test('a value that is not granted or denied counts as not set and is not printed', () => {
+      const r = must(judge({ dataLayer: [dflt(10, {}, { ...two, ad_user_data: 'PLANTED_TOKEN_1711', ad_personalization: 'denied' }), config(20)], expected: { default: 'denied' } }));
+      expect(r.message).toContain('set ad_user_data, so the stated default for it was not judged');
+      expect(JSON.stringify(r)).not.toContain('PLANTED_TOKEN_1711');
+    });
+
+    test('no note when the pushes set every stated signal, in a sub frame only, or a gcd shows a default', () => {
+      expect(must(judge({ dataLayer: [dflt(10, {}, two), dflt(15, {}, rest), config(20)], expected: { default: 'denied' } })).message).toBe(found);
+      const sub = must(judge({ dataLayer: [dflt(10, {}, two), dflt(15, { frame: SUB }, rest), config(20)], expected: { default: 'denied' } }));
+      expect(sub.message).toContain(note);
+      const gcd = hit(30, all('denied'), { gcd: '11p1p1l1l5' });
+      expect(must(judge({ dataLayer: [dflt(10, {}, two), config(20)], hits: [gcd], expected: { default: 'denied' } })).message).toBe(found);
+    });
+  });
 });
