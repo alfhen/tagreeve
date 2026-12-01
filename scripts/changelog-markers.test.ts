@@ -124,6 +124,51 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.10.2', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const patch = sectionOf('0.10.2');
+    const partOf = (heading: string) => {
+      const start = patch.indexOf(`### ${heading}\n`);
+      const end = patch.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : patch.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.10.2 section above 0.10.1 with the final install line', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.10.2\n')).toBeLessThan(text.indexOf('## 0.10.1\n'));
+      expect(patch).toContain('`npm i -g tagreeve`');
+      expect(patch).not.toContain('@next');
+    });
+
+    it('names #1711 and #1714 in Fixes in 0.10.2', () => {
+      expect(partOf('Fixes in 0.10.2')).toContain('#1711');
+      expect(partOf('Fixes in 0.10.2')).toContain('#1714');
+    });
+
+    it('has an Upgrading from 0.10.1 part with the server image note', () => {
+      expect(partOf('Upgrading from 0.10.1')).toContain('`tagreeve server-container build`');
+    });
+
+    it('lists neither #1711 nor #1714 as open in Known in 0.10.2', () => {
+      const known = partOf('Known in 0.10.2');
+      expect(known).not.toBe('');
+      expect(known).not.toContain('- #1714');
+      expect(known).not.toContain('- #1711');
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.10.2')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.10.2', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.10.2')!))).toBe(false);
+    });
+  });
+
   describe('0.10.1', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);
