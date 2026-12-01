@@ -6,13 +6,13 @@
 
 ### Fixes in 0.10.2
 
-- `consentModeOrder`, with `options.consentMode`: when the main-frame default pushed before the first decision sets some of the stated default signals but not all, and no Google hit shows a default, the result adds a note that names the stated signals no pushed default set and says they were not judged. Before, they were not judged and a pass with no other note said the setup was found. The note is in the result message, in the record and `--json`. It names signals only, never values (#1711, #1713).
+- `consentModeOrder`, with `options.consentMode`: when the main-frame global defaults pushed before the first decision set some of the stated default signals but not all, and no Google hit shows a default, the result adds a note that names the stated signals no pushed default set and says they were not judged. Before, they were not judged and a pass with no other note said the setup was found. The note is in the result message, in the record and `--json`. It names signals only, never values (#1711, #1713).
 - A passing builtin check that says something was not judged now shows that note on its own line under the `PASS` line in `tagreeve run`, and under the passing row in the HTML report. This covers the `consentModeOrder` notes of 0.10.1 and 0.10.2 and the not-judged notes of `idHandover`, `clickIdHandover`, `earlyIdentityPush` and `consentModeSetup`. A plain pass still shows no message, and a rule's pass message is never shown (#1714, #1716).
 
 ### Upgrading from 0.10.1
 
-- **A new note in `consentModeOrder` results.** A run whose pushed default leaves out some stated signals gets the note, and its pass no longer says the setup was found. The pass or fail and the severity do not change.
-- **Some pass messages now say "not judged".** The notes of `consentModeOrder`, `idHandover`, `clickIdHandover`, `earlyIdentityPush` and `consentModeSetup` that say something was not checked now use the words "not judged". A script that matches the old message text in the record or `--json` needs the new text. `tagreeve run` prints these notes under the `PASS` line.
+- **A new note in `consentModeOrder` results.** A run whose pushed global defaults leave out some stated signals, with no Google hit that shows a default, gets the note, and its pass no longer says the setup was found. The pass or fail and the severity do not change.
+- **Some check messages are reworded.** In `consentModeOrder`, `idHandover`, `clickIdHandover`, `earlyIdentityPush` and `consentModeSetup`, a note that says something was not checked now says "not judged", in pass and fail messages. `consentModeSetup` now says a hit "carried no readable gcd" where it said "carried no gcd", and "carried a readable gcd" where it said "carried gcd". A script that matches the old text in the record, `--json` or the run output needs the new text. `tagreeve run` prints a passing builtin check's not-judged note under its `PASS` line.
 - **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
 
 ### Known in 0.10.2
