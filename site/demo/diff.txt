@@ -1,81 +1,81 @@
-Diff tagreeve/runs/2026-01-15/run_01M8GK8XMW5PS5DMCRKDCRRBEZ.jsonl -> tagreeve/runs/2026-01-15/run_01M8GK8PWMEVWBHSS99J8562SV.jsonl
+Diff tagreeve/runs/2026-01-15/run_01M8RN70TM69SZTBJWJ9CXG22G.jsonl -> tagreeve/runs/2026-01-15/run_01M8RN6T7CBJA4KR91R8JBWQRH.jsonl
 
 Epoch denied
   ga4
     page_view
-      removed (step "visit-3"): hit_01M8GK93NM9BZWSX4DP68RAZRR
-      removed (step "visit-3"): hit_01M8GK93NN1T3PH3TMVHQKJ7NS
-      removed (step "visit-3"): hit_01M8GK93NN1T3PH3TMVHQKJ7NV
+      removed (step "visit-3"): hit_01M8RN76RJ62NM42FH82ZDTK1N
+      removed (step "visit-3"): hit_01M8RN76RK8EBSCYTEMP96WGJF
+      removed (step "visit-3"): hit_01M8RN76RK8EBSCYTEMP96WGJG
       count 3 -> 0 (pairing by order)
     user_engagement
-      removed (step "visit-3"): hit_01M8GK93NPD5FM4CDV9X1RJA0P
+      removed (step "visit-3"): hit_01M8RN76RM9Y202SDRHK4CR589
       count 1 -> 0 (pairing by order)
   google-ads
     add_to_cart
-      removed (step "addToCart-4"): hit_01M8GK93NN1T3PH3TMVHQKJ7NY
+      removed (step "addToCart-4"): hit_01M8RN76RM9Y202SDRHK4CR588
       count 1 -> 0 (pairing by order)
     page_view
-      removed (step "visit-3"): hit_01M8GK93NN1T3PH3TMVHQKJ7NW
+      removed (step "visit-3"): hit_01M8RN76RK8EBSCYTEMP96WGJH
       count 1 -> 0 (pairing by order)
     view_item
-      removed (step "visit-3"): hit_01M8GK93NN1T3PH3TMVHQKJ7NX
+      removed (step "visit-3"): hit_01M8RN76RK8EBSCYTEMP96WGJJ
       count 1 -> 0 (pairing by order)
   meta
     AddToCart
-      removed (step "addToCart-4"): hit_01M8GK93NN1T3PH3TMVHQKJ7NZ
+      removed (step "addToCart-4"): hit_01M8RN76RK8EBSCYTEMP96WGJK
       count 1 -> 0 (pairing by order)
     PageView
-      removed (step "visit-3"): hit_01M8GK93NN1T3PH3TMVHQKJ7NT
+      removed (step "visit-3"): hit_01M8RN76RK8EBSCYTEMP96WGJE
       count 1 -> 0 (pairing by order)
   sgtm
     (no event)
-      removed (step "visit-3"): hit_01M8GK93NM9BZWSX4DP68RAZRS
+      removed (step "visit-3"): hit_01M8RN76RJ62NM42FH82ZDTK1P
       count 1 -> 0 (pairing by order)
 
 Epoch granted
   ga4
     page_view
-      added (step "visit-3"): hit_01M8GK8X1T2R7A1SDS57MRDCWY
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTG
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTH
+      added (step "visit-3"): hit_01M8RN706942JF3S725HQZJVCE
+      added (step "visit-3"): hit_01M8RN706942JF3S725HQZJVCG
+      added (step "visit-3"): hit_01M8RN706942JF3S725HQZJVCJ
       count 0 -> 3 (pairing by order)
     user_engagement
-      added (step "visit-3"): hit_01M8GK8X1W9Z26QYXV7THXTQET
+      added (step "visit-3"): hit_01M8RN706BC5C2B8CGJNCC2TQQ
       count 0 -> 1 (pairing by order)
   google-ads
     add_to_cart
-      added (step "addToCart-4"): hit_01M8GK8X1W9Z26QYXV7THXTQEP
-      added (step "addToCart-4"): hit_01M8GK8X1W9Z26QYXV7THXTQEQ
-      added (step "addToCart-4"): hit_01M8GK8X1W9Z26QYXV7THXTQES
+      added (step "addToCart-4"): hit_01M8RN706AABKZVGW3XY4H83X5
+      added (step "addToCart-4"): hit_01M8RN706BC5C2B8CGJNCC2TQM
+      added (step "addToCart-4"): hit_01M8RN706BC5C2B8CGJNCC2TQN
       count 0 -> 3 (pairing by order)
     consent_update
-      added (step "consent-2"): hit_01M8GK8X1T2R7A1SDS57MRDCWW
+      added (step "consent-2"): hit_01M8RN706942JF3S725HQZJVCC
       count 0 -> 1 (pairing by order)
     gtag.config
-      added (step "consent-2"): hit_01M8GK8X1T2R7A1SDS57MRDCWT
-      added (step "consent-2"): hit_01M8GK8X1T2R7A1SDS57MRDCWV
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTJ
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTK
+      added (step "consent-2"): hit_01M8RN7068EZQ74KKAC3XDB7XP
+      added (step "consent-2"): hit_01M8RN706942JF3S725HQZJVCB
+      added (step "visit-3"): hit_01M8RN706AABKZVGW3XY4H83WZ
+      added (step "visit-3"): hit_01M8RN706AABKZVGW3XY4H83X0
       count 0 -> 4 (pairing by order)
     page_view
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTP
+      added (step "visit-3"): hit_01M8RN706AABKZVGW3XY4H83X3
       count 0 -> 1 (pairing by order)
     remarketing
-      added (step "consent-2"): hit_01M8GK8X1T2R7A1SDS57MRDCWX
+      added (step "consent-2"): hit_01M8RN706942JF3S725HQZJVCD
       count 0 -> 1 (pairing by order)
     view_item
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTM
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTN
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTQ
+      added (step "visit-3"): hit_01M8RN706AABKZVGW3XY4H83X1
+      added (step "visit-3"): hit_01M8RN706AABKZVGW3XY4H83X2
+      added (step "visit-3"): hit_01M8RN706AABKZVGW3XY4H83X4
       count 0 -> 3 (pairing by order)
   meta
     AddToCart
-      added (step "addToCart-4"): hit_01M8GK8X1W9Z26QYXV7THXTQER
+      added (step "addToCart-4"): hit_01M8RN706BC5C2B8CGJNCC2TQP
       count 0 -> 1 (pairing by order)
     PageView
-      added (step "visit-3"): hit_01M8GK8X1V316ZYY908WREVKTR
+      added (step "visit-3"): hit_01M8RN706942JF3S725HQZJVCH
       count 0 -> 1 (pairing by order)
   sgtm
     (no event)
-      added (step "visit-3"): hit_01M8GK8X1T2R7A1SDS57MRDCWZ
+      added (step "visit-3"): hit_01M8RN706942JF3S725HQZJVCF
       count 0 -> 1 (pairing by order)

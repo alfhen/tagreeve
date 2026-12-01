@@ -14,4 +14,4 @@ Legal is right. While the banner is still open, two marketing tags already fire:
 
 GA4 behaves: it sends page_view with consent denied, as it should.
 
-Evidence: hit_…N4SE, hit_…89YY, hit_…89Z2, hit_…NYDC, hit_…NYDD. Most likely a Meta and an Ads tag on All Pages without a consent check.
+Evidence: hit_…GK71, hit_…TBV5, hit_…TBV9, hit_…TBVB, hit_…MJS7. Most likely a Meta and an Ads tag on All Pages without a consent check.
