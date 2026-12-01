@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.10.1
+
+`npm i -g tagreeve` installs this release. 0.10.1 is a patch release after 0.10.0. It fixes four issues listed under Known in 0.10.0 and one found in the 0.10.0 field test. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.0 record reads as before.
+
+### Fixes in 0.10.1
+
+- `consentModeOrder` says when it did not judge something, where it passed as if it had (#1683, #1684, #1710):
+  - An update push more than 2 s after the banner action that changes the state starts its own epoch. A Google hit sent before it that denies a signal the decision grants adds a note that the update gap was not judged.
+  - With `options.consentMode`, such a late update that leaves a state other than the decision adds a note that the update gap and the state after the decision were not judged.
+  - With `options.consentMode`, a stated default or region is not judged when no main-frame default before the first decision sets a stated signal (for a region: no main-frame default before it at all) and no Google hit shows a default. The result then adds a note that it was not judged, where it said the setup was found.
+- `clickIdHandover` compares `fbc` by its fbclid part, the text after the third `.`, when the value has the form `fb.<digits>.<digits>.<fbclid>`. One click with two creation times no longer warns `fbc differs`. Another value is compared whole, as before (#1688, #1708).
+- The undeclared-variable and variable-cycle errors name a visit step as `steps[<index>]`, 0-based, the same form the scenario parser uses. Before, they said `step 2` for `steps[1]` (#1704, #1707).
+- A failed banner action now names its reason in the step error, as `consent <answer> failed: <reason>`. A timed-out action on a page that stayed busy says the page stayed busy for the consent timeout, the click may still have run, and `options.consentTimeout` can be raised (#1706, #1709).
+
+### Upgrading from 0.10.0
+
+- **New notes in `consentModeOrder` results.** A run where a late update or a stated default was not judged gets a note in the result, and a pass that judged no stated setup no longer says it was found. With `options.consentMode`, a late update no longer gives the "update was not in the dataLayer" note. The pass or fail and the severity do not change.
+- **Fewer `fbc differs` warnings.** A `clickIdHandover` warning that came only from two creation times of one fbclid is gone. A script that counts warnings sees fewer.
+- **New error text.** The variable errors say `steps[1]` where they said `step 2`. Every failed banner action (`consent <answer> failed`) now ends with `: <reason>`, in the run output and in the step record's `error`. A script that matches the old text needs the new one. Exit codes do not change.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.10.1
+
+Issues still open that you can meet, in addition to those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1683, #1684, #1688 and #1704 from Known in 0.10.0 are fixed.
+
+- #1711: when `options.consentMode` states a default and the pushed main-frame default sets only some of the stated signals, the others are not judged and no note says so.
+
 ## 0.10.0
 
 `npm i -g tagreeve` installs this release. 0.10.0 adds everything in the 0.10.0 release candidates (below). It is 0.10.0-rc.3 plus one fix: a banner action on a page that stays busy now ends. It has no new command. The record stays at schema version 5, and a 0.9 record reads as before. To upgrade from 0.9, read the next sections.
