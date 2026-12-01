@@ -284,6 +284,10 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       expected.region && mainDefaults.length === 0 ? 'region' : '',
     ].filter(Boolean);
     if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default that sets a stated signal'} was in the dataLayer before the first decision, so the stated ${stated.join(' and ')} ${stated.length === 1 ? 'was' : 'were'} not judged`);
+    if (expected.default !== undefined && compared && !showsDefault) {
+      const unset = CONSENT_SIGNALS.filter((s) => expectedDefault[s] !== undefined && !globalDefaults.some((d) => d.values[s] !== undefined));
+      if (unset.length > 0) notes.add(`no main-frame global default before the first decision set ${list(unset)}, so the stated default for ${unset.length === 1 ? 'it' : 'them'} was not judged`);
+    }
   }
 
   const evidence = [...new Set(findings.flatMap((f) => f.evidence))];
