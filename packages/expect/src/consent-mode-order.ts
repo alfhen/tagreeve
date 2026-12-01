@@ -25,6 +25,10 @@ type Value = 'granted' | 'denied';
 
 const FIELD_OF: Record<ConsentSignal, keyof ConsentState> = signalToField;
 
+const LATE_UPDATE = 'the consent update came more than 2 s after the banner action, so the update gap was not judged';
+
+const LATE_STATE = 'the consent update came more than 2 s after the banner action and left a state that differs from the decision, so the update gap and the state after the decision were not judged';
+
 const NO_UPDATE = 'the consent update was not in the dataLayer, so the update gap and the state after the decision were not judged';
 
 interface Finding {
@@ -142,18 +146,28 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
 
   // Rule 2: a hit between the decision and the update push of the main frame.
   // The decision starts with the click, so a hit sent inside the click handler counts: decisionT is read here only.
+  const lateEpochs = new Map<ConsentEpoch, ConsentEpoch | undefined>();
   for (const epoch of decided) {
     if (mainUpdates.length === 0) {
       if (grants(epoch)) notes.add(NO_UPDATE);
       continue;
     }
     const update = mainUpdates.find((u) => u.t >= epoch.startT && (epoch.endT === null || u.t < epoch.endT));
-    if (!update) continue;
+    // An update after the pair window starts its own consentMode epoch (§7.3), so it is not this decision's update.
+    const next = update || epoch.endT === null ? undefined : epochs.filter((e) => e.startT >= epoch.endT!).sort((a, b) => a.startT - b.startT)[0];
+    const lateUpdate = next?.source === 'consentMode' && next.decisionT === undefined ? mainUpdates.find((u) => u.t === next.startT) : undefined;
+    const closing = update ?? lateUpdate;
+    if (!closing) continue;
     const late = new Map<Hit, ConsentSignal[]>();
     for (const hit of google) {
-      if (hit.t < Math.min(epoch.decisionT ?? epoch.startT, epoch.startT) || hit.t >= update.t) continue;
+      if (hit.t < Math.min(epoch.decisionT ?? epoch.startT, epoch.startT) || hit.t >= closing.t) continue;
       const denied = CONSENT_SIGNALS.filter((s) => epoch.state[FIELD_OF[s]] === 'granted' && hit.consent[FIELD_OF[s]] === 'denied');
       if (denied.length > 0) late.set(hit, denied);
+    }
+    if (!update) {
+      lateEpochs.set(epoch, next);
+      if (late.size > 0) notes.add(LATE_UPDATE);
+      continue;
     }
     if (late.size === 0) continue;
     const signals = namesOf([...late.values()].flat());
@@ -229,8 +243,19 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       if (outcome !== 'granted' && outcome !== 'denied') return;
       const update = mainUpdates.find((u) => u.t >= epoch.startT && (epoch.endT === null || u.t < epoch.endT));
       if (!update || !replay) {
-        if (outcome === 'denied' && i === 0 && defaultDeniesAll) notes.add('no update was needed: the default denies all four');
-        else notes.add(NO_UPDATE);
+        const noUpdateNeeded = outcome === 'denied' && i === 0 && defaultDeniesAll;
+        if (noUpdateNeeded) notes.add('no update was needed: the default denies all four');
+        if (!lateEpochs.has(epoch)) {
+          if (!noUpdateNeeded) notes.add(NO_UPDATE);
+        } else {
+          const n = lateEpochs.get(epoch);
+          const nextOutcome = n?.label === 'withdrawn' ? n.outcome : n?.label;
+          // The next epoch's own update push is judged below against that epoch's outcome, so it vouches for this decision only when the outcome is the same.
+          if (nextOutcome !== outcome) {
+            notes.delete(LATE_UPDATE);
+            notes.add(LATE_STATE);
+          }
+        }
         return;
       }
       const { state, setBy } = replay.stateAt(epoch.endT ?? Infinity, false);
@@ -253,6 +278,12 @@ export function consentModeOrder({ dataLayer, hits, epochs, epochAt, expected }:
       return signals !== undefined && GCD_SIGNALS.some((n) => !signals[n].notSet && signals[n].default !== 'unknown');
     });
     if (!defaultPushed && showsDefault) notes.add('the default was set outside the dataLayer (template API, TCF or other), so no order was judged');
+    const compared = globalDefaults.some((d) => CONSENT_SIGNALS.some((s) => expectedDefault[s] !== undefined && d.values[s] !== undefined));
+    const stated = [
+      expected.default !== undefined && !compared ? 'default' : '',
+      expected.region && mainDefaults.length === 0 ? 'region' : '',
+    ].filter(Boolean);
+    if (stated.length > 0 && !showsDefault) notes.add(`${mainDefaults.length === 0 ? 'no main-frame default' : 'no main-frame global default that sets a stated signal'} was in the dataLayer before the first decision, so the stated ${stated.join(' and ')} ${stated.length === 1 ? 'was' : 'were'} not judged`);
   }
 
   const evidence = [...new Set(findings.flatMap((f) => f.evidence))];

@@ -2,6 +2,7 @@ import { newId, type ConsentEpoch, type ConsentState, type DataLayerEvent, type 
 import { describe, expect, test } from 'vitest';
 import { consentModeOrder, type ConsentModeOrder } from './consent-mode-order.ts';
 import { epochForHit, evaluate } from './evaluate.ts';
+import { buildEpochs } from '../../consent/src/epochs.ts';
 import { parseScenario, ScenarioError, type ConsentModeExpectation } from './scenario.ts';
 
 const runId = newId('run');
@@ -500,7 +501,7 @@ describe('the state after an accept or a reject', () => {
     expect(dl.some((e) => e.args[1] === 'update')).toBe(false);
     const r = must(judge({ dataLayer: dl, epochs: decision(1000, 'reject'), expected: { default: 'denied' } }));
     expect(r.pass).toBe(true);
-    expect(r.message).toBe('no update was needed: the default denies all four');
+    expect(r.message).toMatch(/^no update was needed: the default denies all four; no main-frame default was in the dataLayer before the first decision/);
   });
 
   test('with a granted default, a reject whose update denies all four passes', () => {
@@ -724,5 +725,189 @@ describe('an accept whose update is pushed only in a sub frame', () => {
       expected: { accept: ['analytics_storage'] },
     });
     expect(r?.message ?? '').not.toContain('ad_storage');
+  });
+});
+
+describe('notes for what was not judged', () => {
+  const lateEpochs = (nextSource: 'banner' | 'consentMode' = 'consentMode') => [
+    epoch({ startT: 0, endT: 1000, label: 'undecided', source: 'start', state: all('denied') }),
+    epoch({ startT: 1000, endT: 3500, label: 'granted', state: all('granted') }),
+    epoch({ startT: 3500, label: 'granted', source: nextSource, state: all('granted') }),
+  ];
+  const denied = (t = 3000, vendor: Hit['vendor'] = 'ga4') => hit(t, all('denied'), { gcd: '13p3p3p3p5', vendor });
+  const lateNote = 'the consent update came more than 2 s after the banner action, so the update gap was not judged';
+  const noDefault = 'no main-frame default was in the dataLayer before the first decision';
+  const noGlobal = 'no main-frame global default that sets a stated signal was in the dataLayer before the first decision';
+  const found = 'Expected Consent Mode to be set up as the scenario states, and in order, found it so.';
+
+  test('an update after the pair window gives a note and keeps the pass (#1683)', () => {
+    const planted = update(3500, {}, { ...signals('granted'), token: 'PLANTED_TOKEN_1683' });
+    expect(JSON.stringify(planted)).toContain('PLANTED_TOKEN_1683');
+    const r = must(judge({ dataLayer: [dflt(100), config(110), planted], hits: [denied()], epochs: lateEpochs() }));
+    expect(r).toEqual({ pass: true, evidence: [], message: lateNote });
+    expect(JSON.stringify(r)).not.toContain('PLANTED_TOKEN_1683');
+  });
+
+  test.each([
+    ['the next epoch is a banner epoch', { epochs: lateEpochs('banner'), hits: [denied()], dataLayer: [dflt(100), config(110), update(3500)] }],
+    ['the late update is in a sub frame', { epochs: lateEpochs(), hits: [denied()], dataLayer: [dflt(100), config(110), update(3500, { frame: SUB })] }],
+    ['the hit is after the update', { epochs: lateEpochs(), hits: [denied(3600)], dataLayer: [dflt(100), config(110), update(3500)] }],
+    ['the hit is not a Google hit', { epochs: lateEpochs(), hits: [denied(3000, 'meta')], dataLayer: [dflt(100), config(110), update(3500)] }],
+  ])('no late-update note when %s', (_name, run) => {
+    expect(must(judge(run)).message).not.toContain(lateNote);
+  });
+
+  test('through evaluate the late update is one warn-severity pass with the note (#1683)', () => {
+    const records = [...lateEpochs(), dflt(100), config(110), update(3500), denied()];
+    const rs = evaluate(records, parseScenario('start: /')).filter((r) => r.expectation === 'builtin: consentModeOrder');
+    expect(rs).toHaveLength(1);
+    expect(rs[0]).toMatchObject({ pass: true, severity: 'warn', message: lateNote });
+  });
+
+  test('epochs from buildEpochs: a late update that changes the state gives the note, without the no-update note', () => {
+    const state = { ...all('granted'), analytics: 'denied' as const };
+    const drafts = buildEpochs([{ t: 1000, tEnd: 1000, action: 'accept' }], [{ t: 3500, command: 'update', state, signals: { analytics: 'denied' } }], { startT: 0 });
+    const epochs = drafts.map((d) => epoch(d));
+    expect(epochs.at(-1)).toMatchObject({ source: 'consentMode', label: 'withdrawn' });
+    const dataLayer = [dflt(100), config(110), update(3500, {}, { ...signals('granted'), analytics_storage: 'denied' })];
+    const r = must(judge({ dataLayer, hits: [denied()], epochs }));
+    expect(r).toEqual({ pass: true, evidence: [], message: lateNote });
+    const stated = must(judge({ dataLayer, hits: [denied()], epochs, expected: { default: 'denied' } }));
+    expect(stated.message).toContain('so the update gap and the state after the decision were not judged');
+    expect(stated.message).not.toContain('was not in the dataLayer');
+  });
+
+  test('a late update that repeats the state starts no epoch, so the denied hit still warns', () => {
+    const epochs = buildEpochs([{ t: 1000, tEnd: 1000, action: 'accept' }], [{ t: 3500, command: 'update', state: all('granted'), signals: all('granted') }], { startT: 0 }).map((d) => epoch(d));
+    expect(epochs.some((e) => e.source === 'consentMode')).toBe(false);
+    const late = denied();
+    const r = must(judge({ dataLayer: [dflt(100), config(110), update(3500)], hits: [late], epochs }));
+    expect(r.message).not.toContain(lateNote);
+    expect(r.pass).toBe(false);
+    expect(r.evidence).toContain(late.id);
+  });
+
+  test('a global default that sets none of the stated signals does not count as compared', () => {
+    const r = must(judge({
+      dataLayer: [dflt(100, {}, { ad_storage: 'denied', analytics_storage: 'denied' }), config(110)],
+      expected: { default: { ad_user_data: 'denied', ad_personalization: 'denied' } },
+    }));
+    expect(r.pass).toBe(true);
+    expect(r.message).toContain(`${noGlobal}, so the stated default was not judged`);
+    expect(r.message).not.toContain('found it so');
+  });
+
+  test.each([
+    ['reject', 'granted'],
+    ['accept', 'denied'],
+  ] as const)('a %s followed by a late update that sets all %s says the state after the decision was not judged', (action, value) => {
+    const epochs = buildEpochs(
+      [{ t: 1000, tEnd: 1000, action }],
+      [{ t: 100, command: 'default', state: all(value), signals: all(value) }, { t: 3500, command: 'update', state: all(value), signals: all(value) }],
+      { startT: 0 },
+    ).map((d) => epoch(d));
+    expect(epochs[2]).toMatchObject({ source: 'consentMode' });
+    const dataLayer = [dflt(100, {}, signals(value)), config(110), update(3500, {}, signals(value))];
+    const r = must(judge({ dataLayer, epochs, expected: { default: value } }));
+    expect(r.pass).toBe(true);
+    expect(r.evidence).toEqual([]);
+    expect(r.message).not.toContain('found it so');
+    expect(r.message).not.toContain('was not in the dataLayer');
+    expect(r.message).toContain('the state after the decision were not judged');
+    expect(r.message).toContain('2 s');
+    expect(r.message.match(/not judged/g)).toHaveLength(1);
+  });
+
+  test('a reject with a deny-all default followed by a late grant-all says the state after the decision was not judged', () => {
+    const epochs = buildEpochs(
+      [{ t: 1000, tEnd: 1000, action: 'reject' }],
+      [{ t: 100, command: 'default', state: all('denied'), signals: all('denied') }, { t: 3500, command: 'update', state: all('granted'), signals: all('granted') }],
+      { startT: 0 },
+    ).map((d) => epoch(d));
+    expect(epochs[2]).toMatchObject({ source: 'consentMode' });
+    const dataLayer = [dflt(100), config(110), update(3500)];
+    const r = must(judge({ dataLayer, epochs, expected: { default: 'denied' } }));
+    expect(r.pass).toBe(true);
+    expect(r.evidence).toEqual([]);
+    expect(r.message).not.toContain('found it so');
+    expect(r.message).toContain('the state after the decision were not judged');
+    expect(r.message).toContain('2 s');
+  });
+
+  test('a late update that leaves a mixed state says the state after the decision was not judged', () => {
+    const state = { ...all('denied'), analytics: 'granted' as const };
+    const epochs = buildEpochs(
+      [{ t: 1000, tEnd: 1000, action: 'accept' }],
+      [{ t: 100, command: 'default', state: all('denied'), signals: all('denied') }, { t: 3500, command: 'update', state, signals: { analytics: 'granted' } }],
+      { startT: 0 },
+    ).map((d) => epoch(d));
+    expect(epochs[2]).toMatchObject({ source: 'consentMode' });
+    const dataLayer = [dflt(100), config(110), update(3500, {}, { analytics_storage: 'granted' })];
+    const r = must(judge({ dataLayer, epochs, expected: { default: 'denied', accept: ['analytics_storage', 'ad_storage'] } }));
+    expect(r.pass).toBe(true);
+    expect(r.message).not.toContain('found it so');
+    expect(r.message).toContain('the state after the decision were not judged');
+    expect(r.message).not.toContain('was not in the dataLayer');
+  });
+
+  test('a banner epoch whose own update came before the action ended is not a late update', () => {
+    const epochs = [
+      epoch({ startT: 0, endT: 1000, label: 'undecided', source: 'start', state: all('denied') }),
+      epoch({ startT: 1000, endT: 4990, label: 'granted', state: all('granted') }),
+      epoch({ startT: 4990, label: 'granted', source: 'consentMode', decisionT: 4980, state: all('granted') }),
+    ];
+    const r = must(judge({ dataLayer: [dflt(100), config(110), update(4990)], hits: [denied()], epochs }));
+    expect(r.message).not.toContain(lateNote);
+  });
+
+  test('both a default and a region not judged read as plural', () => {
+    const r = must(judge({ dataLayer: [config(10)], hits: [hit(30, all('denied'))], expected: { default: 'denied', region: ['DK'] } }));
+    expect(r.message).toContain('the stated default and region were not judged');
+  });
+
+  test.each([
+    ['no default was pushed', { dataLayer: [config(10)], expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
+    ['no default was pushed and a region is stated', { dataLayer: [config(10)], expected: { region: ['DK'] } as ConsentModeExpectation }, 'region'],
+    ['only a sub frame default was pushed', { dataLayer: [dflt(10, { frame: SUB }), config(20, { frame: SUB })], expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
+    ['only a regional main frame default was pushed', { dataLayer: [dflt(10, {}, { ...signals('denied'), region: ['DK'] }), config(20)], expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
+    ['the main frame default came after the first decision', { dataLayer: [update(1000, {}, signals('denied')), dflt(1500), config(1600)], epochs: decision(1000, 'reject'), expected: { default: 'denied' } as ConsentModeExpectation }, 'default'],
+  ])('a stated default or region is not judged when %s (#1684)', (name, run, word) => {
+    const planted = push(10, ['config', TID, { user_id: 'PLANTED_TOKEN_1684' }]);
+    const r = must(judge({ ...run, hits: [hit(30, all('denied'))] }));
+    expect(r.pass).toBe(true);
+    expect(r.evidence).toEqual([]);
+    expect(r.message).toContain(word === 'default' && name.includes('regional') ? noGlobal : noDefault);
+    expect(r.message).toContain('not judged');
+    expect(r.message).toContain(word);
+    expect(r.message).not.toContain('found it so');
+    expect(JSON.stringify(must(judge({ dataLayer: [planted], expected: { default: 'denied' } })))).not.toContain('PLANTED_TOKEN_1684');
+  });
+
+  test('a regional main frame default is a judged region, not an unjudged one (#1684)', () => {
+    const regional = dflt(10, {}, { ...signals('denied'), region: ['DK'] });
+    expect(must(judge({ dataLayer: [regional, config(20)], expected: { region: ['DK'] } })).message).toBe(found);
+    const r = must(judge({ dataLayer: [regional, config(20)], expected: { region: ['DK', 'SE'] } }));
+    expect(r.pass).toBe(false);
+    expect(r.message).not.toContain('was not judged');
+    expect(r.message).not.toContain(noDefault);
+    // With a default also stated, the same push is a region only: the note names the default and not the region.
+    const both = must(judge({ dataLayer: [regional, config(20)], expected: { default: 'denied', region: ['DK'] } }));
+    expect(both.message).toContain(`${noGlobal}, so the stated default was not judged`);
+    expect(both.message).not.toContain('region');
+  });
+
+  test('the reject note stays first when the default is not judged', () => {
+    const r = must(judge({ epochs: decision(1000, 'reject'), expected: { default: 'denied' } }));
+    expect(r.message).toMatch(/^no update was needed: the default denies all four; /);
+    expect(r.message).toContain(noDefault);
+  });
+
+  test('no not-judged note when the default was compared, shown by gcd, or not stated', () => {
+    expect(must(judge({ dataLayer: [dflt(10), config(20)], expected: { default: 'denied' } })).message).toBe(found);
+    expect(must(judge({ dataLayer: [dflt(900), update(1000, {}, signals('denied')), config(1600)], epochs: decision(1000, 'reject'), expected: { default: 'denied' } })).message).toBe(found);
+    const gcd = hit(30, all('denied'), { gcd: '11p1p1p1p5' });
+    expect(must(judge({ dataLayer: [config(10)], hits: [gcd], expected: { default: 'denied' } })).message).toBe('the default was set outside the dataLayer (template API, TCF or other), so no order was judged');
+    expect(must(judge({ dataLayer: [dflt(10, { frame: SUB }), config(20, { frame: SUB })], hits: [gcd], expected: { default: 'denied' } })).message).toBe(found);
+    expect(must(judge({ dataLayer: [config(10)], expected: { accept: ['analytics_storage'] } })).message).toBe(found);
   });
 });
