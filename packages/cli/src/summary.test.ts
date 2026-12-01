@@ -808,6 +808,11 @@ describe('a not-judged note under a passing result', () => {
     expect(text('builtin: consentModeOrder', NOTE)).toContain(`  PASS builtin: consentModeOrder\n       ${NOTE}\n`);
   });
 
+  test('a consentModeSetup pass with one hit lacking gcd prints the note under PASS', () => {
+    const m = 'Expected Consent Mode signals to be set on Google hits, found every signal set (gcd letters: G-PWTEST0001 pppp). 1 Google hit carried no readable gcd, so the setup was not judged for it.';
+    expect(text('builtin: consentModeSetup', m)).toContain(`  PASS builtin: consentModeSetup\n       ${m}\n`);
+  });
+
   test('a plain found-it-so pass and a no-update-needed pass print no message', () => {
     for (const m of ['Expected the consent default before the first config command in each queue, found it so (1 queue).', 'no update was needed: the default denies all four']) {
       const t = text('builtin: consentModeOrder', m);
