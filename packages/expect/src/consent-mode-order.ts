@@ -69,12 +69,11 @@ function namesOf(signals: Iterable<ConsentSignal>): ConsentSignal[] {
 }
 
 /**
- * The message of a passing built-in result that says something was not judged, or undefined.
+ * Whether a result is a passing built-in one whose message says something was not judged.
  * Every built-in note that says so uses the words "not judged". A rule result never qualifies: its message can quote values.
  */
-export function notJudgedNote(result: { expectation: string; pass: boolean; message?: string | undefined }): string | undefined {
-  if (!result.pass || !result.message || !/^builtin: [A-Za-z]+$/.test(result.expectation)) return undefined;
-  return /\bnot judged\b/.test(result.message) ? result.message : undefined;
+export function hasNotJudgedNote(result: { expectation: string; pass: boolean; message?: string | undefined }): boolean {
+  return result.pass && !!result.message && /^builtin: [A-Za-z]+$/.test(result.expectation) && /\bnot judged\b/.test(result.message);
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { ConsentEpoch, ConsentState, Flag, FlagRoute, Hit, Result, ResultNote, RunRecords } from '@tagreeve/core';
 import { guardFieldName, identifierClass, identifierSignal } from '@tagreeve/decoders';
-import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, notJudgedNote, TAG_REPORTER_HINT } from '@tagreeve/expect';
+import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, hasNotJudgedNote, TAG_REPORTER_HINT } from '@tagreeve/expect';
 
 export type Mark = 'full' | 'ping' | 'nothing' | 'leak' | 'unchecked' | 'mixed' | 'early';
 export type EpochLabel = ConsentEpoch['label'] | 'unlinked';
@@ -200,7 +200,7 @@ function expectationView(result: Result): ExpectationView {
     text,
     ...(!result.pass && { severity }),
     note: result.note ? NOTE_TEXT[result.note] : undefined,
-    ...(notJudgedNote(result) !== undefined && { message: notJudgedNote(result) }),
+    ...(hasNotJudgedNote(result) && { message: result.message }),
     evidence: result.evidence.slice(0, MAX_EVIDENCE),
     evidenceCount: result.evidence.length,
   };

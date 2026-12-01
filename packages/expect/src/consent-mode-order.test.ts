@@ -1,6 +1,6 @@
 import { newId, type ConsentEpoch, type ConsentState, type DataLayerEvent, type Hit, type Request, type Step } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
-import { consentModeOrder, notJudgedNote, type ConsentModeOrder } from './consent-mode-order.ts';
+import { consentModeOrder, hasNotJudgedNote, type ConsentModeOrder } from './consent-mode-order.ts';
 import { epochForHit, evaluate } from './evaluate.ts';
 import { buildEpochs } from '../../consent/src/epochs.ts';
 import { parseScenario, ScenarioError, type ConsentModeExpectation } from './scenario.ts';
@@ -948,13 +948,13 @@ describe('notes for what was not judged', () => {
   });
 });
 
-describe('notJudgedNote', () => {
+describe('hasNotJudgedNote', () => {
   const r = (expectation: string, pass: boolean, message?: string) => ({ expectation, pass, message });
-  test('returns the message of a passing builtin result that says not judged', () => {
-    expect(notJudgedNote(r('builtin: consentModeOrder', true, 'x was not judged'))).toBe('x was not judged');
-    expect(notJudgedNote(r('builtin: consentModeOrder', true, 'no update was needed: the default denies all four'))).toBeUndefined();
-    expect(notJudgedNote(r('builtin: consentModeOrder', false, 'x was not judged'))).toBeUndefined();
-    expect(notJudgedNote(r('must: {"vendor":"ga4"}', true, 'x was not judged'))).toBeUndefined();
-    expect(notJudgedNote(r('rule', true, 'x was not judged'))).toBeUndefined();
+  test('is true for a passing builtin result that says not judged', () => {
+    expect(hasNotJudgedNote(r('builtin: consentModeOrder', true, 'x was not judged'))).toBe(true);
+    expect(hasNotJudgedNote(r('builtin: consentModeOrder', true, 'no update was needed: the default denies all four'))).toBe(false);
+    expect(hasNotJudgedNote(r('builtin: consentModeOrder', false, 'x was not judged'))).toBe(false);
+    expect(hasNotJudgedNote(r('must: {"vendor":"ga4"}', true, 'x was not judged'))).toBe(false);
+    expect(hasNotJudgedNote(r('rule', true, 'x was not judged'))).toBe(false);
   });
 });
