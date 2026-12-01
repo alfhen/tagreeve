@@ -752,5 +752,6 @@ describe('a not-judged note under a passing result', () => {
 
   test('a rule pass never carries its message', () => {
     expect(view('must: {"vendor":"ga4"}', NOTE).message).toBeUndefined();
+    expect(view('builtin: consentModeOrder', NOTE).message).toBe(NOTE);
   });
 });
