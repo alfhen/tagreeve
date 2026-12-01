@@ -144,17 +144,19 @@ describe('CHANGELOG.md', () => {
       expect(patch).not.toContain('@next');
     });
 
-    it('names #1711 in Fixes in 0.10.2', () => {
+    it('names #1711 and #1714 in Fixes in 0.10.2', () => {
       expect(partOf('Fixes in 0.10.2')).toContain('#1711');
+      expect(partOf('Fixes in 0.10.2')).toContain('#1714');
     });
 
     it('has an Upgrading from 0.10.1 part with the server image note', () => {
       expect(partOf('Upgrading from 0.10.1')).toContain('`tagreeve server-container build`');
     });
 
-    it('lists #1714 and not #1711 as open in Known in 0.10.2', () => {
+    it('lists neither #1711 nor #1714 as open in Known in 0.10.2', () => {
       const known = partOf('Known in 0.10.2');
-      expect(known).toContain('- #1714');
+      expect(known).not.toBe('');
+      expect(known).not.toContain('- #1714');
       expect(known).not.toContain('- #1711');
     });
 

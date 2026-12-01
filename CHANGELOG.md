@@ -2,22 +2,22 @@
 
 ## 0.10.2
 
-`npm i -g tagreeve` installs this release. 0.10.2 is a patch release after 0.10.1. It fixes the one issue listed under Known in 0.10.1. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.1 record reads as before.
+`npm i -g tagreeve` installs this release. 0.10.2 is a patch release after 0.10.1. It fixes the issue listed under Known in 0.10.1 and #1714 from the 0.10.1 field test. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.1 record reads as before.
 
 ### Fixes in 0.10.2
 
 - `consentModeOrder`, with `options.consentMode`: when the main-frame default pushed before the first decision sets some of the stated default signals but not all, and no Google hit shows a default, the result adds a note that names the stated signals no pushed default set and says they were not judged. Before, they were not judged and a pass with no other note said the setup was found. The note is in the result message, in the record and `--json`. It names signals only, never values (#1711, #1713).
+- A passing builtin check that says something was not judged now shows that note on its own line under the `PASS` line in `tagreeve run`, and under the passing row in the HTML report. This covers the `consentModeOrder` notes of 0.10.1 and 0.10.2 and the not-judged notes of `idHandover`, `clickIdHandover`, `earlyIdentityPush` and `consentModeSetup`. A plain pass still shows no message, and a rule's pass message is never shown (#1714, #1716).
 
 ### Upgrading from 0.10.1
 
 - **A new note in `consentModeOrder` results.** A run whose pushed default leaves out some stated signals gets the note, and its pass no longer says the setup was found. The pass or fail and the severity do not change.
+- **Some pass messages now say "not judged".** The notes of `consentModeOrder`, `idHandover`, `clickIdHandover`, `earlyIdentityPush` and `consentModeSetup` that say something was not checked now use the words "not judged". A script that matches the old message text in the record or `--json` needs the new text. `tagreeve run` prints these notes under the `PASS` line.
 - **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
 
 ### Known in 0.10.2
 
-Issues still open that you can meet, in addition to those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1711 from Known in 0.10.1 is fixed.
-
-- #1714: a passing check's "not judged" note shows only in the record and `--json`. `tagreeve run` and the HTML report show a bare `PASS`. This covers the `consentModeOrder` notes of 0.10.1 and 0.10.2.
+The issues still open that you can meet are those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1711 from Known in 0.10.1 and #1714 from the 0.10.1 field test are fixed.
 
 ## 0.10.1
 
