@@ -213,13 +213,13 @@ describe('a context with two values of one ID', () => {
 });
 
 describe('one context only', () => {
-  test('gclid in the main frame only passes and says nothing was compared', () => {
+  test('gclid in the main frame only passes and says the handover was not judged', () => {
     const { hits, requests, result } = run([{ ...main, gclid: G_A }, { ...sub }]);
     expect(hits).toHaveLength(2);
     expect([...requests.values()][0]!.url).toContain(G_A);
     expect(result?.pass).toBe(true);
     expect(result?.message).toContain('gclid was seen in one context only');
-    expect(result?.message).toContain('nothing was compared');
+    expect(result?.message).toContain('so the click ID handover was not judged');
   });
 
   test('names the compared ID and the one seen in one context only', () => {
@@ -231,7 +231,7 @@ describe('one context only', () => {
     expect(hits).toHaveLength(3);
     expect(result?.pass).toBe(true);
     expect(result?.message).toMatch(/no difference in gclid\./);
-    expect(result?.message).toContain('fbp was seen in one context only and not compared');
+    expect(result?.message).toContain('fbp was seen in one context only and not judged');
   });
 
   test('a run with no click ID has no result', () => {

@@ -66,7 +66,7 @@ export function consentModeSetup(hits: readonly Hit[], dataLayer: readonly DataL
   }
 
   if (noGcd === google.length) {
-    return { pass: true, evidence: [], message: 'Expected Consent Mode signals to be set on Google hits, but no Google hit carried gcd, so the setup could not be read.' };
+    return { pass: true, evidence: [], message: 'Expected Consent Mode signals to be set on Google hits, but no Google hit carried gcd, so the setup was not judged.' };
   }
   const missingNote = noGcd > 0 ? ` ${noGcd} Google hit${noGcd === 1 ? '' : 's'} carried no gcd.` : '';
 

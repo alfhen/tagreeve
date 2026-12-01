@@ -92,7 +92,7 @@ export function clickIdHandover(hits: readonly Hit[], requests: ReadonlyMap<stri
   const seen = (names: readonly string[]) => `${list(names)} ${names.length === 1 ? 'was' : 'were each'} seen in one context only`;
   const message =
     compared.length === 0
-      ? `${seen(oneContext)}, so nothing was compared.`
-      : `Expected click IDs to carry over between contexts, found no difference in ${list(compared)}.${oneContext.length > 0 ? ` ${seen(oneContext)} and not compared.` : ''}`;
+      ? `${seen(oneContext)}, so the click ID handover was not judged.`
+      : `Expected click IDs to carry over between contexts, found no difference in ${list(compared)}.${oneContext.length > 0 ? ` ${seen(oneContext)} and not judged.` : ''}`;
   return { pass: true, evidence: [], message };
 }

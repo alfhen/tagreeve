@@ -1179,5 +1179,5 @@ test('earlyIdentityPush runs before possibleRealData and passes with a message w
   const without = named({});
   expect(without.map((r) => r.expectation)).toEqual(['builtin: earlyIdentityPush', 'builtin: possibleRealData']);
   expect(without[0]!.pass).toBe(true);
-  expect(without[0]!.message).toMatch(/could not check/i);
+  expect(without[0]!.message).toMatch(/pushes before consent were not judged/);
 });

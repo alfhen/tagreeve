@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { createIdentity, newId } from '@tagreeve/core';
+import { idHandover } from '@tagreeve/expect';
 import { applyBaseline, buildSummary, dataLayerLabelRank, redactFlagDetail, countHits, exitCodeFor, formatDuration, formatSummary, type Summary } from './summary.ts';
 import { main } from './main.ts';
 import { runCommand } from './run.ts';
@@ -817,5 +818,16 @@ describe('a not-judged note under a passing result', () => {
 
   test('a passing rule result never prints its message', () => {
     for (const e of ['must: {"vendor":"ga4"}', 'mustNot: {"vendor":"ga4"}', 'rule']) expect(text(e, NOTE)).not.toContain(NOTE);
+  });
+
+  test('the real messages of earlyIdentityPush and idHandover that say nothing was checked print under PASS', () => {
+    const cases: [string, string | undefined][] = [
+      ['builtin: earlyIdentityPush', 'No identity was given and the run record holds none, so the pushes before consent were not judged.'],
+      ['builtin: idHandover', idHandover([], new Map())?.message],
+    ];
+    for (const [e, m] of cases) {
+      expect(m).toBeTruthy();
+      expect(text(e, m!)).toContain(`  PASS ${e}\n       ${m}\n`);
+    }
   });
 });

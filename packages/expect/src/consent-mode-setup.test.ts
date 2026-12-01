@@ -171,10 +171,10 @@ test('a page parameter tid does not name a Google Ads hit, and a non-digit conve
   expect(two.message).toContain('AW-000000002');
 });
 
-test('hits without gcd are counted, and none at all says the setup could not be read', () => {
+test('hits without gcd are counted, and none at all says the setup was not judged', () => {
   const none = consentModeSetup([hit(undefined), hit(undefined)], []);
   expect(none.pass).toBe(true);
-  expect(none.message).toContain('no Google hit carried gcd, so the setup could not be read');
+  expect(none.message).toContain('no Google hit carried gcd, so the setup was not judged');
   const some = consentModeSetup([hit(FULL), hit(undefined)], []);
   expect(some.pass).toBe(true);
   expect(some.message).toContain('1 Google hit carried no gcd');
@@ -228,7 +228,7 @@ test('hits with only gcs are counted as carrying no gcd and never say every sign
   }
   const r = consentModeSetup(hits, []);
   expect(r.pass).toBe(true);
-  expect(r.message).toContain('no Google hit carried gcd, so the setup could not be read');
+  expect(r.message).toContain('no Google hit carried gcd, so the setup was not judged');
   expect(r.message).not.toContain('found every signal set');
 });
 
