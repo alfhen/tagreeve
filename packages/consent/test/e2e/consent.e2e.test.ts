@@ -327,7 +327,7 @@ test('an action that navigates the frame stops waiting at once', async () => {
   const result = await answerBanner(page, 'accept', { timeoutMs: 20_000 });
   expect(Date.now() - began).toBeLessThan(8000);
   expect(result.result).toBe('failed');
-  expect(result.note).toBe('the page or frame changed before autoconsent reported a result. The click may have run');
+  expect(result.note).toBe('the page or frame navigated before autoconsent reported a result. The click may have run');
   await context.close();
 }, 30_000);
 

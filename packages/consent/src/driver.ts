@@ -323,7 +323,7 @@ function failureNote(outcome: 'navigated' | 'rule failed' | undefined, action: B
     return `autoconsent found no ${action} control it could use${rule}. It ran the rule and the rule reported failure, for example because the button was missing`;
   }
   if (outcome === 'navigated') {
-    return 'the page or frame changed before autoconsent reported a result. The click may have run';
+    return 'the page or frame navigated before autoconsent reported a result. The click may have run';
   }
   return `autoconsent sent no result within the consent timeout (${timeoutMs / 1000}s). Raise options.consentTimeout if the site is slow`;
 }
