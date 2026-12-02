@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.3
+
+`npm i -g tagreeve` installs this release. 0.10.3 is a patch release after 0.10.2. It fixes #1717 from the 0.10.1 field test. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.2 record reads as before.
+
+### Fixes in 0.10.3
+
+- A banner action that autoconsent did not report as done now says which of three things happened, where it always said "autoconsent reported no successful result". Autoconsent ran the accept or reject rule and the rule reported failure, with the rule name when it is known. Or the page or frame navigated before a result came, and the click may have run. Or no result came within the consent timeout, with the timeout in seconds and a hint to raise `options.consentTimeout`. The action still fails as before. The note is in the run output, the step error and the banner result in the record and `--json`. It holds fixed text, the action, the rule name and the timeout, never a value from the page (#1717, #1719).
+
+### Upgrading from 0.10.2
+
+- **New banner failure text.** The reason in `consent <answer> failed: <reason>` and the banner result note no longer say "autoconsent reported no successful result". A script that matches that text needs the new notes. Exit codes, severities and the result (`failed`) do not change.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.10.3
+
+The issues still open that you can meet are those in 0.9.2 and the limits in 0.10.0-rc.1 below. #1717 from the 0.10.1 field test is fixed.
+
 ## 0.10.2
 
 `npm i -g tagreeve` installs this release. 0.10.2 is a patch release after 0.10.1. It fixes the issue listed under Known in 0.10.1 and #1714 from the 0.10.1 field test. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.1 record reads as before.
