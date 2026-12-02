@@ -282,11 +282,13 @@ export class ConsentDriver {
     }
     const t = started.value;
     // A navigation replaces the frame's state, so read it afresh and stop waiting once it changes.
-    const reported = await this.#waitUntil(() => {
+    const outcome = await this.#waitUntil<'navigated' | 'ok' | 'rule failed'>(() => {
       const current = this.#frames.get(shownFrame);
-      if (current !== state) return false;
-      return state.resultSeq > before ? state.result : undefined;
+      if (current !== state) return 'navigated';
+      if (state.resultSeq <= before) return undefined;
+      return state.result ? 'ok' : 'rule failed';
     }, Math.max(0, timeoutMs - (Date.now() - sentAt)));
+    const reported = outcome === 'ok';
     // The end is read on the page clock too: mixing the host clock with t could put it before a hit sent inside the message.
     const hostEnd = t + (Date.now() - sentAt);
     const readPageEnd = async (): Promise<number> => {
@@ -307,11 +309,23 @@ export class ConsentDriver {
     return {
       ...base,
       result: reported ? 'ok' : 'failed',
-      ...(reported ? {} : { note: 'autoconsent reported no successful result' }),
+      ...(reported ? {} : { note: failureNote(outcome, action, state.cmp, timeoutMs) }),
       t,
       tEnd,
     };
   }
+}
+
+// Fixed text plus the action, the rule name and the timeout: nothing from the page.
+function failureNote(outcome: 'navigated' | 'rule failed' | undefined, action: BannerAction, cmp: string | null, timeoutMs: number): string {
+  if (outcome === 'rule failed') {
+    const rule = cmp ? ` for ${cmp}` : '';
+    return `autoconsent ran the ${action} rule${rule} and the rule reported failure. A control it needs may be missing, or a step after the click may have failed`;
+  }
+  if (outcome === 'navigated') {
+    return 'the page or frame navigated before autoconsent reported a result. The click may have run';
+  }
+  return `autoconsent sent no result within the consent timeout (${timeoutMs / 1000}s). Raise options.consentTimeout if the site is slow`;
 }
 
 type Bounded<T> = { status: 'ok'; value: T } | { status: 'error' } | { status: 'timeout' };
