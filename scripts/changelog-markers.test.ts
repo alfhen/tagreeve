@@ -124,6 +124,49 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.10.3', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const patch = sectionOf('0.10.3');
+    const partOf = (heading: string) => {
+      const start = patch.indexOf(`### ${heading}\n`);
+      const end = patch.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : patch.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.10.3 section above 0.10.2 with the final install line', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.10.3\n')).toBeLessThan(text.indexOf('## 0.10.2\n'));
+      expect(patch).toContain('`npm i -g tagreeve`');
+      expect(patch).not.toContain('@next');
+    });
+
+    it('names #1717 in Fixes in 0.10.3', () => {
+      expect(partOf('Fixes in 0.10.3')).toContain('#1717');
+    });
+
+    it('has an Upgrading from 0.10.2 part with the server image note', () => {
+      expect(partOf('Upgrading from 0.10.2')).toContain('`tagreeve server-container build`');
+    });
+
+    it('does not list #1717 as open in Known in 0.10.3', () => {
+      const known = partOf('Known in 0.10.3');
+      expect(known).not.toBe('');
+      expect(known).not.toContain('- #1717');
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.10.3')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.10.3', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.10.3')!))).toBe(false);
+    });
+  });
+
   describe('0.10.2', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);
