@@ -309,7 +309,7 @@ test('a rule whose click finds nothing reports the rule failed', async () => {
     const result = await answerBanner(page, action, { timeoutMs: 5000 });
     expect(result.result).toBe('failed');
     expect(result.note).toBe(
-      `autoconsent found no ${action} control it could use for tagreeve-fixture-missing-button. It ran the rule and the rule reported failure, for example because the button was missing`,
+      `autoconsent ran the ${action} rule for tagreeve-fixture-missing-button and the rule reported failure. A control it needs may be missing, or a step after the click may have failed`,
     );
   }
   await context.close();

@@ -320,7 +320,7 @@ export class ConsentDriver {
 function failureNote(outcome: 'navigated' | 'rule failed' | undefined, action: BannerAction, cmp: string | null, timeoutMs: number): string {
   if (outcome === 'rule failed') {
     const rule = cmp ? ` for ${cmp}` : '';
-    return `autoconsent found no ${action} control it could use${rule}. It ran the rule and the rule reported failure, for example because the button was missing`;
+    return `autoconsent ran the ${action} rule${rule} and the rule reported failure. A control it needs may be missing, or a step after the click may have failed`;
   }
   if (outcome === 'navigated') {
     return 'the page or frame navigated before autoconsent reported a result. The click may have run';
