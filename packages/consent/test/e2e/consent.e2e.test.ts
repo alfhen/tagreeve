@@ -289,8 +289,29 @@ test('timeoutMs ends a rule that runs longer', async () => {
   const page = await context.newPage();
   await page.goto(site.url);
   const result = await answerBanner(page, 'accept', { timeoutMs: 2000 });
-  expect(result).toMatchObject({ result: 'failed', note: 'autoconsent reported no successful result' });
+  expect(result.result).toBe('failed');
+  expect(result.note).toBe(
+    'autoconsent sent no result within the consent timeout (2s). Raise options.consentTimeout if the site is slow',
+  );
   expect(result.tEnd - result.t).toBeLessThan(4500);
+  await context.close();
+}, 30_000);
+
+test('a rule whose click finds nothing reports the rule failed', async () => {
+  const context = await newContext();
+  await installConsent(context, {
+    ruleFiles: [fileURLToPath(new URL('./missing-button-rule.json', import.meta.url))],
+    fixtureRules: false,
+  });
+  const page = await context.newPage();
+  await page.goto(site.url);
+  for (const action of ['accept', 'reject'] as const) {
+    const result = await answerBanner(page, action, { timeoutMs: 5000 });
+    expect(result.result).toBe('failed');
+    expect(result.note).toBe(
+      `autoconsent ran the ${action} rule for tagreeve-fixture-missing-button and the rule reported failure. A control it needs may be missing, or a step after the click may have failed`,
+    );
+  }
   await context.close();
 }, 30_000);
 
@@ -302,10 +323,13 @@ test('an action that navigates the frame stops waiting at once', async () => {
   });
   const page = await context.newPage();
   await page.goto(site.url);
+  const urlBefore = page.url();
   const began = Date.now();
   const result = await answerBanner(page, 'accept', { timeoutMs: 20_000 });
   expect(Date.now() - began).toBeLessThan(8000);
-  expect(result).toMatchObject({ result: 'failed', note: 'autoconsent reported no successful result' });
+  expect(page.url()).not.toBe(urlBefore);
+  expect(result.result).toBe('failed');
+  expect(result.note).toBe('the page or frame navigated before autoconsent reported a result. The click may have run');
   await context.close();
 }, 30_000);
 

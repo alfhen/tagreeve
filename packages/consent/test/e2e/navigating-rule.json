@@ -5,7 +5,7 @@
       "vendorUrl": "https://example.com/tagreeve-fixture",
       "detectCmp": [{ "exists": "#pw-consent-banner" }],
       "detectPopup": [{ "visible": "#pw-consent-banner" }],
-      "optIn": [{ "wait": 300 }, { "eval": "(location.href = '/products/fake-tee', true)" }, { "wait": 20000 }],
+      "optIn": [{ "wait": 300 }, { "click": "a[href=\"/products/fake-tee\"]" }, { "wait": 20000 }],
       "optOut": [{ "waitForThenClick": "#pw-reject" }]
     }
   ]
