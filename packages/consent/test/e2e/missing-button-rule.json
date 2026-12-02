@@ -1,0 +1,12 @@
+{
+  "autoconsent": [
+    {
+      "name": "tagreeve-fixture-missing-button",
+      "vendorUrl": "https://example.com/tagreeve-fixture",
+      "detectCmp": [{ "exists": "#pw-consent-banner" }],
+      "detectPopup": [{ "visible": "#pw-consent-banner" }],
+      "optIn": [{ "click": "#pw-missing-button" }],
+      "optOut": [{ "click": "#pw-missing-button" }]
+    }
+  ]
+}
