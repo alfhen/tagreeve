@@ -314,7 +314,7 @@ Touches: `package.json`, the "In 0.11.0-rc.1" line of `README.md`, the version l
 
 Acceptance: `pnpm exec vitest run --project unit scripts/bump-version.test.ts` and `pnpm docs:test` pass on the release-prep PR.
 
-**R110 Release prep for 0.11.0.** Written after the rc.1 field test and any fix PRs. It runs `scripts/bump-version.sh 0.11.0`, turns the `## 0.11.0-rc.1` section into `## 0.11.0` with the fix lines added, and updates the README line and design §15. It follows the same rules as RC110. CI publishes it under `latest` after the maintainer merges.
+**R110 Release prep for 0.11.0.** Written after the rc.1 field test and any fix PRs. A failed reporter field check blocks R110 until a fix PR passes a retest of that check, or the maintainer records in the release notes a decision to ship with the named limit. It runs `scripts/bump-version.sh 0.11.0`, turns the `## 0.11.0-rc.1` section into `## 0.11.0` with the fix lines added, and updates the README line and design §15. It follows the same rules as RC110. CI publishes it under `latest` after the maintainer merges.
 
 Touches: `package.json`, the "In 0.11.0" line and the version lines of `README.md`, the version lines of `docs/cli.md` and `docs/design.md`, the `## 0.11.0` section of `CHANGELOG.md`, `docs/design.md` §15, `site/demo/`.
 
@@ -324,16 +324,16 @@ Acceptance: `pnpm exec vitest run --project unit scripts/bump-version.test.ts` a
 
 After CI publishes each of 0.11.0-rc.1 and 0.11.0, run `node scripts/check-npm-dist-tag.ts <version>` and the install check in `AGENTS.md`.
 
-The maintainer field-tests 0.11.0-rc.1 in `stub` mode with `--server-container`, supervised, with Docker. No agent does this. The list below is the field check for the server reporter. Each answer goes into the release notes.
+The maintainer field-tests 0.11.0-rc.1 in `stub` mode with `--server-container`, supervised, with Docker. No agent does this. The list below is the field check for the server reporter. Each answer goes into the release notes as a result only: no real container ID, client name, tag name or other store value, as `AGENTS.md` rules. Where a value matters, the notes say its shape (for example "a name with spaces and parentheses") or use the fake IDs.
 
 - **Does the reserved host reach the proxy?** With the local container, a `sendHttpRequest` to `collector.tagreeve.invalid` should go through the container's proxy settings to the recording proxy. Say whether a report arrives. If it does not, say what the container did with the host.
 - **What does `tags[]` hold in the server `addEventCallback`?** Say whether each entry has `id`, `status` and `executionTime`, and whether `name` is available from tag metadata.
-- **What does `getClientName()` return?** Say the value for a GA4 client request and for another client, whether it is ever empty, and whether a client name with spaces or parentheses arrives as written.
+- **What does `getClientName()` return?** Say whether it is set for a GA4 client request and for another client, whether it is ever empty, and whether a client name with spaces or parentheses arrives as written.
 - **Is the marker header readable?** Say whether `getRequestHeader('x-tagreeve')` returns the header that `routeToContainer` sent, and whether the container passes it through to the template with its own header names in lower case.
 - **Timing.** Say whether the report arrives inside the close wait, within 1 s (`QUIET_MS`) of the later of the container's last call and the start of the close wait, and 5 s (`MAX_QUIET_WAIT_MS`) at most, on a slow event, and whether a report is lost at the end of a run.
 - **Does a preview-environment config serve the template?** Run once with the live config and once with `--server-container` and a workspace preview config. Say which one serves a tag of the imported template.
 - **A template published by mistake.** Confirm, with a normal request that carries no marker header, that the template sends nothing.
-- **Read the tags summary.** Say whether `tags` shows both `<container>` and `<container>/server` for a run with both reporters, and whether the counts match GTM Preview.
+- **Read the tags summary.** Say whether `tags` shows both `<web container>` and `<server container>/server` for a run with both reporters (a real web and server container have different IDs), and whether the counts match GTM Preview.
 - **Run a baseline made with 0.10.3 against 0.11.0-rc.1.** The baseline drift should be none, except a gcd split that was drift (B110). Read any drift.
 
 ## Flagged concerns
