@@ -1,16 +1,16 @@
 # Plan for 0.11.0
 
-0.11.0 is a minor release after 0.10.3. It adds the server tag reporter and fixes three open bugs. It also moves the e2e jobs of CI into the Playwright image, if #1721 has not merged by the time the entry is built:
+0.11.0 is a minor release after 0.10.3. It adds the server tag reporter and fixes three open bugs. The e2e image change of #1574 is already done:
 
 - **Server tag reporter (#1722).** A server tag template, shipped as a file, reports which server-side tags fired or failed to the local recording proxy of `--server-container`. A new command form, `tagreeve template server`, prints it. Six entries, the last one closes the issue.
 - **Baseline gcd split (#1599).** A split like `p x1` becoming `q x1` plus `r x1` is a gcd-letter change plus a count change. It is no longer drift.
 - **One vendor name table (#1485).** `VENDOR_NAMES` moves to `@tagreeve/core`. The hash messages use the full vendor names.
 - **Flaky unload-gap e2e (#1608).** The recorder takes the frame's document at push time, so a push made before a navigation is never counted with the next document.
-- **CI e2e image (#1574).** The four e2e shards run in `mcr.microsoft.com/playwright:v1.64.1-noble`. It is built in PR #1721, which is open on 2026-12-03. The entry below stays until that PR merges.
+- **CI e2e image (#1574).** Done: PR #1721 merged on 2026-12-03 as `c387c08`. No entry.
 
 Each item is one PR, except #1722, which is six. A PR is done when its acceptance test passes in CI, an adversarial review reports no blockers or majors, and it is squash-merged. The release is cut as `0.11.0-rc.1`, field-tested, and then released as `0.11.0`.
 
-0.11.0 starts from `main` at `2226ef3` ("Release prep for 0.10.3 (#1720)"). 0.10.3 is released.
+0.11.0 starts from `main` at `c387c08` ("CI: run the e2e shards in the Playwright image (#1574) (#1721)"), which follows the 0.10.3 release prep. 0.10.3 is released.
 
 ## Goals this release serves
 
@@ -32,7 +32,7 @@ No entry widens the product or touches a non-goal. The checks above found nothin
 
 ## Triage
 
-Each issue was read on 2026-12-03 against `main` at `2226ef3`. The maintainer set the scope: exactly #1722, #1599, #1485, #1608, and #1574 only if #1721 has not merged. `gh pr view 1721` shows it open on 2026-12-03, so #1574 gets an entry.
+Each issue was read on 2026-12-03 against `main` at `c387c08`. The maintainer set the scope: exactly #1722, #1599, #1485, #1608, and #1574 only if #1721 has not merged. `gh pr view 1721` shows it merged on 2026-12-03 (`c387c08`) and #1574 closed, so #1574 is done and has no entry.
 
 | Issue | Kind | Status on main | Entry | Where in the code |
 | --- | --- | --- | --- | --- |
@@ -40,7 +40,7 @@ Each issue was read on 2026-12-03 against `main` at `2226ef3`. The maintainer se
 | #1599 | bug (wrong verdict) | Open. 0.9.2 fixed the first two shapes (B92). The related split (`p x1` becomes `q x1` plus `r x1`) still gives `added` and drift, with a gcd note on the same tuple. `diff.test.ts` pins it: "the related split (p x1, then q x1 and r x1) keeps drift with a gcd entry". | B110 | `diffShapes` in `packages/expect/src/diff.ts`, the warning text in `packages/cli/src/baseline.ts` |
 | #1485 | cleanup (two tables, two texts) | Open in part. The expect constant is renamed `HASH_MESSAGE_VENDOR_LABELS` and holds `'meta-capi': 'the Conversions API'`. The CLI keeps `VENDOR_NAMES` in `packages/cli/src/report/names.ts` with `'Meta Conversions API'`. The second move to a shared package was not done. | V110 | `packages/cli/src/report/names.ts`, `HASH_MESSAGE_VENDOR_LABELS` in `packages/expect/src/evaluate.ts` and `evaluate.test.ts`, `packages/core/src/` |
 | #1608 | flaky test, product cause | Open. The `DATALAYER_BINDING` handler in `recorder.ts` reads `frameDocumentId(source.frame)` when Node handles the call. A push sent before a frame's navigation can be counted with the next document. F92 of 0.9.2 found it was not reproducible locally and the 300 ms fixture wait on `fix/0.9.2-f92-frame-nav-flake` was not merged. The maintainer's comment of 2026-11-27 says: take the document id at push time. | K110 | The `DATALAYER_BINDING` handler and `frameDocumentId` in `packages/recorder/src/recorder.ts`, the init script in `packages/recorder/src/datalayer.ts`, `e2e/unload-gap-frame-nav.e2e.test.ts` |
-| #1574 | CI change | Open. #1721 is open and has not merged. The quick-fix brief of 2026-12-03 is the Touches and Acceptance of CI110. If #1721 merges first, #1574 is done and CI110 is dropped. | CI110 | `.github/workflows/ci.yml` (job `e2e-shard` only) |
+| #1574 | CI change | Done: PR #1721, `c387c08`. `ci.yml` runs the `e2e-shard` job in the Playwright image and `scripts/ci-workflow.test.ts` exists. | none | none |
 
 The other open issues stay where they are (see Out of scope).
 
@@ -60,7 +60,7 @@ Every build dependency is built. #1722 does not wait for the field test.
 
 Decided by the maintainer (session of 2026-12-03):
 
-1. **The scope is #1722, #1599, #1485 and #1608,** and #1574 only if #1721 has not merged. Nothing else.
+1. **The scope is #1722, #1599, #1485 and #1608.** #1574 was in scope only if #1721 had not merged. It merged, so #1574 is done. Nothing else.
 2. **0.11.0 is a minor release.** It adds one command form (`tagreeve template server`) and a `side` field on each `tags` summary entry. Each is named in the entry.
 3. **#1722 server tag reporter.**
    - The template uses the server `addEventCallback` and `sendHttpRequest` (POST) to a reserved `.invalid` host.
@@ -88,14 +88,14 @@ Decided in this plan:
 - **Waves are set by the files an entry edits.** `packages/expect/src/tags.ts`, `packages/recorder/src/recorder.ts`, `packages/recorder/src/gtm-templates/` and `docs/cli.md` are shared. Entries that edit the same part are in different waves. Entries in one wave that touch one file edit different functions of it, and the Touches line names them.
 - **Docs owners.** Each entry edits the docs of its own change, named on its Touches line. G110 owns the two guides and the design text. RC110 and R110 write the release docs.
 - **CHANGELOG.** No entry edits `CHANGELOG.md`. Each PR body ends with `CHANGELOG: <one line>`, and the release entries write the sections from them.
-- **Closing keywords.** #1599, #1485 and #1608 are closed by B110, V110 and K110. #1722 is closed by G110, the last server-reporter entry. T110, P110, C110, U110 and E110 say `Part of #1722`. CI110 closes #1574. The plan PR has no closing keyword.
+- **Closing keywords.** #1599, #1485 and #1608 are closed by B110, V110 and K110. #1722 is closed by G110, the last server-reporter entry. T110, P110, C110, U110 and E110 say `Part of #1722`. #1574 was closed by PR #1721. The plan PR has no closing keyword.
 - **Upgrade notes.** The `## 0.11.0` section of `CHANGELOG.md` has a part called "Upgrading from 0.10" with the items under Flagged concerns.
 
 ## Order and waves
 
 ```mermaid
 flowchart LR
-  W1["Wave 1: B110, V110, K110, T110, CI110"] --> W2["Wave 2: P110, C110, U110"]
+  W1["Wave 1: B110, V110, K110, T110"] --> W2["Wave 2: P110, C110, U110"]
   W2 --> W3["Wave 3: E110"]
   W3 --> W4["Wave 4: G110"]
   W4 --> RC["RC110: release prep for 0.11.0-rc.1"]
@@ -106,7 +106,7 @@ Four waves, then the release candidate, then the release.
 
 Why the waves are this way:
 
-- **Wave 1 holds five entries that share no file.** B110 edits `diff.ts` and `baseline.ts`. V110 edits `core`, `evaluate.ts` (the hash-message table only) and `report/names.ts`. K110 edits the `DATALAYER_BINDING` handler of `recorder.ts` and `datalayer.ts`. T110 edits `gtm-templates/` and the build. CI110 edits `ci.yml`.
+- **Wave 1 holds four entries that share no file.** B110 edits `diff.ts` and `baseline.ts`. V110 edits `core`, `evaluate.ts` (the hash-message table only) and `report/names.ts`. K110 edits the `DATALAYER_BINDING` handler of `recorder.ts` and `datalayer.ts`. T110 edits `gtm-templates/` and the build.
 - **P110, C110 and U110 follow T110.** P110 parses what T110's template sends and edits `recorder.ts` in `routeToContainer`, `recordTagReport` and the server-container hook, a different part from K110's handler. C110 prints the template T110 ships. U110 needs no template but edits `summarizeTags` in `tags.ts`, which C110 shares only through `TAG_REPORTER_HINT` (a different part of the file). The three share no other file.
 - **E110 after P110, C110 and U110.** The e2e needs the template (T110), the proxy branch (P110), the side-aware hint (C110) and the summary by side (U110). It edits `stand-in-container.ts`, which no other entry edits.
 - **G110 last.** It writes the guides and the design text for what is built, and closes #1722.
@@ -119,8 +119,8 @@ The rules in `AGENTS.md` and the earlier plans still hold: CLI only, no MCP serv
 
 More for 0.11.0:
 
-- **The record stays at schema version 5.** No entry adds a field to a record.
-- **Public changes are named.** Two exist: `tagreeve template server [--json]` (C110) and a `side` field on each entry of `tags` in `--json` and in the summary, with the server entry under its own key (U110). No other command, option or record field changes.
+- **The record stays at schema version 5.** No entry adds a field to a record. The new `note` value is a result value, not a record field, and C110 names it.
+- **Public changes are named.** Three exist: `tagreeve template server [--json]` (C110), a `side` field on each entry of `tags` in `--json` and in the summary, with the server entry under its own key (U110), and a new `note` value, `noServerTagReports`, for a `side: server` tag rule with no server report (C110). No other command, option or record field changes.
 - **The server template never carries event data.** It sends the event name, the client name, the container ID and the tag statuses. A test plants a fake value in the event data and asserts it is in the input first and absent from the report.
 - **The container config and `gtmAuth` are never printed,** as before. The marker header is not a secret and may be printed.
 - **Each PR adds a regression test that fails without the change,** and the PR body says which line was reverted to see it fail.
@@ -169,26 +169,26 @@ Evals:
 
 Acceptance: V110-1 and V110-2 pass, and fail on `main`.
 
-**K110 The unload-gap push keeps the document it was made in (#1608).** Round cap 4. Touches: the `DATALAYER_BINDING` handler and `frameDocumentId` in `packages/recorder/src/recorder.ts` (the handler and the document id helpers only, not `routeToContainer` or `recordTagReport`); the init script and the payload type in `packages/recorder/src/datalayer.ts` and `packages/recorder/src/datalayer.test.ts`; `packages/recorder/src/recorder-document.test.ts` (new); `e2e/unload-gap-frame-nav.e2e.test.ts` (existing assertions unchanged); a fixture page only if the new unit test needs one.
+**K110 The unload-gap push keeps the document it was made in (#1608).** Round cap 4. Touches: the `DATALAYER_BINDING` handler and `frameDocumentId` in `packages/recorder/src/recorder.ts` (the handler and the document id helpers only, not `routeToContainer` or `recordTagReport`); the payload type in `packages/recorder/src/datalayer.ts` and `packages/recorder/src/datalayer.test.ts` only if the time field needs a change; `packages/recorder/src/recorder-document.test.ts` (new); `e2e/unload-gap-frame-nav.e2e.test.ts` (existing assertions unchanged); a fixture page only if the new unit test needs one.
 Closes #1608
-- The page takes the document at push time. The init script runs once per document, so the document is known there and in no other place. Each payload carries what the page knows (the builder picks the form, for example a per-document token), and Node resolves the document from it, not from the count of navigation requests at the time Node handles the call. `frameDocumentId` stays the one place that names a document for requests. Design §5.3 is unchanged: it groups only pushes sent after the navigation started, and a push made before it now stays with its own document.
+- **The document is chosen by time, not by a token.** The payload already carries the page time `t`, which the recorder maps with `pageTimeToEpoch`. Node resolves the document of a push by comparing that time with the start time of each navigation request of the frame (for example Playwright's `request.timing().startTime`), and not by the count of navigation requests at the time Node handles the call. A push made before a navigation started belongs to the document that was current then. A push made at or after the start belongs to the new document. `frameDocumentId` stays the one place that names a document for requests, as `<frame>.<navigation count>`. Design §5.3 is unchanged. The builder states the form in the PR. A frame whose navigation requests have no timing falls back to the old rule, and the PR says which frames those are.
 - `eventFrames` (the document of each embedded-frame push) and `dataLayerReassigns` (`doc`) take the document the same way.
 - The 300 ms wait of `fix/0.9.2-f92-frame-nav-flake` is not used and the fixture is not changed.
-- **The test forces the order.** A unit test drives the handler with a payload from document A, after the navigation request of document B has been counted (the order that loses on a loaded machine), and asserts the push belongs to A. On `main` it belongs to B. It is not a fixture wait and not a sleep.
-Invariants: A push made after the navigation started still belongs to the new document, as design §5.3 says. `Request.frame`, `DataLayerEvent.frame` and every record field are unchanged. No payload from the page carries a URL or a value; a token is held in memory and never stored in a record. `unloadGap` flags of existing e2e files are the same.
+- **The test forces the order, for both pushes.** A unit test drives the handler after the navigation request of document B has been counted (the order that loses on a loaded machine) with two payloads: one with `t` before B's navigation start, which must belong to A, and one with `t` after it, which must belong to B. On `main` the first belongs to B. It is not a fixture wait and not a sleep.
+Invariants: A push made after the navigation started still belongs to the new document, as design §5.3 says. `Request.frame`, `DataLayerEvent.frame` and every record field are unchanged. The payload from the page gains no field, no URL and no value. `unloadGap` flags of existing e2e files are the same.
 Evals:
 
 | Id | Kind | What must be true | How to check |
 | --- | --- | --- | --- |
-| K110-1 | behaviour | A binding call made in document A and handled after document B's navigation request was counted is recorded with A. The same call handled before is recorded with A. A call made in B is recorded with B. | `pnpm exec vitest run --project unit packages/recorder/src/recorder-document.test.ts`. It fails on `main`. |
+| K110-1 | behaviour | A push made before document B's navigation start and handled after B's request was counted is recorded with A. The same push handled before is recorded with A. A push made after B's navigation start, handled in either order, is recorded with B. | `pnpm exec vitest run --project unit packages/recorder/src/recorder-document.test.ts`. It fails on `main`. |
 | K110-2 | behaviour | The `unloadGap` result for a frame that pushes and then navigates at once is the same in both orders of the binding and the request: one gap, with the push as evidence. | The same file. |
-| K110-3 | regression | The init script payload holds no URL, value or token in any record or output. | The same file, and `datalayer.test.ts`. |
+| K110-3 | regression | The payload holds no new field, and no URL or value is added to any record or output. | The same file, and `datalayer.test.ts`. |
 | K110-4 | regression | The two tests of `e2e/unload-gap-frame-nav.e2e.test.ts` pass unedited, and the fixture page has no added wait. | `pnpm build`, then `pnpm exec vitest run --project e2e e2e/unload-gap-frame-nav.e2e.test.ts`. `git diff --stat main -- fixtures/site/public/unload-gap-frame-nav-frame.html` is empty. |
 | K110-5 | regression | `e2e/unload-gap.e2e.test.ts` and the other `unload-gap-*` e2e files pass unedited. | `pnpm exec vitest run --project e2e` on the files that match `unload-gap`. |
 
 Acceptance: K110-1 passes, and fails on `main`. K110-4 passes.
 
-**T110 The server tag reporter template (Part of #1722).** Round cap 4. Touches: `packages/recorder/src/gtm-templates/server-tag-reporter.tpl` (new); `packages/recorder/src/gtm-templates/server-tag-reporter.test.ts` (new); `packages/recorder/src/gtm-templates/sandbox.test-helper.ts` (the server APIs and the permission check); `packages/recorder/src/gtm-templates/tpl.ts` and `tpl.test.ts` (the server sections, and `readServerTagReporterTemplate`); `packages/recorder/src/index.ts` (one export); `packages/recorder/src/server-container/marker.ts` (new, the one constant) and its test; `scripts/build.ts` (copy the file to `templates/tagreeve-server-tag-reporter.tpl`) and `scripts/package-bin.test.ts`.
+**T110 The server tag reporter template (Part of #1722).** Round cap 4. Touches: `packages/recorder/src/gtm-templates/server-tag-reporter.tpl` (new); `packages/recorder/src/gtm-templates/server-tag-reporter.test.ts` (new); `packages/recorder/src/gtm-templates/sandbox.test-helper.ts` (the server APIs and the permission check); `packages/recorder/src/gtm-templates/tpl.ts` and `tpl.test.ts` (the server sections, and `readServerTagReporterTemplate`); `packages/recorder/src/index.ts` (one export); `packages/recorder/src/server-container/marker.ts` (new, the one constant) and its test; `scripts/build.ts` (copy the file to `templates/tagreeve-server-tag-reporter.tpl`) and `scripts/package-bin.test.ts` (the fake tree at lines 107-121 also writes the server file, and the test pins both copies).
 Part of #1722
 - The template has `containerContexts: ["SERVER"]`. It reads `getRequestHeader('x-tagreeve')` and does nothing else (`data.gtmOnSuccess()`) when the header is missing. When it is present, it calls `addEventCallback` and, in the callback, `sendHttpRequest('https://collector.tagreeve.invalid/server-tag-report', { method: 'POST', timeout: 2000, headers: { 'content-type': 'application/json' } }, body)`. The body is the server report payload of Decisions. It never calls `getAllEventData` and never reads any other event field than `event_name`.
 - Permissions: `read_event_metadata`, `read_request` for the header name `x-tagreeve` only (no other header, no body, no query), `send_http` to exactly that URL, `read_event_data` for `event_name` only, and `read_container_data`. The sandbox helper rejects any call outside them.
@@ -206,21 +206,9 @@ Evals:
 | T110-5 | regression | The web template tests pass unchanged, and the built package holds both files. | `pnpm exec vitest run --project unit packages/recorder/src/gtm-templates scripts/package-bin.test.ts`. |
 | T110-6 | regression | The `x-tagreeve` literal in the template equals the marker constant. | `tpl.test.ts` or the template test. |
 
+QA: Run `pnpm build` into a temporary output directory, then `cmp` the built `templates/tagreeve-server-tag-reporter.tpl` against `server-tag-reporter.tpl`, and `cmp` the built web file against its source (unchanged). Expect no output from both and both files present. The run only reads and builds into the temporary directory.
+
 Acceptance: T110-1, T110-2 and T110-3 pass, and fail on `main`.
-
-**CI110 Run the e2e shards in the Playwright image (#1574).** Round cap 3. Built only if PR #1721 has not merged when the entry is built. If it has, #1574 is done and this entry is dropped. Touches: `.github/workflows/ci.yml` (job `e2e-shard` only: add `container: image: mcr.microsoft.com/playwright:v1.64.1-noble`, remove the Playwright version step, the `actions/cache` step and both `playwright install` steps; keep checkout, pnpm setup, setup-node 22, `pnpm install --frozen-lockfile` and `pnpm e2e --shard=N/4`; the `check`, `e2e` and `package` jobs stay unchanged); `scripts/ci-workflow.test.ts` (new). No product code, no `package.json` change, no CHANGELOG or version edit. `.github` is a gated path: the maintainer merges this PR.
-Closes #1574
-- `scripts/ci-workflow.test.ts` parses `ci.yml` with `yaml`. It asserts that `jobs['e2e-shard'].container` (a string or its `.image`) equals `mcr.microsoft.com/playwright:v${dependencies.playwright}-noble` from the root `package.json`, that no `e2e-shard` step runs `playwright install` or `install-deps`, and that the job still runs `pnpm e2e --shard=${{ matrix.shard }}/4`.
-- On the PR head, CI runs all four `e2e-shard` jobs in the container and every one passes with no retries, skips or longer timeouts. Tests that start helper processes (the fixture site, the stand-in container) are run as root in the container, and the PR reports any that fail there.
-Invariants: The container tag always equals `v` plus the exact `playwright` version of the root `package.json`, with the `-noble` suffix. No `e2e-shard` step installs a browser or system packages. The aggregate `e2e` job passes only when every shard succeeds.
-Evals:
-
-| Id | Kind | What must be true | How to check |
-| --- | --- | --- | --- |
-| CI110-1 | behaviour | The test passes on the PR head, and fails when the image tag or the `playwright` version is edited alone. | `pnpm exec vitest run --project unit scripts/ci-workflow.test.ts`, and a local edit of each. |
-| CI110-2 | regression | All four `e2e-shard` jobs pass in the container with no retries, skips or longer timeouts. | The PR's CI run. |
-
-Acceptance: CI110-1 passes. CI110-2 passes on the PR head.
 
 ### Wave 2
 
@@ -243,19 +231,19 @@ Evals:
 
 Acceptance: P110-1 and P110-2 pass, and fail on `main`.
 
-**C110 The server template command and side-aware hints (Part of #1722).** Round cap 3. Touches: `packages/cli/src/template.ts` and `template.test.ts` (`serverTemplateJson`, the `server` name); `packages/cli/src/args.ts` and `args.test.ts` (the `template` parser takes `web` or `server`, the usage text, the `Command` type); `packages/cli/src/main.ts` if it dispatches by name; `TAG_REPORTER_HINT` and the message that builds `noTagReports` in `packages/expect/src/tags.ts` (these only, not `summarizeTags`) and `packages/expect/src/tags.test.ts`; the `noTagReports` text in `packages/cli/src/report/model.ts`; `docs/cli.md` (the `template` section).
+**C110 The server template command and side-aware hints (Part of #1722).** Round cap 3. Touches: `packages/cli/src/template.ts` and `template.test.ts` (`serverTemplateJson`, the `server` name); `packages/cli/src/args.ts` and `args.test.ts` (the `template` parser takes `web` or `server`, the usage text, the `Command` type); `packages/cli/src/main.ts` if it dispatches by name; `TAG_REPORTER_HINT` and the code in `evaluateTagRule` that chooses the note in `packages/expect/src/tags.ts` (these only, not `summarizeTags`) and `packages/expect/src/tags.test.ts`; the `ResultNote` type in `packages/core/src/records.ts` (one new value); `NOTE_TEXT` and `CANNOT_EVALUATE_NOTES` in `packages/cli/src/report/model.ts` and `model.test.ts`; the `NOTE_TEXT` lookup in `packages/cli/src/summary.ts` only if it needs the new value (not `tagsLine` or the `tags` field); `docs/cli.md` (the `template` section and the list of `note` values).
 Part of #1722
 - **New public command form: `tagreeve template server [--json]`.** Without `--json` it prints the template text. With `--json` it prints one object, `{ templateVersion: 1, name: 'server', fileName, template, setup, steps }`. `setup` has the trigger (`allEvents`), no consent setting and `publish: false`. `steps` are short sentences: import the template into a server container workspace, add one tag of that type with the trigger All events, never publish the version, run with `--server-container`, and check that `tags[<container>/server].reports` is greater than 0. One step says the config file is a secret. `name` other than `web` or `server` is a usage error that names both.
 - `tagreeve template web` is unchanged, byte for byte.
-- A `tag` rule with `side: server` that has no server report says so: the `noTagReports` text names `tagreeve template server --json` and `--server-container`, not `--gtm-override`. A rule without a side, or with `side: web`, keeps its text. `TAG_REPORTER_HINT` stays the web hint, and a server hint constant is added beside it.
-Invariants: `template web` output, its JSON and its tests are unchanged. Only the `noTagReports` text of a `side: server` rule changes. The exit codes of `template` are unchanged (0, and 2 for a usage error). No GTM API is called and no `gtmAuth` value is printed.
+- **New `note` value: `noServerTagReports`.** The text of a note is fixed per `ResultNote` (`NOTE_TEXT`), so a server text needs its own value. `evaluateTagRule` returns `noServerTagReports` for a `side: server` rule with no server report. Its text names `tagreeve template server --json` and `--server-container`, not `--gtm-override`. It is a `cannot evaluate` note like `noTagReports` (in `CANNOT_EVALUATE_NOTES`). A rule without a side, or with `side: web`, keeps `noTagReports` and its text. `TAG_REPORTER_HINT` stays the web hint, and a server hint constant is added beside it. This is the third public change, additive.
+Invariants: `template web` output, its JSON and its tests are unchanged. `noTagReports` and its text are unchanged and still pin the web case (`e2e/tag-rules.e2e.test.ts`, `model.test.ts`). Only a `side: server` rule with no report gets the new note. No record type changes: `ResultNote` gains one value. The exit codes of `template` are unchanged (0, and 2 for a usage error). No GTM API is called and no `gtmAuth` value is printed.
 Evals:
 
 | Id | Kind | What must be true | How to check |
 | --- | --- | --- | --- |
 | C110-1 | behaviour | `template server` prints the template text and exits 0. `--json` gives the object above with the file text of T110 and `publish: false`. It holds no run ID, no `gtmAuth` and no GTM ID other than the fake `GTM-PWTEST1`. | `pnpm exec vitest run --project unit packages/cli/src/template.test.ts packages/cli/src/args.test.ts`. It exits 2 on `main`. |
 | C110-2 | error path | `template` with no name, and `template other`, exit 2 and the message names `web` and `server`. | The same files. |
-| C110-3 | behaviour | A `tag` rule with `side: server` and no server report gives `cannot evaluate` with the server hint. One without a side keeps the web hint. | `pnpm exec vitest run --project unit packages/expect/src/tags.test.ts`. |
+| C110-3 | behaviour | A `tag` rule with `side: server` and no server report gives `cannot evaluate` with `note: noServerTagReports` and the server text, in the summary and the HTML report. One without a side or with `side: web` keeps `noTagReports` and the web text. | `pnpm exec vitest run --project unit packages/expect/src/tags.test.ts packages/cli/src/report/model.test.ts`. |
 | C110-4 | regression | `template web` and `template web --json` output is byte for byte the same as on `main`. | `template.test.ts` against a stored copy. |
 
 Acceptance: C110-1 passes, and exits 2 on the old code. C110-4 passes.
@@ -263,7 +251,7 @@ Acceptance: C110-1 passes, and exits 2 on the old code. C110-4 passes.
 **U110 The tags summary is keyed by container and side (Part of #1722).** Round cap 3. Touches: `summarizeTags` and `TagsContainerSummary` in `packages/expect/src/tags.ts` and `packages/expect/src/tags.test.ts` (not `TAG_REPORTER_HINT`); `packages/expect/src/index.ts` if a type is exported; `tagsLine` and the `tags` field in `packages/cli/src/summary.ts` and its tests; the report model and view that read the summary, if they do; `docs/cli.md` (the `tags` part of the `--json` output and the summary text); existing tests and `site/demo/` records that state the old shape.
 Part of #1722
 - **Additive public change: each entry of `tags` has a `side` field.** A web entry keeps its key, the container ID, and gets `side: "web"`. A server entry has the key `<container>/server` and `side: "server"`. A reader that looks up a container ID finds the web entry, as before. A run with web reports only has the same keys as 0.10, plus `side`.
-- A server entry has `reports`, `fired` and `notFired: null`. `notFired` stays web-only (Decisions 3). The expected-tags hint (`reports: 0, hint`) is for the web side.
+- A server entry has `reports`, `fired` and `notFired: null`. `notFired` stays web-only (Decisions 3). The expected-tags hint (`reports: 0, hint`) is for the web side only, and has `side: "web"` too.
 - The summary text prints a server entry on its own line, with the word `server`. Names are masked as before (`maskTagId`, `maskTagName`, `maskStatus`).
 Invariants: A run with no server report has the same `tags` entries as 0.10, with `side: "web"` added. `notFired` is computed from web reports only. No tag name or status is printed unmasked. No record type changes.
 Evals:
@@ -291,25 +279,27 @@ Evals:
 | --- | --- | --- | --- |
 | E110-1 | behaviour | End to end: with the opt-in, the record has at least one `TagReport` with `side: "server"`, `client` set and a `failure` tag. It has no `Request` to the report path and no `unknownDestination` result for it. | `pnpm build`, then `pnpm exec vitest run --project e2e e2e/server-tag-reports.e2e.test.ts`. It fails on `main`: no server reports. |
 | E110-2 | behaviour | `tag { side: server }` rules: one for a tag that ran passes, one for a tag the container did not run fails, and a rule with `side: web` is not affected. The tests assert the reports first. | The same file. |
-| E110-3 | behaviour | Without the query, the same scenario has no server report and a `side: server` rule says `cannot evaluate` with the server hint. | The same file. |
+| E110-3 | behaviour | Without the query, the same scenario has no server report and a `side: server` rule says `cannot evaluate` with `noServerTagReports` and the server hint. | The same file. |
 | E110-4 | quality bar | A planted fake value in the event and the config is in the input first and absent from the record, `--json` and the output. | The same file. |
 | E110-5 | regression | `e2e/server-container.e2e.test.ts` and the stand-in unit tests pass unedited. | `pnpm exec vitest run --project e2e e2e/server-container.e2e.test.ts` and `pnpm exec vitest run --project unit fixtures/site/src/stand-in-container.test.ts`. |
+
+QA: After `pnpm build`, run the real stand-in against `fixtures/site` in `server` mode on the loopback host with the opt-in query, and read the stored record and `--json` only. Expect a server `TagReport` with `client` set, a `failure` tag and no `Request` to the report path. Then run it without the query and expect no server report.
 
 Acceptance: E110-1 and E110-2 pass, and fail on `main`.
 
 ### Wave 4
 
-**G110 Guides and design text for the server tag reporter (closes #1722).** Round cap 3. Touches: `docs/guide/tag-reports.md` (a section on the server reporter and what it cannot tell you); `docs/guide/server-container.md` (a section: install the template, the marker header, reading `<container>/server`); `docs/design.md` §3 (the diagram edge and the text that say the reports are "planned"), §8.3 (rewritten to what is built: the destination, the marker header and that it is not authentication, no consent state, no server "did not fire" list), §8.5 (the sentence that says the reporter is planned and not built) and §15 (the item for the server reporter moves out of Later); the `site/` page that lists the guides, if it states the reporter is not built.
+**G110 Guides and design text for the server tag reporter (closes #1722).** Round cap 3. Touches: `docs/guide/tag-reports.md` (a section on the server reporter and what it cannot tell you); `docs/guide/server-container.md` (a section: install the template, the marker header, reading `<container>/server`); `docs/design.md` §3 (the diagram edge and the text that say the reports are "planned"), §8.3 (rewritten to what is built: the destination, the marker header and that it is not authentication, no consent state, no server "did not fire" list), §8.5 (the sentence that says the reporter is planned and not built, and the `expectedTags` paragraph, which says the summary has a `<container>/server` entry with `notFired: null`), §4 (the `TagReport` row: `client` is set by the server reporter), §9 (the "Collector origin" bullet: the recording proxy also answers the path `/server-tag-report` of that origin, for the server reporter; and the "Server reads" bullet: the proxy also writes server `TagReport` records, not only `Request` records), §12 (the `template` command line: `tagreeve template web` and `tagreeve template server`) and §15 (the item for the server reporter moves out of Later); the `site/` page that lists the guides, if it states the reporter is not built.
 Closes #1722
 - The text says what the report holds (event name, client name, container ID, tag statuses), what it does not (event data, consent state, a list of server tags that did not run), and that the marker header is not a secret and not authentication.
 - The text says the real sGTM behaviour is not yet tested: the field checks of this plan are named as open until the rc field test answers them.
-- `docs/design.md` is a gated path and a maintainer merge. The entry edits only the lines above.
+- `docs/design.md` is a gated path and a maintainer merge. The entry edits only the lines above. No other entry edits `docs/design.md`.
 Invariants: No code changes. Every command and option the guides name exists on the branch. The docs build and `pnpm docs:test` pass.
 Evals:
 
 | Id | Kind | What must be true | How to check |
 | --- | --- | --- | --- |
-| G110-1 | behaviour | `git grep -n -F "planned and not built"` and the §3 "planned" labels for the server reporter are gone. §8.3 matches the built behaviour of T110 to E110. | `git grep -n` on `docs/design.md`, and the PR reads each. |
+| G110-1 | behaviour | `git grep -n -F "planned and not built"` and the §3 "planned" labels for the server reporter are gone. §8.3 matches the built behaviour of T110 to E110. §4 no longer says `client` is reserved, §9 names the proxy path and the server reports, and §12 names `template server`. | `git grep -n` on `docs/design.md`, and the PR reads each. |
 | G110-2 | regression | `pnpm docs:build` and `pnpm docs:test` pass. Every number and ID in `site/demo/*.reply.md` is in its record. | `pnpm docs:test`. |
 | G110-3 | quality bar | The guides use plain, short sentences, no em dashes, and fake IDs only. | `pnpm lint`, and review. |
 
@@ -363,9 +353,8 @@ Risks:
 - **A report can arrive after the close wait.** The recorder stops waiting after 5 s of container quiet at most. A tag that times out later is not reported, and a `tag` rule with `side: server` then says `cannot evaluate` or fails on a missing tag. The docs say so.
 - **A server tag that sends no report looks the same as a template that is not installed.** `noTagReports` covers both, and its text names the template command.
 - **`tag` rules with `side: server` are the only "did not fire" check.** Without a server `expectedTags`, the summary cannot list the tags that were expected and did not run. It lists only those that reported.
-- **K110 changes what a document is for a push.** The page decides it, not Node. A frame whose init script does not run (for example a sandboxed `srcdoc` frame) has no token, and the handler falls back to the old rule for it. The PR says which frames fall back.
+- **K110 changes what a document is for a push.** The push time decides it, not the order in which Node handles the call. A frame whose navigation requests have no timing falls back to the old rule. The PR says which frames fall back. An unload-time send (`UNLOAD_BINDING`) is made after the navigation started by design, so it keeps the rule it has.
 - **V110 changes message text.** Any user script that matches the old text breaks. It is an upgrade note.
-- **CI110 may fail as root.** Tests that start the fixture site or the stand-in container have run as a normal user. The PR reports any that fail in the container, and does not add retries or skips.
 - **A flaky test is reported, not patched.** `runner.test.ts`, `image.test.ts`, `run.test.ts`, `scripts/release-*.test.ts` and a timing case in `diff.test.ts` time out on some machines. #1680 is a flaky e2e test that this plan does not touch.
 
 ## Out of scope
