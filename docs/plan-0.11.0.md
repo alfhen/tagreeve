@@ -194,7 +194,7 @@ Part of #1722
 - The template has `containerContexts: ["SERVER"]`. It reads `getRequestHeader('x-tagreeve')` and does nothing else (`data.gtmOnSuccess()`) when the header is missing or its value is not `1`. When the value is `1`, it calls `addEventCallback`, then calls `data.gtmOnSuccess()` at once, and in the callback calls `sendHttpRequest('https://collector.tagreeve.invalid/server-tag-report', { method: 'POST', timeout: 2000, headers: { 'content-type': 'application/json' } }, body)`. The tag signals completion before its callback runs because Google runs the server event callback only after every tag of the event has completed, this tag included (server API docs, `addEventCallback`). The body is the server report payload of Decisions. It never calls `getAllEventData` and never reads any other event field than `event_name`.
 - Permissions: `read_event_metadata`, `read_request` for the header name `x-tagreeve` only (no other header, no body, no query), `send_http` to exactly that URL, `read_event_data` for `event_name` only, and `read_container_data`. The sandbox helper rejects any call outside them.
 - `readServerTagReporterTemplate()` reads the file the way `readWebTagReporterTemplate()` does. The build copies it to `templates/tagreeve-server-tag-reporter.tpl` and `package-bin.test.ts` pins the copy, as it does for the web file.
-- A test asserts the `x-tagreeve` literal in the template equals the constant in `marker.ts`.
+- A test asserts the header name `x-tagreeve` and the value `1` in the template equal the constants in `marker.ts`.
 Invariants: The web template and `readWebTagReporterTemplate()` are unchanged, and so are their tests. The template sends no event data, no consent state, no URL, no cookie and no IP address. No code reads the template at run time yet (P110 and C110 do). No record type changes.
 Evals:
 
@@ -205,7 +205,7 @@ Evals:
 | T110-3 | quality bar | A planted fake value in the event data, the request path, the query and another header is in the input first and absent from the sent body. | The same file. |
 | T110-4 | behaviour | The sandbox helper refuses a `send_http` to any other URL, a header other than `x-tagreeve`, an `event_data` key other than `event_name`, and an API the template has no permission for. The template passes its own check. | The same file. |
 | T110-5 | regression | The web template tests pass unchanged, and the built package holds both files. | `pnpm exec vitest run --project unit packages/recorder/src/gtm-templates scripts/package-bin.test.ts`. |
-| T110-6 | regression | The `x-tagreeve` literal in the template equals the marker constant. | `tpl.test.ts` or the template test. |
+| T110-6 | regression | The header name `x-tagreeve` and the value `1` in the template equal the marker constants. | `tpl.test.ts` or the template test. |
 
 QA: Run `pnpm build` into a temporary output directory, then `cmp` the built `templates/tagreeve-server-tag-reporter.tpl` against `server-tag-reporter.tpl`, and `cmp` the built web file against its source (unchanged). Expect no output from both and both files present. The run only reads and builds into the temporary directory.
 
@@ -217,7 +217,7 @@ Acceptance: T110-1, T110-2 and T110-3 pass, and fail on `main`.
 Part of #1722
 - A POST to `https://collector.tagreeve.invalid/server-tag-report` that reaches the proxy is answered 204. Its body is parsed with `parseTagReport(payload, 'server', ctx)`, with `client` from the payload. The result is a `TagReport` with `side: "server"` and `client`, stored in `tagReports`, and no `Request`. It is never `unknownDestination` and never decoded. A bad body, a body that is not JSON, or a method other than POST is an `invalidReport` with no payload, as the web path does, and is still answered 204 so the container is not held up.
 - `routeToContainer` adds `x-tagreeve: 1` (the constant of `marker.ts`) to the headers it sends to the container, after it copies the browser's headers. The header is not in `Request.headers` of the recorded browser request.
-- The recorder's close wait covers a server report. After the last container call, `close` already waits until the container has made no call for `QUIET_MS` (1 s), and for at most `MAX_QUIET_WAIT_MS` (5 s) in all. A report that arrives inside that wait is stored. A report that arrives after 1 s of quiet is lost, even inside the 5 s. Whether real sGTM sends it inside the wait is a field check.
+- The recorder's close wait covers a server report. After the last container call, A report that arrives during the run, or before the close wait ends, is stored. The close wait ends when the container has made no call for `QUIET_MS` (1 s), counted from the later of its last call and the start of the wait, and after `MAX_QUIET_WAIT_MS` (5 s) at most. A later report is lost. The report branch does not set `lastCallAt`: a report is not a container call and does not restart the wait. Whether real sGTM sends it inside the wait is a field check.
 - `recordTagReport` and the web path are not changed.
 Invariants: A vendor call to any other host is captured as before, as a `Request` with `captured: "serverContainer"`. A run without `--server-container` has no server report. The server report holds no consent state and no event data. No record type changes.
 Evals:
@@ -330,7 +330,7 @@ The maintainer field-tests 0.11.0-rc.1 in `stub` mode with `--server-container`,
 - **What does `tags[]` hold in the server `addEventCallback`?** Say whether each entry has `id`, `status` and `executionTime`, and whether `name` is available from tag metadata.
 - **What does `getClientName()` return?** Say the value for a GA4 client request and for another client, whether it is ever empty, and whether a client name with spaces or parentheses arrives as written.
 - **Is the marker header readable?** Say whether `getRequestHeader('x-tagreeve')` returns the header that `routeToContainer` sent, and whether the container passes it through to the template with its own header names in lower case.
-- **Timing.** Say whether the report arrives inside the close wait, within 1 s (`QUIET_MS`) of the container's last call and at most 5 s (`MAX_QUIET_WAIT_MS`) in all, on a slow event, and whether a report is lost at the end of a run.
+- **Timing.** Say whether the report arrives inside the close wait, within 1 s (`QUIET_MS`) of the later of the container's last call and the start of the close wait, and 5 s (`MAX_QUIET_WAIT_MS`) at most, on a slow event, and whether a report is lost at the end of a run.
 - **Does a preview-environment config serve the template?** Run once with the live config and once with `--server-container` and a workspace preview config. Say which one serves a tag of the imported template.
 - **A template published by mistake.** Confirm, with a normal request that carries no marker header, that the template sends nothing.
 - **Read the tags summary.** Say whether `tags` shows both `<container>` and `<container>/server` for a run with both reporters, and whether the counts match GTM Preview.
