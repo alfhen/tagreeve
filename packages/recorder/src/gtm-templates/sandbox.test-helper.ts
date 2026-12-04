@@ -8,19 +8,20 @@ const API_PERMISSION: Record<string, string> = {
   callInWindow: 'access_globals',
   copyFromDataLayer: 'read_data_layer',
   getContainerVersion: 'read_container_data',
+  getClientName: 'read_container_data',
   getRequestHeader: 'read_request',
   getEventData: 'read_event_data',
   sendHttpRequest: 'send_http',
-  // Granted only when read_event_data names no specific keys, which means any key.
+  // Granted only under eventDataAccess 'any'.
   getAllEventData: 'read_event_data',
-  // No template of ours holds these, so they are never granted.
-  getRequestBody: 'read_request_body',
-  getRequestPath: 'read_request_path',
-  getRequestQueryString: 'read_request_query',
+  // These fall under read_request and are granted by its params.
+  getRequestBody: 'read_request',
+  getRequestPath: 'read_request',
+  getRequestQueryString: 'read_request',
 };
 
 // APIs that need no permission in GTM.
-const OPEN_APIS = new Set(['makeString', 'getClientName', 'JSON']);
+const OPEN_APIS = new Set(['makeString', 'JSON']);
 
 export type SandboxHost = {
   data: Record<string, unknown>;
@@ -71,6 +72,19 @@ export function runSandbox(
   };
   const granted = new Map(permissions.map((p) => [p.id, p]));
   const keysOf = (api: string) => granted.get(API_PERMISSION[api]!)?.keys ?? [];
+  const paramsOf = (id: string) => granted.get(id)?.params ?? {};
+  const requestGrants = (flag: 'headersAllowed' | 'bodyAllowed' | 'pathAllowed') => {
+    const { requestAccess, [flag]: allowed } = paramsOf('read_request');
+    return requestAccess === 'any' || (requestAccess === 'specific' && allowed === true);
+  };
+  const requestApiGrant: Record<string, () => boolean> = {
+    getRequestBody: () => requestGrants('bodyAllowed'),
+    getRequestPath: () => requestGrants('pathAllowed'),
+    getRequestQueryString: () => {
+      const { requestAccess, queryParameterAccess } = paramsOf('read_request');
+      return requestAccess === 'any' || (requestAccess === 'specific' && queryParameterAccess === 'any');
+    },
+  };
 
   const apis: Record<string, Fn> = {
     addEventCallback: (cb) => {
@@ -93,8 +107,7 @@ export function runSandbox(
     getContainerVersion: () => host.containerVersion ?? {},
     getRequestHeader: (name) => {
       // sGTM grants header reads only under requestAccess 'any', or 'specific' with headersAllowed.
-      const { requestAccess, headersAllowed } = granted.get('read_request')?.params ?? {};
-      if (requestAccess !== 'any' && !(requestAccess === 'specific' && headersAllowed === true)) {
+      if (!requestGrants('headersAllowed')) {
         throw new Error('getRequestHeader: read_request does not grant header access');
       }
       if (!keysOf('getRequestHeader').includes(String(name).toLowerCase())) {
@@ -104,7 +117,8 @@ export function runSandbox(
       return host.headers?.[String(name).toLowerCase()];
     },
     getEventData: (key) => {
-      if (!keysOf('getEventData').includes(key as string)) {
+      const anyKey = paramsOf('read_event_data').eventDataAccess === 'any';
+      if (!anyKey && !keysOf('getEventData').includes(key as string)) {
         throw new Error(`getEventData: no permission for ${String(key)}`);
       }
       return host.eventData?.[key as string];
@@ -115,7 +129,8 @@ export function runSandbox(
     getRequestQueryString: () => host.requestQueryString,
     getClientName: () => host.clientName,
     sendHttpRequest: (url, options, body) => {
-      if (!keysOf('sendHttpRequest').includes(url as string)) {
+      const anyUrl = paramsOf('send_http').allowedUrls === 'any';
+      if (!anyUrl && !keysOf('sendHttpRequest').includes(url as string)) {
         throw new Error(`sendHttpRequest: no permission for ${String(url)}`);
       }
       run.requests.push({ url: url as string, options, body });
@@ -130,8 +145,9 @@ export function runSandbox(
     const api = apis[name];
     if (api && OPEN_APIS.has(name)) return api;
     const permission = API_PERMISSION[name];
-    const anyKey = name !== 'getAllEventData' || keysOf(name).length === 0;
-    if (!api || !permission || !granted.has(permission) || !anyKey) {
+    const allEventData = name !== 'getAllEventData' || paramsOf('read_event_data').eventDataAccess === 'any';
+    const requestOk = requestApiGrant[name]?.() ?? true;
+    if (!api || !permission || !granted.has(permission) || !allEventData || !requestOk) {
       throw new Error(`require('${name}'): API not granted by the permissions`);
     }
     return api;
