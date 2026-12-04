@@ -6,6 +6,8 @@ export type TemplatePermission = {
   id: string;
   keys: string[];
   entries: PermissionEntry[];
+  // Scalar params (string and boolean), as written in the export.
+  params: Record<string, string | boolean>;
 };
 
 export type TemplateSections = {
@@ -54,7 +56,10 @@ export function readTemplateSections(text: string): TemplateSections {
 
 function parsePermission(entry: RawPermission): TemplatePermission {
   const entries: PermissionEntry[] = [];
+  const params: Record<string, string | boolean> = {};
   for (const param of entry.instance.param ?? []) {
+    if (param.value.string !== undefined) params[param.key] = param.value.string;
+    else if (param.value.boolean !== undefined) params[param.key] = param.value.boolean;
     for (const item of param.value.listItem ?? []) {
       if (item.string !== undefined) {
         entries.push({ key: item.string, read: false, write: false, execute: false });
@@ -74,7 +79,7 @@ function parsePermission(entry: RawPermission): TemplatePermission {
       });
     }
   }
-  return { id: entry.instance.key.publicId, keys: entries.map((e) => e.key), entries };
+  return { id: entry.instance.key.publicId, keys: entries.map((e) => e.key), entries, params };
 }
 
 export const PACKAGE_TEMPLATE_FILE = 'tagreeve-tag-reporter.tpl';

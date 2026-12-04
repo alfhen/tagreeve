@@ -101,7 +101,8 @@ ___SERVER_PERMISSIONS___
       "param": [
         {"key": "requestAccess", "value": {"type": 1, "string": "specific"}},
         {"key": "headerAccess", "value": {"type": 1, "string": "specific"}},
-        {"key": "queryParameterAccess", "value": {"type": 1, "string": "none"}},
+        {"key": "queryParameterAccess", "value": {"type": 1, "string": "specific"}},
+        {"key": "headersAllowed", "value": {"type": 8, "boolean": true}},
         {
           "key": "headerWhitelist",
           "value": {

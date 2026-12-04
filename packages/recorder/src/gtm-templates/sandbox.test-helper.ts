@@ -92,6 +92,11 @@ export function runSandbox(
     },
     getContainerVersion: () => host.containerVersion ?? {},
     getRequestHeader: (name) => {
+      // sGTM grants header reads only under requestAccess 'any', or 'specific' with headersAllowed.
+      const { requestAccess, headersAllowed } = granted.get('read_request')?.params ?? {};
+      if (requestAccess !== 'any' && !(requestAccess === 'specific' && headersAllowed === true)) {
+        throw new Error('getRequestHeader: read_request does not grant header access');
+      }
       if (!keysOf('getRequestHeader').includes(String(name).toLowerCase())) {
         throw new Error(`getRequestHeader: no permission for ${String(name)}`);
       }

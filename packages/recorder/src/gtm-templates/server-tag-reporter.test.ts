@@ -191,4 +191,16 @@ describe('server tag reporter template', () => {
     expect(other.requests).toHaveLength(0);
     expect(template.sandboxedJs).toContain(`getRequestHeader('${MARKER_HEADER}') === '${MARKER_VALUE}'`);
   });
+
+  it('grants header access in the sGTM form and is refused without headersAllowed', () => {
+    const read = template.permissions.find((p) => p.id === 'read_request')!;
+    expect(read.params).toMatchObject({ requestAccess: 'specific', headersAllowed: true });
+    const params = { ...read.params };
+    delete params['headersAllowed'];
+    expect(Object.keys(params)).toHaveLength(Object.keys(read.params).length - 1);
+    const permissions = template.permissions.map((p) => (p === read ? { ...p, params } : p));
+    expect(() =>
+      runSandbox(template.sandboxedJs, permissions, { ...host, headers: { [MARKER_HEADER]: MARKER_VALUE } }),
+    ).toThrow(/getRequestHeader/);
+  });
 });
