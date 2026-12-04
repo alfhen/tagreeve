@@ -10,10 +10,11 @@ import {
   type Hit,
   type Request,
   type Step,
+  VENDOR_NAMES,
 } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
 import { decodeRequest } from '@tagreeve/decoders';
-import { HASH_MESSAGE_VENDOR_LABELS, HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, placeHitsInEpochs, type EvalEpoch } from './evaluate.ts';
+import { HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, placeHitsInEpochs, type EvalEpoch } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 import { README_SCENARIO } from './readme-scenario.ts';
 
@@ -275,7 +276,7 @@ test('from: judges an unlinked server hit as cannot evaluate', () => {
 
 test('every vendor in the required-hash set has a label for the message', () => {
   expect(HASH_REQUIRED_VENDORS.size).toBeGreaterThan(0);
-  for (const vendor of HASH_REQUIRED_VENDORS) expect(HASH_MESSAGE_VENDOR_LABELS[vendor], vendor).toBeTruthy();
+  for (const vendor of HASH_REQUIRED_VENDORS) expect(Object.hasOwn(VENDOR_NAMES, vendor), vendor).toBe(true);
 });
 
 test('a vendor added to the required-hash set fails a plain address field with no other change', () => {
@@ -290,8 +291,8 @@ test('a vendor added to the required-hash set fails a plain address field with n
     const after = ev();
     expect(after.pass).toBe(false);
     expect(after.message).toContain('a plain city, not a hash');
-    expect(after.message).toContain('ga4 takes these hashed.');
-    expect(after.message).not.toContain('Conversions API');
+    expect(after.message).toContain('Google Analytics 4 takes these hashed.');
+    expect(after.message).not.toContain('Meta Conversions API');
   } finally {
     vendors.delete('ga4');
   }
@@ -300,7 +301,7 @@ test('a vendor added to the required-hash set fails a plain address field with n
 test('the plain-required message starts with a capital when meta-capi is the only vendor', () => {
   const capi = hit({ vendor: 'meta-capi', params: { 'user_data.city': 'nowhere', 'user_data.email_address': hashEmail(identity.email).hex } });
   const result = evaluate([capi.hit, capi.req], parseScenario('start: /\nexpect:\n  must:\n    - { identity.hashesMatch: true }'), { identity })[0]!;
-  expect(result.message).toContain('not a hash. The Conversions API takes these hashed.');
+  expect(result.message).toContain('not a hash. Meta Conversions API takes these hashed.');
 });
 
 test('the plain-required message names each vendor that sent the plain field', () => {
@@ -314,7 +315,7 @@ test('the plain-required message names each vendor that sent the plain field', (
   try {
     const result = ev();
     expect(result.message).toContain('a plain city, not a hash');
-    expect(result.message).toContain('ga4 and the Conversions API take these hashed.');
+    expect(result.message).toContain('Google Analytics 4 and Meta Conversions API take these hashed.');
     expect(result.message).not.toContain('This vendor');
   } finally {
     vendors.delete('ga4');

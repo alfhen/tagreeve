@@ -28,6 +28,7 @@ import {
   type Step,
   binaryShare,
   globToRegExp,
+  vendorName,
 } from '@tagreeve/core';
 import { GA4_BODY_ONLY_IGNORE, type MultipartBody, bodyEntries, guardFieldName, multipartPartName, splitMultipart, META_BODY_ONLY_IGNORE, META_CAPI_BODY_ONLY_IGNORE, META_CAPI_PARAM_NAMES, metaCapiBaseParam, PINTEREST_CAPI_BODY_ONLY_IGNORE, SGTM_BODY_ONLY_IGNORE, isSandboxPageUrl, maskValuePath, matchesIgnoreList, identifierClass, identifierSignal, type IdentifierClass } from '@tagreeve/decoders';
 import { consentModeSetup, GOOGLE_VENDORS } from './consent-mode-setup.ts';
@@ -929,7 +930,6 @@ const PLAIN_ADDRESS_PARAMS = new Set(['user_data.city', 'user_data.postal_code',
 // Only these vendors document plain city, postal code and country. The Conversions API requires them hashed.
 const PLAIN_ADDRESS_VENDORS = new Set(['sgtm']);
 export const HASH_REQUIRED_VENDORS: ReadonlySet<string> = new Set(['meta-capi']);
-export const HASH_MESSAGE_VENDOR_LABELS: Record<string, string> = { 'meta-capi': 'the Conversions API' };
 const DIGEST_SHAPE = /^(?:[0-9a-f]{64}|[A-Za-z0-9+/_-]{43}=?)$/i;
 
 function allForms(h: HashForms): string[] {
@@ -1047,7 +1047,7 @@ function checkHashes(hits: Hit[], ctx: Context): { pass: boolean; evidence: stri
     if (raw) unhashed.push(hit.id);
     if (plainHit) {
       plainRequired.push(hit.id);
-      plainRequiredVendors.add(HASH_MESSAGE_VENDOR_LABELS[hit.vendor] ?? hit.vendor);
+      plainRequiredVendors.add(vendorName(hit.vendor));
     }
   }
   const several = hits.length > 1;
@@ -1065,7 +1065,7 @@ function checkHashes(hits: Hit[], ctx: Context): { pass: boolean; evidence: stri
     return { pass: false, evidence: wrong, headline: UNMATCHED_HEADLINE, message };
   }
   if (plainRequired.length) {
-    const who = joinLabels(plainRequiredVendors).replace(/^the /, 'The ');
+    const who = joinLabels(plainRequiredVendors);
     return {
       pass: false,
       evidence: plainRequired,

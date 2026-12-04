@@ -1,5 +1,6 @@
 import { IDENTIFIER_EARLY, IDENTIFIER_LEAK, type ReportModel } from './model.ts';
-import { byVendorName, vendorName } from './names.ts';
+import { vendorName } from '@tagreeve/core';
+import { byVendorName } from './names.ts';
 
 export interface Findings {
   /** Vendors that sent hits in a state, and vendors whose identifiers went out in a state. Keyed by epoch label. */

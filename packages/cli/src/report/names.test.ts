@@ -1,6 +1,7 @@
+import { VENDOR_NAMES, vendorName } from '@tagreeve/core';
 import { trackerVendorKeys, vendorKeys } from '@tagreeve/decoders';
 import { expect, test } from 'vitest';
-import { byVendorName, vendorLabel, vendorName, VENDOR_NAMES } from './names.ts';
+import { byVendorName, vendorLabel } from './names.ts';
 
 test('every decoder and tracker list vendor key has a plain name', () => {
   for (const key of [...vendorKeys, ...trackerVendorKeys]) expect(VENDOR_NAMES[key], key).toBeTruthy();
