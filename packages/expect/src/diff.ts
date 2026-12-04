@@ -619,7 +619,7 @@ export function diffShapes(a: ShapeKey[], b: ShapeKey[], options: ShapeDiffOptio
     const ta = new Map((ka?.tuples ?? []).map((t) => [tupleId(t), t]));
     const tb = new Map((kb?.tuples ?? []).map((t) => [tupleId(t), t]));
     const lost = [...ta]
-      .map(([tid, t]) => ({ tid, t, left: tb.has(tid) ? Math.max(0, t.count - tb.get(tid)!.count) : t.count }))
+      .map(([tid, t]) => ({ tid, t, left: tb.has(tid) ? Math.max(0, t.count - tb.get(tid)!.count) : t.count, covered: 0 }))
       .filter((l) => l.left > 0);
     for (const [tid, t] of tb) {
       const before = ta.get(tid);
@@ -638,12 +638,18 @@ export function diffShapes(a: ShapeKey[], b: ShapeKey[], options: ShapeDiffOptio
         if (before.count !== t.count) result.countChanges.push({ key, consent: t.consent, ids: t.ids, a: before.count, b: t.count });
       } else if (first && !tb.has(first.tid)) {
         first.left = 0;
+        first.covered = t.count;
         if (first.t.count !== t.count) result.countChanges.push({ key, consent: t.consent, ids: t.ids, a: first.t.count, b: t.count });
       } else if (first && need > 0) {
         // The paired gcd-letter tuple is still in the run, so the hits it could not cover are a count change, not an addition.
         if (first.t.count !== t.count) result.countChanges.push({ key, consent: t.consent, ids: t.ids, a: first.t.count, b: t.count });
       } else if (need > 0) {
-        result.added.push({ key, consent: t.consent, ids: t.ids, wholeKey: !ka });
+        // A gone tuple that already paired with a new one also covers the later new tuples of the same state: the split is a letter change plus a count change.
+        const gone = lost.find((l) => l.covered > 0 && !tb.has(l.tid) && sameButGcdLetters(l.t, t));
+        if (gone) {
+          gone.covered += t.count;
+          if (gone.t.count !== gone.covered) result.countChanges.push({ key, consent: t.consent, ids: t.ids, a: gone.t.count, b: gone.covered });
+        } else result.added.push({ key, consent: t.consent, ids: t.ids, wholeKey: !ka });
       }
     }
     for (const l of lost) {

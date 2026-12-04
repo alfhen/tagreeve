@@ -1260,11 +1260,17 @@ describe('gcd letters in diffShapes', () => {
     expect(d.gcdLetters).toEqual([]);
   });
 
-  test('the related split (p x1, then q x1 and r x1) keeps drift with a gcd entry', () => {
-    const d = diffShapes(side([P, 1]), side([Q, 1], [R, 1]));
-    expect(d.drift).toBe(true);
-    expect(d.added).toHaveLength(1);
+  test.each([
+    ['q first', [[Q, 1], [R, 1]]],
+    ['r first', [[R, 1], [Q, 1]]],
+  ] as Array<[string, Array<[string, number]>]>)('the related split (p x1, then q x1 and r x1, %s) is a gcd entry and a count change, not drift', (_name, news) => {
+    const d = diffShapes(side([P, 1]), side(...news));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
     expect(d.gcdLetters).toHaveLength(1);
+    expect(d.countChanges).toHaveLength(1);
+    const c = d.countChanges[0]!;
+    expect([c.a, c.b]).toEqual([1, 2]);
+    expect(c.consent.gcd).not.toBe(d.gcdLetters[0]!.b);
   });
 
   test.each([
