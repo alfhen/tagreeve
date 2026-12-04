@@ -635,6 +635,7 @@ export function diffShapes(a: ShapeKey[], b: ShapeKey[], options: ShapeDiffOptio
         result.gcdLetters.push({ key, consent: t.consent, ids: t.ids, a: cand.t.consent.gcd ?? '', b: t.consent.gcd ?? '' });
       }
       if (before) {
+        if (first && !tb.has(first.tid)) first.covered += Math.max(0, t.count - before.count);
         if (before.count !== t.count) result.countChanges.push({ key, consent: t.consent, ids: t.ids, a: before.count, b: t.count });
       } else if (first && !tb.has(first.tid)) {
         first.left = 0;
@@ -647,6 +648,7 @@ export function diffShapes(a: ShapeKey[], b: ShapeKey[], options: ShapeDiffOptio
         // A gone tuple that already paired with a new one also covers the later new tuples of the same state: the split is a letter change plus a count change.
         const gone = lost.find((l) => l.covered > 0 && !tb.has(l.tid) && sameButGcdLetters(l.t, t));
         if (gone) {
+          // Each count line reads from the gone tuple's count to the hits its new tuples hold so far, so a later line is cumulative.
           gone.covered += t.count;
           if (gone.t.count !== gone.covered) result.countChanges.push({ key, consent: t.consent, ids: t.ids, a: gone.t.count, b: gone.covered });
         } else result.added.push({ key, consent: t.consent, ids: t.ids, wholeKey: !ka });

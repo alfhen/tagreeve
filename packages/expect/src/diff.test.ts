@@ -1273,6 +1273,17 @@ describe('gcd letters in diffShapes', () => {
     expect(c.consent.gcd).not.toBe(d.gcdLetters[0]!.b);
   });
 
+  test('a split of p x3 into q x1 and r x1 gives cumulative count lines and no drift', () => {
+    const d = diffShapes(side([P, 3]), side([Q, 1], [R, 1]));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
+    expect(d.countChanges.map((c) => [c.a, c.b])).toEqual([[3, 1], [3, 2]]);
+  });
+
+  test('a split is not drift when the gone tuple first pairs with a tuple the run keeps', () => {
+    const d = diffShapes(side([P, 1], [R, 1]), side([R, 2], [Q, 1]));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
+  });
+
   test.each([
     ['p to t', [T, 3] as [string, number]],
     ['gcs', [Q, 3, { gcs: 'G101' }] as [string, number, { gcs: string }]],
