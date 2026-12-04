@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { readTemplateSections, readWebTagReporterTemplate } from './tpl.ts';
+import { readServerTagReporterTemplate, readTemplateSections, readWebTagReporterTemplate } from './tpl.ts';
 
 describe('readTemplateSections', () => {
   const text = [
@@ -98,7 +98,7 @@ describe('readTemplateSections', () => {
     expect(permission!.keys).toEqual(['otherFn']);
   });
 
-  it('skips a map entry with no key and ignores the server sections', () => {
+  it('skips a map entry with no key and reads the server sections', () => {
     const server = [
       '___SANDBOXED_JS_FOR_SERVER___',
       'server();',
@@ -106,8 +106,8 @@ describe('readTemplateSections', () => {
       JSON.stringify([{ instance: { key: { publicId: 'send_http' } } }]),
     ].join('\n');
     const t = readTemplateSections(server);
-    expect(t.sandboxedJs).toBe('');
-    expect(t.permissions).toEqual([]);
+    expect(t.sandboxedJs).toBe('server();');
+    expect(t.permissions.map((p) => p.id)).toEqual(['send_http']);
     expect(t.sections['SANDBOXED_JS_FOR_SERVER']).toBe('server();');
   });
 
@@ -147,6 +147,50 @@ describe('readWebTagReporterTemplate', () => {
       expect(() => mocked.readWebTagReporterTemplate()).toThrow('is a directory');
       expect(calls).toHaveLength(1);
       expect(calls[0]).toContain('/templates/tagreeve-tag-reporter.tpl');
+    } finally {
+      vi.doUnmock('node:fs');
+      vi.resetModules();
+    }
+  });
+});
+
+describe('readServerTagReporterTemplate', () => {
+  it('reads the template next to the sources', () => {
+    const file = readFileSync(new URL('./server-tag-reporter.tpl', import.meta.url), 'utf8');
+    expect(file).toContain('___SERVER_PERMISSIONS___');
+    expect(readServerTagReporterTemplate()).toBe(file);
+  });
+
+  it('surfaces an error other than ENOENT and does not try the next place', async () => {
+    const calls: string[] = [];
+    vi.resetModules();
+    vi.doMock('node:fs', () => ({
+      readFileSync: (place: URL) => {
+        calls.push(place.pathname);
+        throw Object.assign(new Error('is a directory'), { code: 'EISDIR' });
+      },
+    }));
+    try {
+      const mocked = await import('./tpl.ts');
+      expect(() => mocked.readServerTagReporterTemplate()).toThrow('is a directory');
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatch(/\/templates\/tagreeve-server-tag-reporter\.tpl$/);
+    } finally {
+      vi.doUnmock('node:fs');
+      vi.resetModules();
+    }
+  });
+
+  it('throws a missing-install error when no place has the file', async () => {
+    vi.resetModules();
+    vi.doMock('node:fs', () => ({
+      readFileSync: () => {
+        throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+      },
+    }));
+    try {
+      const mocked = await import('./tpl.ts');
+      expect(() => mocked.readServerTagReporterTemplate()).toThrow('missing from this install');
     } finally {
       vi.doUnmock('node:fs');
       vi.resetModules();

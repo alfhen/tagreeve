@@ -37,6 +37,9 @@ test('the built CLI prints the web template in both forms', () => {
   const json = JSON.parse(execFileSync(process.execPath, [cli, 'template', 'web', '--json'], { encoding: 'utf8' })) as { template: string; setup: { publish: boolean } };
   expect(json.template).toBe(file);
   expect(json.setup.publish).toBe(false);
+  const built = (name: string) => readFileSync(join(outdir, 'templates', name), 'utf8');
+  expect(built('tagreeve-tag-reporter.tpl')).toBe(file);
+  expect(built('tagreeve-server-tag-reporter.tpl')).toBe(read('packages/recorder/src/gtm-templates/server-tag-reporter.tpl'));
 }, 60_000);
 
 test('the built CLI fails and prints no template when the bundled template is missing', () => {
@@ -105,6 +108,7 @@ test('the build rebuilds the repo dist from a partial build and refuses other fo
   write(join(fake, 'packages/cli/src/bin.ts'), 'console.log(1);');
   write(join(fake, 'packages/consent/rules/fixture-site.json'), '{}');
   write(join(fake, 'packages/recorder/src/gtm-templates/web-tag-reporter.tpl'), 'TPL');
+  write(join(fake, 'packages/recorder/src/gtm-templates/server-tag-reporter.tpl'), 'SERVER-TPL');
   mkdirSync(join(fake, 'scripts'), { recursive: true });
   copyFileSync(join(root, 'scripts/build.ts'), join(fake, 'scripts/build.ts'));
   mkdirSync(join(fake, 'node_modules/.cache'), { recursive: true });
@@ -119,6 +123,7 @@ test('the build rebuilds the repo dist from a partial build and refuses other fo
     expect(rebuilt.status).toBe(0);
     expect(readFileSync(join(fake, 'dist/cli.js'), 'utf8')).not.toBe('x');
     expect(readFileSync(join(fake, 'dist/templates/tagreeve-tag-reporter.tpl'), 'utf8')).toBe('TPL');
+    expect(readFileSync(join(fake, 'dist/templates/tagreeve-server-tag-reporter.tpl'), 'utf8')).toBe('SERVER-TPL');
 
     const refusedDirs = [join(elsewhere, 'other'), join(elsewhere, 'x/dist'), join(fake, 'node_modules/.cache/other'), join(fake, 'dist/sub')];
     for (const dir of refusedDirs) {

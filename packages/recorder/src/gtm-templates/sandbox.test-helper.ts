@@ -8,16 +8,32 @@ const API_PERMISSION: Record<string, string> = {
   callInWindow: 'access_globals',
   copyFromDataLayer: 'read_data_layer',
   getContainerVersion: 'read_container_data',
+  getRequestHeader: 'read_request',
+  getEventData: 'read_event_data',
+  sendHttpRequest: 'send_http',
+  // Granted only when read_event_data names no specific keys, which means any key.
+  getAllEventData: 'read_event_data',
+  // No template of ours holds these, so they are never granted.
+  getRequestBody: 'read_request_body',
+  getRequestPath: 'read_request_path',
+  getRequestQueryString: 'read_request_query',
 };
 
 // APIs that need no permission in GTM.
-const OPEN_APIS = new Set(['makeString']);
+const OPEN_APIS = new Set(['makeString', 'getClientName', 'JSON']);
 
 export type SandboxHost = {
   data: Record<string, unknown>;
   dataLayer?: Record<string, unknown>;
   containerVersion?: Record<string, unknown>;
   windowFunctions?: Record<string, Fn>;
+  // The server request. A header name is lower case.
+  headers?: Record<string, string>;
+  eventData?: Record<string, unknown>;
+  clientName?: string;
+  requestPath?: string;
+  requestQueryString?: string;
+  requestBody?: string;
 };
 
 export type SandboxRun = {
@@ -25,6 +41,11 @@ export type SandboxRun = {
   callbacks: Fn[];
   windowCalls: { name: string; args: unknown[] }[];
   successCalls: number;
+  failureCalls: number;
+  // How many callbacks were registered each time gtmOnSuccess was called.
+  callbacksAtSuccess: number[];
+  headerReads: string[];
+  requests: { url: string; options: unknown; body: unknown }[];
   fireEvent(containerId: string, eventData: unknown): void;
 };
 
@@ -38,7 +59,13 @@ export function runSandbox(
     callbacks: [],
     windowCalls: [],
     successCalls: 0,
+    failureCalls: 0,
+    callbacksAtSuccess: [],
+    headerReads: [],
+    requests: [],
+    // GTM runs event callbacks only after every tag of the event has called gtmOnSuccess or gtmOnFailure, this tag included.
     fireEvent(containerId, eventData) {
+      if (run.successCalls + run.failureCalls === 0) return;
       for (const cb of run.callbacks) cb(containerId, eventData);
     },
   };
@@ -64,6 +91,32 @@ export function runSandbox(
       return host.dataLayer?.[key as string];
     },
     getContainerVersion: () => host.containerVersion ?? {},
+    getRequestHeader: (name) => {
+      if (!keysOf('getRequestHeader').includes(String(name).toLowerCase())) {
+        throw new Error(`getRequestHeader: no permission for ${String(name)}`);
+      }
+      run.headerReads.push(String(name));
+      return host.headers?.[String(name).toLowerCase()];
+    },
+    getEventData: (key) => {
+      if (!keysOf('getEventData').includes(key as string)) {
+        throw new Error(`getEventData: no permission for ${String(key)}`);
+      }
+      return host.eventData?.[key as string];
+    },
+    getAllEventData: () => ({ ...host.eventData }),
+    getRequestBody: () => host.requestBody,
+    getRequestPath: () => host.requestPath,
+    getRequestQueryString: () => host.requestQueryString,
+    getClientName: () => host.clientName,
+    sendHttpRequest: (url, options, body) => {
+      if (!keysOf('sendHttpRequest').includes(url as string)) {
+        throw new Error(`sendHttpRequest: no permission for ${String(url)}`);
+      }
+      run.requests.push({ url: url as string, options, body });
+      return undefined;
+    },
+    JSON: JSON as unknown as Fn,
     makeString: (value) => (value === null || value === undefined ? '' : String(value)),
   };
 
@@ -72,7 +125,8 @@ export function runSandbox(
     const api = apis[name];
     if (api && OPEN_APIS.has(name)) return api;
     const permission = API_PERMISSION[name];
-    if (!api || !permission || !granted.has(permission)) {
+    const anyKey = name !== 'getAllEventData' || keysOf(name).length === 0;
+    if (!api || !permission || !granted.has(permission) || !anyKey) {
       throw new Error(`require('${name}'): API not granted by the permissions`);
     }
     return api;
@@ -82,8 +136,11 @@ export function runSandbox(
     ...host.data,
     gtmOnSuccess: () => {
       run.successCalls += 1;
+      run.callbacksAtSuccess.push(run.callbacks.length);
     },
-    gtmOnFailure: () => {},
+    gtmOnFailure: () => {
+      run.failureCalls += 1;
+    },
   };
   const context = vm.createContext({ require, data });
   vm.runInContext(js, context, { timeout: 1000 });
