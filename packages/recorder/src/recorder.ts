@@ -536,10 +536,9 @@ export class Recorder {
     const bound = this.tokenDocuments.get(token);
     if (bound !== undefined) return bound;
     const starts = this.frameNavigations.get(frame)?.starts ?? [];
-    const last = starts.at(-1);
     const id =
-      last !== undefined && typeof pageTime === 'number' && pageTimeToEpoch(pageTime, this.clockOffset) < last
-        ? `${this.frameNumber(frame)}.${starts.length - 1}`
+      typeof pageTime === 'number'
+        ? `${this.frameNumber(frame)}.${starts.filter((start) => start <= pageTimeToEpoch(pageTime, this.clockOffset)).length}`
         : this.frameDocumentId(frame);
     this.tokenDocuments.set(token, id);
     return id;

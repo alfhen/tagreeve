@@ -103,6 +103,18 @@ describe('the document of an embedded-frame push', () => {
     expect(doc).not.toBe(docA);
   });
 
+  it('gives a never-seen token the document current at its push time when two starts were counted after it', async () => {
+    const { r, frame, navigate, push } = await setup();
+    navigate(START_B - 1000);
+    const docA = r.frameDocumentId(frame);
+    navigate(START_B);
+    navigate(START_B + 80);
+    const t = START_B - 20 - CLOCK_OFFSET;
+    expect(epoch(t)).toBeLessThan(START_B);
+    push(payload('tokenHop', t));
+    expect(r.eventFrames.get(r.dataLayerEvents[0]!.id)!.id).toBe(docA);
+  });
+
   it('applies no push-time rule to a token Node already bound', async () => {
     const { r, frame, navigate, push } = await setup();
     navigate(START_B - 1000);
