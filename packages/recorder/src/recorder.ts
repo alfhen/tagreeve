@@ -235,7 +235,10 @@ export class Recorder {
   private untrappedLayerNames: string[] = [];
   private readonly eventFrames = new Map<string, FrameRef>();
   private readonly frameNumbers = new WeakMap<Frame, number>();
-  private readonly frameNavigations = new WeakMap<Frame, number>();
+  /** `starts[i]` is when the frame's navigation request number i + 1 was counted. */
+  private readonly frameNavigations = new WeakMap<Frame, { starts: number[] }>();
+  /** A page token to the document it was first seen in. Memory only, never a record field. */
+  private readonly tokenDocuments = new Map<string, string>();
   private frameCount = 0;
   private readonly pageNumber = createPageNumbers();
   /** A popup's first request is sent before its frame exists, so it has no frame until the popup's page event. */
@@ -383,7 +386,7 @@ export class Recorder {
       let at = this.dataLayerEvents.length;
       while (at > 0 && this.dataLayerEvents[at - 1]!.t > event.t) at--;
       this.dataLayerEvents.splice(at, 0, { ...event, stepId: this.currentStepId });
-      if (!isMain) this.eventFrames.set(event.id, { id: this.frameDocumentId(source.frame), url: source.frame.url() });
+      if (!isMain) this.eventFrames.set(event.id, { id: this.pushDocumentId(source.frame, payload.d, payload.t), url: source.frame.url() });
     });
     await context.addInitScript(dataLayerInitScript(this.options.dataLayerNames));
     this.consent = await installConsent(context, this.options.autoconsent);
@@ -524,7 +527,22 @@ export class Recorder {
 
   /** A frame document is the frame plus how many navigation requests the frame has started. Held in memory only. */
   private frameDocumentId(frame: Frame): string {
-    return `${this.frameNumber(frame)}.${this.frameNavigations.get(frame) ?? 0}`;
+    return `${this.frameNumber(frame)}.${this.frameNavigations.get(frame)?.starts.length ?? 0}`;
+  }
+
+  /** The document of a push: the one its token is bound to. A token Node has not bound is decided by the push time when the frame's next navigation was already counted. */
+  private pushDocumentId(frame: Frame, token: unknown, pageTime: unknown): string {
+    if (typeof token !== 'string') return this.frameDocumentId(frame);
+    const bound = this.tokenDocuments.get(token);
+    if (bound !== undefined) return bound;
+    const starts = this.frameNavigations.get(frame)?.starts ?? [];
+    const last = starts.at(-1);
+    const id =
+      last !== undefined && typeof pageTime === 'number' && pageTimeToEpoch(pageTime, this.clockOffset) < last
+        ? `${this.frameNumber(frame)}.${starts.length - 1}`
+        : this.frameDocumentId(frame);
+    this.tokenDocuments.set(token, id);
+    return id;
   }
 
   private countNavigation(request: PwRequest): void {
@@ -532,7 +550,9 @@ export class Recorder {
     this.navigationSeen.add(request);
     try {
       const frame = request.frame();
-      this.frameNavigations.set(frame, (this.frameNavigations.get(frame) ?? 0) + 1);
+      const entry = this.frameNavigations.get(frame) ?? { starts: [] };
+      entry.starts.push(nodeNow());
+      this.frameNavigations.set(frame, entry);
     } catch {
       // Requests from workers have no frame.
     }
