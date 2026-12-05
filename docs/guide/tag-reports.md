@@ -59,7 +59,7 @@ The same steps work in the GTM web interface.
 
 ## Read the result
 
-The text summary has one `Tags` line for each container. For example:
+The text summary has one `Tags` line for each container and side. A server report has its own line, `Tags GTM-PWTEST1/server: …`. For example:
 
 ```text
 Tags GTM-PWTEST1: 6 fired, 1 failed (13 Meta - PageView: failure), 1 expected did not fire (45 GA4 - Purchase)
@@ -71,6 +71,7 @@ Tags GTM-PWTEST1: 6 fired, 1 failed (13 Meta - PageView: failure), 1 expected di
 {
   "tags": {
     "GTM-PWTEST1": {
+      "side": "web",
       "reports": 9,
       "fired": [{ "id": "13", "name": "Meta - PageView", "nameFrom": "report", "count": 3, "statuses": { "failure": 3 } }],
       "notFired": [{ "id": "45", "name": "GA4 - Purchase" }]
@@ -79,7 +80,7 @@ Tags GTM-PWTEST1: 6 fired, 1 failed (13 Meta - PageView: failure), 1 expected di
 }
 ```
 
-`count` is the number of report entries for the tag, and `statuses` counts them by status. `nameFrom` says where the name came from: `report`, `expectedTags` or `null` when no name is known. A name that holds an email address, a phone number or a value-like token reads `(other)`. The full field list is in the [CLI reference](../cli.md#tagreeve-run-scenarioyml---site-url).
+Each entry has a `side`, `web` or `server`. The server entry of a container is under the key `<container>/server`. `count` is the number of report entries for the tag, and `statuses` counts them by status. `nameFrom` says where the name came from: `report`, `expectedTags` or `null` when no name is known. A name that holds an email address, a phone number or a value-like token reads `(other)`. The full field list is in the [CLI reference](../cli.md#tagreeve-run-scenarioyml---site-url).
 
 ### Expected tags
 
