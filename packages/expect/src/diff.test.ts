@@ -1284,6 +1284,19 @@ describe('gcd letters in diffShapes', () => {
     expect(d).toMatchObject({ drift: false, added: [], removed: [] });
   });
 
+  test('a split is not drift when one new tuple takes a kept surplus hit and a gone tuple', () => {
+    const S = '13q3p3p2p5l1';
+    const d = diffShapes(side([P, 2], [Q, 1]), side([P, 1], [R, 2], [S, 1]));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
+  });
+
+  test('each gone tuple is credited only with the hits it gave', () => {
+    const S = '13q3p3p2p5l1';
+    const d = diffShapes(side([P, 1], [R, 1], [S, 1]), side([S, 3], [Q, 1]));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
+    expect(d.countChanges.map((c) => [c.consent.gcd, c.a, c.b])).toEqual([[S, 1, 3], [Q, 1, 2]]);
+  });
+
   test.each([
     ['p to t', [T, 3] as [string, number]],
     ['gcs', [Q, 3, { gcs: 'G101' }] as [string, number, { gcs: string }]],

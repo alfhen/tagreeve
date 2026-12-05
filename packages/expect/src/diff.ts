@@ -631,15 +631,15 @@ export function diffShapes(a: ShapeKey[], b: ShapeKey[], options: ShapeDiffOptio
         const n = Math.min(need, cand.left);
         need -= n;
         cand.left -= n;
+        if (!tb.has(cand.tid)) cand.covered += n;
         first ??= cand;
         result.gcdLetters.push({ key, consent: t.consent, ids: t.ids, a: cand.t.consent.gcd ?? '', b: t.consent.gcd ?? '' });
       }
       if (before) {
-        if (first && !tb.has(first.tid)) first.covered += Math.max(0, t.count - before.count);
         if (before.count !== t.count) result.countChanges.push({ key, consent: t.consent, ids: t.ids, a: before.count, b: t.count });
       } else if (first && !tb.has(first.tid)) {
         first.left = 0;
-        first.covered = t.count;
+        first.covered += need;
         if (first.t.count !== t.count) result.countChanges.push({ key, consent: t.consent, ids: t.ids, a: first.t.count, b: t.count });
       } else if (first && need > 0) {
         // The paired gcd-letter tuple is still in the run, so the hits it could not cover are a count change, not an addition.
