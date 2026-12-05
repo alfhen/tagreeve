@@ -46,4 +46,5 @@ mkdirSync(resolve(outdir, 'rules'), { recursive: true });
 cpSync(path('packages/consent/rules/fixture-site.json'), resolve(outdir, 'rules/fixture-site.json'));
 mkdirSync(resolve(outdir, 'templates'), { recursive: true });
 cpSync(path('packages/recorder/src/gtm-templates/web-tag-reporter.tpl'), resolve(outdir, 'templates/tagreeve-tag-reporter.tpl'));
+cpSync(path('packages/recorder/src/gtm-templates/server-tag-reporter.tpl'), resolve(outdir, 'templates/tagreeve-server-tag-reporter.tpl'));
 chmodSync(resolve(outdir, 'cli.js'), 0o755);
