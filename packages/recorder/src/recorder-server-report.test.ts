@@ -157,7 +157,7 @@ describe('a server report stored by the recorder', () => {
   it('keeps a planted value out of every stored record and output, valid or not', () => {
     const out = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const err = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const spies = (['log', 'error', 'warn'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined));
     for (const id of ['GTM-PWTEST1', 'not-a-container']) {
       const r = recorder({ networkMode: 'server', serverHosts: [SERVER_HOST] });
       const body = JSON.stringify({
@@ -179,7 +179,9 @@ describe('a server report stored by the recorder', () => {
       expect(stored).not.toContain('consent');
       expect(r.tagReports.length + r.collectorReports.length).toBe(1);
     }
-    expect(JSON.stringify([out.mock.calls, err.mock.calls, log.mock.calls])).not.toContain(PLANT);
+    const output = JSON.stringify([out.mock.calls, err.mock.calls, ...spies.map((s) => s.mock.calls)]);
+    expect(output).not.toContain(PLANT);
+    expect(output).not.toContain(PLANT_EMAIL);
   });
 
   const valid = { v: 1, container: 'GTM-PWTEST1', event: 'purchase', client: 'GA4 (App)', tags: [] as unknown[] };
@@ -194,7 +196,9 @@ describe('a server report stored by the recorder', () => {
     const call = make();
     assertInput(call);
     const r = recorder({ networkMode: 'server', serverHosts: [SERVER_HOST] });
-    const onCapture = vi.fn();
+    const onCapture = vi.fn((req: unknown) => {
+      r.extraRequests.push(req);
+    });
     const taps = tapsFor(r, onCapture);
     taps.report(call);
     expect(r.collectorReports).toHaveLength(1);

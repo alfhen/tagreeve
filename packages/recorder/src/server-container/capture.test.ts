@@ -337,9 +337,10 @@ describe('the session taps', () => {
   });
 
   test('an incomplete body is an invalid report', () => {
-    const { taps, reports } = setup();
+    const { taps, reports, captured } = setup();
     taps.report(call({ url: REPORT, body, bodyComplete: false }));
     expect(reports[0]?.ok).toBe(false);
+    expect(captured).toHaveLength(0);
   });
 
   test.each([
