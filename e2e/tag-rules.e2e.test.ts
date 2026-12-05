@@ -131,7 +131,7 @@ test('a page without the reporter gives noTagReports, and an override run says t
   const rules = (summary: Summary) => summary.results.filter((r) => /^must(Not)?: /.test(r.expectation));
   expect(rules(json.summary!).map((r) => r.note)).toEqual(['noTagReports', 'noTagReports']);
   expect(rules(json.summary!).every((r) => !r.pass)).toBe(true);
-  expect(json.summary!.tags).toEqual({ 'GTM-PWTEST1': { reports: 0, hint: 'tagreeve template web --json' } });
+  expect(json.summary!.tags).toEqual({ 'GTM-PWTEST1': { reports: 0, hint: 'tagreeve template web --json', side: 'web' } });
   expect(text.stdout).toContain('Tags: no reports from GTM-PWTEST1. Install the reporter: tagreeve template web --json');
   expect(text.stdout).toContain('note: cannot evaluate: no tag report from this container. For web tags, install the reporter and run with --gtm-override: tagreeve template web --json');
 

@@ -107,15 +107,16 @@ test('summarizeTags lists fired tags with names, statuses and the expected tags 
       { id: '77', name: 'GA4 - Workspace Only', nameFrom: 'report', count: 1, statuses: { success: 1 } },
     ],
     notFired: [{ id: '45', name: 'GA4 - Purchase' }],
+    side: 'web',
   });
 });
 
 test('summarizeTags: a container with no report has one shape, and notFired is null without a comparison', () => {
-  expect(summarizeTags([], { container: 'GTM-PWTEST1', tags: [] })).toEqual({ 'GTM-PWTEST1': { reports: 0, hint: 'tagreeve template web --json' } });
+  expect(summarizeTags([], { container: 'GTM-PWTEST1', tags: [] })).toEqual({ 'GTM-PWTEST1': { reports: 0, hint: 'tagreeve template web --json', side: 'web' } });
   expect(summarizeTags([], undefined)).toBeUndefined();
   const other = summarizeTags(REPORTS, { container: 'GTM-PWNOVER', tags: [{ id: '1', name: null }] })!;
   expect(other['GTM-PWTEST1']).toMatchObject({ notFired: null });
-  expect(other['GTM-PWNOVER']).toEqual({ reports: 0, hint: 'tagreeve template web --json' });
+  expect(other['GTM-PWNOVER']).toEqual({ reports: 0, hint: 'tagreeve template web --json', side: 'web' });
   expect((summarizeTags(REPORTS, { container: 'GTM-PWTEST1', tags: [] })!['GTM-PWTEST1'] as { notFired: unknown }).notFired).toEqual([]);
 });
 
@@ -182,6 +183,19 @@ test('only web reports count for notFired', () => {
   const server = report({ side: 'server', tags: [tag('45', 'GA4 - Purchase')] });
   const summary = summarizeTags([...REPORTS, server], { container: 'GTM-PWTEST1', tags: OVERRIDE.expectedTags })!;
   expect((summary['GTM-PWTEST1'] as { notFired: unknown }).notFired).toEqual([{ id: '45', name: 'GA4 - Purchase' }]);
+});
+
+test('web and server reports of one container are two entries, and the hint is web only', () => {
+  const server = report({ side: 'server', tags: [tag('45', 'GA4 - Purchase')] });
+  const other = report({ side: 'server', container: 'GTM-PWNOVER', tags: [tag('99', null)] });
+  const summary = summarizeTags([...REPORTS, server, other], { container: 'GTM-PWTEST1', tags: OVERRIDE.expectedTags })!;
+  expect(Object.keys(summary).sort()).toEqual(['GTM-PWNOVER/server', 'GTM-PWTEST1', 'GTM-PWTEST1/server']);
+  expect(summary['GTM-PWTEST1']).toMatchObject({ side: 'web', reports: 2 });
+  expect(summary['GTM-PWTEST1/server']).toMatchObject({ side: 'server', reports: 1, notFired: null, fired: [{ id: '45', count: 1 }] });
+  expect(summary['GTM-PWNOVER/server']).toMatchObject({ side: 'server', reports: 1 });
+  const only = summarizeTags([server], { container: 'GTM-PWTEST1', tags: OVERRIDE.expectedTags })!;
+  expect(only['GTM-PWTEST1']).toEqual({ reports: 0, hint: 'tagreeve template web --json', side: 'web' });
+  expect(only['GTM-PWTEST1/server']).not.toHaveProperty('hint');
 });
 
 test.each(['thanks-', 'x~', 'thanks!', 'thanks$', 'thanks^'])('maskTagName masks a hex token after %s', (prefix) => {

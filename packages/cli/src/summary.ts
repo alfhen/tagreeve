@@ -49,7 +49,7 @@ export interface Summary {
   hits: Record<string, Record<string, number>>;
   /** Masked shapes of the pushes to the dataLayer. Absent when the run recorded none. */
   dataLayer?: PushShapes;
-  /** Per container: the tags that reported and, for the override container, the expected tags that did not. Names are masked. Absent without reports or a GTM override. */
+  /** Per container and side (a server entry has the key `<container>/server`): the tags that reported and, for the override container, the expected tags that did not. Names are masked. Absent without reports or a GTM override. */
   tags?: Record<string, TagsContainerSummary>;
   epochs: { label: string; state?: string; startT: number; endT: number | null }[];
   flags: { kind: string; detail: string }[];
@@ -327,8 +327,8 @@ function tagList(items: string[]): string {
   return listWithMore(items, TAGS_SHOWN);
 }
 
-function tagsLine(container: string, entry: TagsContainerSummary): string {
-  if (!('fired' in entry)) return `Tags: no reports from ${container}. Install the reporter: ${entry.hint}`;
+function tagsLine(key: string, entry: TagsContainerSummary): string {
+  if (!('fired' in entry)) return `Tags: no reports from ${key}. Install the reporter: ${entry.hint}`;
   const failed = entry.fired.filter((t) => Object.keys(t.statuses).some((s) => s !== 'success'));
   const parts = [`${entry.fired.length} fired`];
   if (failed.length > 0) {
@@ -336,7 +336,7 @@ function tagsLine(container: string, entry: TagsContainerSummary): string {
     parts.push(`${failed.length} failed (${tagList(shown)})`);
   }
   if (entry.notFired?.length) parts.push(`${entry.notFired.length} expected did not fire (${tagList(entry.notFired.map((t) => tagLabel(t.id, t.name)))})`);
-  return `Tags ${container}: ${parts.join(', ')}`;
+  return `Tags ${key}: ${parts.join(', ')}`;
 }
 
 export function formatSummary(summary: Summary): string {
