@@ -3,6 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseCollectorRequest } from './collector.ts';
+import { buildFlags } from './flags.ts';
 import { runSandbox } from './gtm-templates/sandbox.test-helper.ts';
 import { readTemplateSections } from './gtm-templates/tpl.ts';
 import { createSessionTaps } from './server-container/capture.ts';
@@ -125,8 +126,8 @@ describe('the marker header', () => {
 
 const template = readTemplateSections(readFileSync(new URL('./gtm-templates/server-tag-reporter.tpl', import.meta.url), 'utf8'));
 
-function tapsFor(r: Internals) {
-  return createSessionTaps({ runId: r.runId, currentStepId: () => null, onCapture: () => undefined, onReport: (parsed) => r.recordServerReport(parsed) });
+function tapsFor(r: Internals, onCapture: (...args: unknown[]) => void = () => undefined) {
+  return createSessionTaps({ runId: r.runId, currentStepId: () => null, onCapture, onReport: (parsed) => r.recordServerReport(parsed) });
 }
 
 function post(body: string, over: Partial<ProxyRequest> = {}): ProxyRequest {
@@ -179,6 +180,32 @@ describe('a server report stored by the recorder', () => {
       expect(r.tagReports.length + r.collectorReports.length).toBe(1);
     }
     expect(JSON.stringify([out.mock.calls, err.mock.calls, log.mock.calls])).not.toContain(PLANT);
+  });
+
+  const valid = { v: 1, container: 'GTM-PWTEST1', event: 'purchase', client: 'GA4 (App)', tags: [] as unknown[] };
+  const json = (over: object) => post(JSON.stringify({ ...valid, ...over }));
+  it.each([
+    ['a GET', 'tagReport:method', () => post(JSON.stringify(valid), { method: 'GET' }), (c: ProxyRequest) => expect(c.method).toBe('GET')],
+    ['a body that is not JSON', 'tagReport:json', () => post('not json {'), (c: ProxyRequest) => expect(() => JSON.parse(c.body.toString())).toThrow()],
+    ['a bad container', 'tagReport:container', () => json({ container: 'not-a-container' }), (c: ProxyRequest) => expect(JSON.parse(c.body.toString()).container).toBe('not-a-container')],
+    ['a client that is a number', 'tagReport:client', () => json({ client: 7 }), (c: ProxyRequest) => expect(typeof JSON.parse(c.body.toString()).client).toBe('number')],
+    ['a client of 257 characters', 'tagReport:client', () => json({ client: 'c'.repeat(257) }), (c: ProxyRequest) => expect(JSON.parse(c.body.toString()).client).toHaveLength(257)],
+  ])('keeps %s as one invalid report, never as a request', (_n, field, make, assertInput) => {
+    const call = make();
+    assertInput(call);
+    const r = recorder({ networkMode: 'server', serverHosts: [SERVER_HOST] });
+    const onCapture = vi.fn();
+    const taps = tapsFor(r, onCapture);
+    taps.report(call);
+    expect(r.collectorReports).toHaveLength(1);
+    expect(r.collectorReports[0]).toMatchObject({ type: 'invalidReport', body: '' });
+    expect(r.collectorReports[0]?.error).toContain(field);
+    expect(r.tagReports).toHaveLength(0);
+    expect(onCapture).not.toHaveBeenCalled();
+    expect(taps.captured()).toBe(0);
+    expect(r.extraRequests).toHaveLength(0);
+    const flags = buildFlags({ runId: r.runId, networkMode: 'server', siteUrl: 'https://shop.example.test/', requests: r.extraRequests as never[], hits: [], routedRequestIds: new Set() });
+    expect(flags.filter((f) => f.kind === 'unknownDestination' && JSON.stringify(f).includes('collector.tagreeve.invalid'))).toHaveLength(0);
   });
 
   it('is lost after recording stops', () => {
