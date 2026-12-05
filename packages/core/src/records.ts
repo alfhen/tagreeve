@@ -388,6 +388,7 @@ export type ResultNote =
   | 'serverSendUnlinked'
   | 'serverContainerRejected'
   | 'noTagReports'
+  | 'noServerTagReports'
   | 'tagNameUnknown';
 
 export type Severity = 'fail' | 'warn';

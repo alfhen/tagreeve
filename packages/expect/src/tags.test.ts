@@ -53,7 +53,8 @@ test('status defaults to any and a list narrows it', () => {
 
 test('container and side narrow the reports, and no report there is noTagReports', () => {
   expect(run('  must:\n    - { tag: { id: "11", container: GTM-PWNOVER } }\n', REPORTS)[0]).toMatchObject({ pass: false, note: 'noTagReports' });
-  expect(run('  mustNot:\n    - { tag: { id: "11", side: server } }\n', REPORTS)[0]).toMatchObject({ pass: false, note: 'noTagReports' });
+  expect(run('  mustNot:\n    - { tag: { id: "11", side: server } }\n', REPORTS)[0]).toMatchObject({ pass: false, note: 'noServerTagReports' });
+  expect(run('  must:\n    - { tag: { id: "11", side: web, container: GTM-PWNOVER } }\n', REPORTS)[0]).toMatchObject({ pass: false, note: 'noTagReports' });
   expect(run('  must:\n    - { tag: { id: "11", side: web } }\n', REPORTS)[0]!.pass).toBe(true);
 });
 
