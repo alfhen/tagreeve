@@ -12,6 +12,10 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
       if (bundle.missing) throw new Error('The web tag reporter template is missing from this install.');
       return original.readWebTagReporterTemplate();
     },
+    readServerTagReporterTemplate: () => {
+      if (bundle.missing) throw new Error('The server tag reporter template is missing from this install.');
+      return original.readServerTagReporterTemplate();
+    },
   };
 });
 
@@ -93,7 +97,7 @@ test('template with an unknown name does not echo it', async () => {
   expect(err).not.toContain('FAKE-NAME');
 });
 
-test.each([[['template', 'web']], [['template', 'web', '--json']]])('%j with the bundled template missing exits 2 and prints no template', async (argv) => {
+test.each([[['template', 'web']], [['template', 'web', '--json']], [['template', 'server']], [['template', 'server', '--json']]])('%j with the bundled template missing exits 2 and prints no template', async (argv) => {
   bundle.missing = true;
   const { code, out, err } = await run(argv);
   expect(code).toBe(2);

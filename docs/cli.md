@@ -559,7 +559,7 @@ Prints the GTM template of the server tag reporter to stdout, byte for byte, and
 }
 ```
 
-`steps` are short imperative sentences in order: import the template in a server container workspace, add one tag of that type with the trigger All events, never publish the version, run with `--server-container`, and check that `tags[<container>/server].reports` in the `--json` output is greater than 0. One step says the server container config is a secret the agent must not print or keep in its transcript. `setup` has no consent setting. `publish` is always `false`.
+`steps` are short imperative sentences in order: import the template in a server container workspace, add one tag of that type with the trigger All events, never publish the version, run with `--server-container`, and check that `tags[<container>/server].reports` in the `--json` output is greater than 0. No such entry means the install failed. One step says the server container config is a secret the agent must not print or keep in its transcript. `setup` has no consent setting. `publish` is always `false`.
 
 ### `tagreeve install-browser`
 

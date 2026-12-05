@@ -33,7 +33,7 @@ const SERVER_STEPS = [
   'Never publish the version.',
   'The server container config is a secret. Do not print it, and do not keep it in your transcript.',
   'Run Tagreeve with --server-container.',
-  'Check that tags[<container>/server].reports in the --json output is greater than 0. An entry with reports 0 and a hint means the install failed.',
+  'Check that tags[<container>/server].reports in the --json output is greater than 0. No such entry means the install failed.',
 ];
 
 export function serverTemplateJson(): object {
