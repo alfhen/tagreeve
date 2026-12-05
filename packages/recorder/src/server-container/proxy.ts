@@ -7,6 +7,14 @@ import tls from 'node:tls';
 import type { RunCa } from './ca.ts';
 import { classifyForward } from './forward-list.ts';
 import type { ForwardClass } from './forward-list.ts';
+import { COLLECTOR_ORIGIN } from '../origins.ts';
+
+export const SERVER_REPORT_PATH = '/server-tag-report';
+
+/** Selects by origin and path only, never by method: the report branch answers a GET too. */
+export function isServerReportUrl(url: URL): boolean {
+  return url.origin === COLLECTOR_ORIGIN && url.pathname === SERVER_REPORT_PATH;
+}
 
 export interface ProxyRequest {
   readonly method: string;
@@ -35,6 +43,8 @@ export interface RecordingProxyOptions {
   readonly handler: ProxyHandler;
   /** The only way a request leaves the machine. Called for forward-list matches only. */
   readonly forward: ProxyHandler;
+  /** Called for a call to the server report path, which is answered 204 and never reaches `handler`. */
+  readonly report?: (request: ProxyRequest) => void;
   readonly idleTimeoutMs?: number;
   readonly maxBodyBytes?: number;
 }
@@ -158,6 +168,15 @@ export async function createRecordingProxy(options: RecordingProxyOptions): Prom
     };
     let answer: ProxyResponse;
     try {
+      if (options.report && isServerReportUrl(url)) {
+        try {
+          options.report(request);
+        } catch {
+          // The container is answered either way.
+        }
+        res.writeHead(204).end();
+        return;
+      }
       const forwardClass = classifyForward(request.method, url);
       if (forwardClass) {
         counts[forwardClass] += 1;

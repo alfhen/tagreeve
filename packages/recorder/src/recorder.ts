@@ -56,7 +56,8 @@ import { COLLECTOR_ORIGIN, SELFTEST_ORIGIN } from './origins.ts';
 import { DATALAYER_BINDING, DATALAYER_TALLY, dataLayerEventFromPayload, dataLayerInitScript, hookedLayerNames, type DataLayerPayload } from './datalayer.ts';
 import { buildTallyFlags, PayloadCounts, postedAhead, validateTally, type FrameTally } from './datalayer-tally.ts';
 import { buildDataLayerNotHookedFlag, buildDataLayerReassignedFlags, isGoogleHostLoaderUrl, loaderLayerName } from './datalayer-names.ts';
-import { parseTagReport, TAG_REPORT_BINDING } from './tag-report.ts';
+import { parseTagReport, TAG_REPORT_BINDING, type ParsedTagReport } from './tag-report.ts';
+import { MARKER_HEADER, MARKER_VALUE } from './server-container/marker.ts';
 import { buildCanaryFlags, isFirstParty } from './canary-routes.ts';
 import { buildFlags, buildUnloadGapFlags, type FrameRef } from './flags.ts';
 import { mergeNetLog, NavigationWindows, parseNetLog, watchNetLogDir, type NetLogRequest } from './netlog.ts';
@@ -430,6 +431,7 @@ export class Recorder {
       runId: this.runId,
       signal: abort.signal,
       currentStepId: () => this.currentStepId,
+      onReport: (parsed) => this.recordServerReport(parsed),
       onCapture: (request, response) => {
         // The proxy cannot tell which browser request led to a call, so a call is redacted by time: inside a window or within QUIET_MS after it.
         this.extraRequests.push(this.redactForHandoff(request, request.t, QUIET_MS));
@@ -500,6 +502,17 @@ export class Recorder {
     if (this.closed) return;
     this.lastTagReportAt = Date.now();
     const parsed = parseTagReport(payload, 'web', { runId: this.runId, t: nodeNow(), stepId: this.currentStepId, frame: this.frameRef(frame) });
+    if (!parsed.ok) {
+      this.collectorReports.push(parsed.invalid);
+      return;
+    }
+    this.tagReports.push(parsed.report);
+    if (parsed.version !== null) this.run.containerVersions[parsed.report.container] = parsed.version;
+  }
+
+  /** A server report is stored as the proxy parsed it. It is not a container call and does not move the web report wait. */
+  private recordServerReport(parsed: ParsedTagReport): void {
+    if (this.closed) return;
     if (!parsed.ok) {
       this.collectorReports.push(parsed.invalid);
       return;
@@ -758,8 +771,10 @@ export class Recorder {
     // allHeaders() holds the Cookie header Chromium would send, so SameSite and credentials mode already apply.
     // The client falls back to its own jar when the header is absent, so each call gets a client with an empty jar that no other call shares.
     // An empty cookie header must never be added: it would go out as an empty Cookie header.
-    const { host: _host, ...headers } = await original.allHeaders();
+    const { host: _host, ...browserHeaders } = await original.allHeaders();
     void _host;
+    // After the browser's headers, so a value the browser sent is replaced. The recorded request keeps the browser's headers.
+    const headers = { ...browserHeaders, [MARKER_HEADER]: MARKER_VALUE };
     record.outcome = 'stubbed';
     this.stubRecorded.add(record.id);
     let client: APIRequestContext | undefined;
@@ -1172,7 +1187,7 @@ export class Recorder {
 
   /** GTM calls back up to its event timeout after an event, so a report can arrive well after the last step. */
   private async waitForLateTagReports(): Promise<void> {
-    if (this.tagReports.length === 0) return;
+    if (this.tagReports.every((report) => report.side === 'server')) return;
     await waitForQuiet(() => this.lastTagReportAt, { quietMs: TAG_REPORT_QUIET_MS, maxMs: TAG_REPORT_MAX_WAIT_MS });
   }
 

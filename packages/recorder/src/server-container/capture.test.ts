@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { decodeRequest } from '@tagreeve/decoders';
 import {
   captureServerContainerCall,
+  createSessionTaps,
   createForward,
   MAX_QUIET_WAIT_MS,
   QUIET_MS,
@@ -12,6 +13,7 @@ import {
   type CaptureContext,
 } from './capture.ts';
 import type { ProxyRequest } from './proxy.ts';
+import { parseTagReport, type ParsedTagReport } from '../tag-report.ts';
 
 const TOKEN = 'pw-fixture-access-token';
 const PROOF = 'pw-fixture-proof-value';
@@ -294,5 +296,61 @@ describe('secretsRedacted', () => {
     const allowed = ['access_token', 'appsecret_proof', 'authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'access-token', 'x-api-key'];
     for (const name of request.secretsRedacted ?? []) expect(allowed).toContain(name);
     expect(request.redacted).toBeUndefined();
+  });
+});
+
+describe('the session taps', () => {
+  const REPORT = 'https://collector.tagreeve.invalid/server-tag-report';
+  const body = JSON.stringify({ v: 1, container: 'GTM-PWTEST1', event: 'purchase', client: 'GA4 (App)', tags: [{ id: '11', status: 'success' }] });
+  const setup = () => {
+    const captured: Array<[unknown, unknown]> = [];
+    const reports: ParsedTagReport[] = [];
+    const taps = createSessionTaps({ runId, currentStepId: () => stepId, onCapture: (a, b) => captured.push([a, b]), onReport: (p) => reports.push(p) });
+    return { taps, captured, reports };
+  };
+
+  test('a valid report is passed to the report callback and makes no request record', () => {
+    const { taps, captured, reports } = setup();
+    expect(parseTagReport(JSON.parse(body), 'server', { runId, t: 1, stepId }).ok).toBe(true);
+    taps.report(call({ url: REPORT, body }));
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.ok && reports[0].report).toMatchObject({ side: 'server', container: 'GTM-PWTEST1', client: 'GA4 (App)', t: 1500, stepId });
+    expect(captured).toHaveLength(0);
+    expect(taps.captured()).toBe(0);
+  });
+
+  test('a report is not a container call: lastCallAt and captured keep their values', () => {
+    const { taps } = setup();
+    taps.handler(call());
+    const before = [taps.lastCallAt(), taps.captured()];
+    expect(before[1]).toBe(1);
+    taps.report(call({ url: REPORT, body }));
+    expect([taps.lastCallAt(), taps.captured()]).toEqual(before);
+  });
+
+  test('a report after stopRecording is not passed on', () => {
+    const { taps, reports } = setup();
+    taps.report(call({ url: REPORT, body }));
+    taps.stopRecording();
+    taps.report(call({ url: REPORT, body }));
+    expect(reports).toHaveLength(1);
+  });
+
+  test('an incomplete body is an invalid report', () => {
+    const { taps, reports } = setup();
+    taps.report(call({ url: REPORT, body, bodyComplete: false }));
+    expect(reports[0]?.ok).toBe(false);
+  });
+
+  test.each([
+    ['another path', 'https://collector.tagreeve.invalid/other'],
+    ['another host', 'https://collector.tagreeve.example/server-tag-report'],
+  ])('the handler records a call to %s as a container call', (_n, url) => {
+    const { taps, captured, reports } = setup();
+    expect(parseTagReport(JSON.parse(body), 'server', { runId, t: 1, stepId }).ok).toBe(true);
+    taps.handler(call({ url, body }));
+    expect(captured).toHaveLength(1);
+    expect(captured[0]?.[0]).toMatchObject({ captured: 'serverContainer', url });
+    expect(reports).toHaveLength(0);
   });
 });

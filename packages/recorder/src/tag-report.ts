@@ -8,6 +8,7 @@ const MAX_TAGS = 500;
 const MAX_TAG_ID = 32;
 const MAX_STATUS = 32;
 const MAX_NAME = 256;
+const MAX_CLIENT = 256;
 const CONTAINER = /^GTM-[A-Z0-9]+$/;
 const TAG_ID = /^[0-9]+$/;
 
@@ -55,12 +56,8 @@ function parseTag(raw: unknown): TagStatus | Bad {
   return { id, name, status: tag.status, executionTime: time };
 }
 
-/**
- * Reads what the tag reporter template sent. Only the known keys are kept. A payload that does not fit becomes an
- * `InvalidReport` that names the failing field and holds none of the payload.
- */
-export function parseTagReport(payload: unknown, side: TagReport['side'], ctx: TagReportContext): ParsedTagReport {
-  const fail = (what: string, got: NonNullable<InvalidReport['got']>): ParsedTagReport => ({
+export function invalidTagReport(what: string, got: NonNullable<InvalidReport['got']>, ctx: TagReportContext): ParsedTagReport {
+  return {
     ok: false,
     invalid: {
       type: 'invalidReport',
@@ -71,7 +68,15 @@ export function parseTagReport(payload: unknown, side: TagReport['side'], ctx: T
       got,
       body: '',
     },
-  });
+  };
+}
+
+/**
+ * Reads what the tag reporter template sent. Only the known keys are kept. A payload that does not fit becomes an
+ * `InvalidReport` that names the failing field and holds none of the payload.
+ */
+export function parseTagReport(payload: unknown, side: TagReport['side'], ctx: TagReportContext): ParsedTagReport {
+  const fail = (what: string, got: NonNullable<InvalidReport['got']>): ParsedTagReport => invalidTagReport(what, got, ctx);
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return fail('payload', typeClass(payload));
   const p = payload as Record<string, unknown>;
   if (typeof p.container !== 'string' || !CONTAINER.test(p.container)) return fail('container', typeClass(p.container));
@@ -82,6 +87,9 @@ export function parseTagReport(payload: unknown, side: TagReport['side'], ctx: T
   const version =
     typeof rawVersion === 'number' ? digits(rawVersion) : typeof rawVersion === 'string' && rawVersion.length <= MAX_VERSION ? rawVersion : null;
   if (rawVersion !== null && version === null) return fail('version', typeClass(rawVersion));
+  // The web template sends no client, so a web payload's client is ignored, not checked.
+  const rawClient = side === 'server' ? (p.client ?? null) : null;
+  if (rawClient !== null && (typeof rawClient !== 'string' || rawClient.length > MAX_CLIENT)) return fail('client', typeClass(rawClient));
   if (!Array.isArray(p.tags) || p.tags.length > MAX_TAGS) return fail('tags', typeClass(p.tags));
   const tags: TagStatus[] = [];
   for (const raw of p.tags) {
@@ -99,8 +107,21 @@ export function parseTagReport(payload: unknown, side: TagReport['side'], ctx: T
     t: ctx.t,
     event: p.event,
     gtmUniqueEventId: uniqueId,
+    ...(rawClient !== null ? { client: rawClient } : {}),
     ...(ctx.frame ? { frame: { main: ctx.frame.main, n: ctx.frame.n } } : {}),
     tags,
   };
   return { ok: true, report, version };
+}
+
+/** Reads one POST to the server report path. A method other than POST, or a body that is not JSON, gives an `InvalidReport` with no payload. */
+export function parseServerReportRequest(method: string, body: string | null, ctx: TagReportContext): ParsedTagReport {
+  if (method !== 'POST') return invalidTagReport('method', 'string', ctx);
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body ?? '');
+  } catch {
+    return invalidTagReport('json', 'string', ctx);
+  }
+  return parseTagReport(payload, 'server', ctx);
 }

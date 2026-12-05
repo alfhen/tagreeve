@@ -13,6 +13,7 @@ import { redactHeaders, redactSecretsInBody, redactSecretsInUrl, secretHeaderNam
 import { stubResponse } from '../stub.ts';
 import { createRunCa } from './ca.ts';
 import type { RunCa } from './ca.ts';
+import { parseServerReportRequest, type ParsedTagReport } from '../tag-report.ts';
 import { createRecordingProxy } from './proxy.ts';
 import type { ProxyRequest, ProxyResponse, RecordingProxy } from './proxy.ts';
 import { describeImage, findProxyListenHost, resolveStandInCommand, ServerContainerUsageError, startServerContainer, TEST_COMMAND_ENV } from './runner.ts';
@@ -141,6 +142,8 @@ export interface SessionOptions {
   readonly currentStepId: () => Id<'stp'> | null;
   /** Called for each recorded call, with the answer the proxy gave. */
   readonly onCapture: (request: Request, response: Response) => void;
+  /** Called for each server tag report while recording. It is not a container call. */
+  readonly onReport: (parsed: ParsedTagReport) => void;
   readonly env?: NodeJS.ProcessEnv;
   readonly tempRoot?: string;
   readonly signal?: AbortSignal;
@@ -165,6 +168,44 @@ export interface ServerContainerSession {
   stop(): Promise<void>;
 }
 
+export interface SessionTaps {
+  handler: (call: ProxyRequest) => ProxyResponse;
+  report: (call: ProxyRequest) => void;
+  captured(): number;
+  lastCallAt(): number;
+  stopRecording(): void;
+}
+
+/** What the proxy calls. A report is not a container call: it moves neither the count nor the time of the last call. */
+export function createSessionTaps(options: Pick<SessionOptions, 'runId' | 'currentStepId' | 'onCapture' | 'onReport'>): SessionTaps {
+  let recording = true;
+  let captured = 0;
+  let lastCallAt = 0;
+  return {
+    handler: (call) => {
+      const answer = serverContainerAnswer({ url: call.url });
+      if (recording) {
+        const request = captureServerContainerCall(call, { runId: options.runId, stepId: options.currentStepId() });
+        const response: Response = { type: 'response', id: newId('response'), requestId: request.id, status: answer.status, setCookieNames: [] };
+        captured += 1;
+        lastCallAt = Date.now();
+        options.onCapture(request, response);
+      }
+      return answer;
+    },
+    report: (call) => {
+      if (!recording) return;
+      const body = call.bodyComplete ? call.body.toString('utf8') : null;
+      options.onReport(parseServerReportRequest(call.method, body, { runId: options.runId, t: call.receivedAt, stepId: options.currentStepId() }));
+    },
+    captured: () => captured,
+    lastCallAt: () => lastCallAt,
+    stopRecording: () => {
+      recording = false;
+    },
+  };
+}
+
 /** Starts the CA, the recording proxy and the container. If any step fails, what started is stopped. */
 export async function startServerContainerSession(options: SessionOptions): Promise<ServerContainerSession> {
   const env = options.env ?? process.env;
@@ -173,9 +214,7 @@ export async function startServerContainerSession(options: SessionOptions): Prom
   let ca: RunCa | undefined;
   let proxy: RecordingProxy | undefined;
   let container: ServerContainer | undefined;
-  let recording = true;
-  let captured = 0;
-  let lastCallAt = 0;
+  const taps = createSessionTaps(options);
   try {
     const listenHost = standIn ? '127.0.0.1' : await findProxyListenHost(env);
     ca = createRunCa(options.tempRoot ?? tmpdir());
@@ -184,17 +223,8 @@ export async function startServerContainerSession(options: SessionOptions): Prom
       port: 0,
       ca,
       forward: createForward(upstream),
-      handler: (call) => {
-        const answer = serverContainerAnswer({ url: call.url });
-        if (recording) {
-          const request = captureServerContainerCall(call, { runId: options.runId, stepId: options.currentStepId() });
-          const response: Response = { type: 'response', id: newId('response'), requestId: request.id, status: answer.status, setCookieNames: [] };
-          captured += 1;
-          lastCallAt = Date.now();
-          options.onCapture(request, response);
-        }
-        return answer;
-      },
+      handler: taps.handler,
+      report: taps.report,
     });
     container = await startServerContainer({
       configSource: options.configSource,
@@ -216,12 +246,10 @@ export async function startServerContainerSession(options: SessionOptions): Prom
       image,
       startedAt,
       standIn,
-      captured: () => captured,
-      lastCallAt: () => lastCallAt,
+      captured: taps.captured,
+      lastCallAt: taps.lastCallAt,
       containerExited: () => running.container.hasExited(),
-      stopRecording: () => {
-        recording = false;
-      },
+      stopRecording: taps.stopRecording,
       passThrough: () => running.proxy.passThrough(),
       refused: () => running.proxy.refused(),
       async stop() {
