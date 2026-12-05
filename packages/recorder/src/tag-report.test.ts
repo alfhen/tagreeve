@@ -1,6 +1,6 @@
 import { newId } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
-import { parseTagReport } from './tag-report.ts';
+import { parseServerReportRequest, parseTagReport } from './tag-report.ts';
 
 const ctx = { runId: newId('run'), t: 1234, stepId: null, frame: { main: false, n: 2 } };
 const good = () => ({
@@ -166,5 +166,66 @@ describe('a context frame that holds a page', () => {
     if (!r.ok) throw new Error('expected a report');
     expect(r.report.frame).toEqual({ main: false, n: 2 });
     expect(r.report.frame).not.toHaveProperty('page');
+  });
+});
+
+describe('the client of a server report', () => {
+  const server = (payload: unknown) => parseTagReport(payload, 'server', { ...ctx, frame: undefined as never });
+
+  test('is kept as sent', () => {
+    const r = server({ ...good(), client: 'GA4 (App)' });
+    expect(r.ok && r.report).toMatchObject({ side: 'server', client: 'GA4 (App)' });
+  });
+
+  test('of exactly 256 characters is kept', () => {
+    const client = 'c'.repeat(256);
+    const r = server({ ...good(), client });
+    expect(r.ok && r.report.client).toBe(client);
+  });
+
+  test.each([['null', null], ['absent', undefined]])('%s gives no client key', (_n, client) => {
+    const payload = client === undefined ? good() : { ...good(), client };
+    const r = server(payload);
+    if (!r.ok) throw new Error('expected a report');
+    expect('client' in r.report).toBe(false);
+  });
+
+  test.each([
+    ['a number', 7, 'number'],
+    ['257 characters', 'c'.repeat(257), 'string'],
+  ])('%s is an invalid report that names the field', (_n, client, got) => {
+    const r = server({ ...good(), client });
+    if (r.ok) throw new Error('expected an invalid report');
+    expect(r.invalid).toMatchObject({ error: 'tagReport:client', got, body: '' });
+  });
+
+  test('of a web payload is ignored', () => {
+    const payload = { ...good(), client: 'GA4 (App)' };
+    expect(payload.client).toBe('GA4 (App)');
+    const r = parseTagReport(payload, 'web', ctx);
+    if (!r.ok) throw new Error('expected a report');
+    expect(r.report.side).toBe('web');
+    expect('client' in r.report).toBe(false);
+  });
+});
+
+describe('parseServerReportRequest', () => {
+  const body = JSON.stringify({ ...good(), client: 'GA4 (App)' });
+
+  test('a POST of a valid body gives a server report', () => {
+    expect(JSON.parse(body)).toBeTypeOf('object');
+    const r = parseServerReportRequest('POST', body, ctx);
+    expect(r.ok && r.report.side).toBe('server');
+  });
+
+  test.each([
+    ['a GET', 'GET', body, 'tagReport:method'],
+    ['a body that is not JSON', 'POST', 'not json{', 'tagReport:json'],
+    ['no body', 'POST', null, 'tagReport:json'],
+  ])('%s gives an invalid report with no payload', (_n, method, text, error) => {
+    if (text !== null && text !== body) expect(() => JSON.parse(text)).toThrow();
+    const r = parseServerReportRequest(method, text, ctx);
+    if (r.ok) throw new Error('expected an invalid report');
+    expect(r.invalid).toMatchObject({ error, body: '' });
   });
 });

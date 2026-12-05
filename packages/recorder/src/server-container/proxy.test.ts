@@ -377,3 +377,48 @@ describe('recording proxy', () => {
     expect(existsSync(dir)).toBe(false);
   });
 });
+
+describe('the server report path', () => {
+  const REPORT = 'https://collector.tagreeve.invalid/server-tag-report';
+  const body = JSON.stringify({ v: 1, container: 'GTM-PWTEST1', event: 'purchase', client: 'GA4 (App)', tags: [] });
+  const reports: ProxyRequest[] = [];
+
+  it('answers 204 and hands a POST to the report callback, not the handler', async () => {
+    reports.length = 0;
+    const p = await start({ report: (r) => void reports.push(r) });
+    const reply = await viaTunnel(p, REPORT, { method: 'POST', body, headers: { 'content-type': 'application/json' } });
+    expect(reply).toEqual({ status: 204, body: '' });
+    expect(reports).toHaveLength(1);
+    expect(reports[0]?.body.toString()).toBe(body);
+    expect(seen).toHaveLength(0);
+    expect(forwarded).toHaveLength(0);
+  });
+
+  it('answers a GET with 204 too, and a throwing callback does not change the answer', async () => {
+    const p = await start({
+      report: () => {
+        throw new Error('x');
+      },
+    });
+    expect(await viaTunnel(p, REPORT, { method: 'GET' })).toEqual({ status: 204, body: '' });
+    expect(seen).toHaveLength(0);
+  });
+
+  it.each([
+    ['another path', 'https://collector.tagreeve.invalid/other'],
+    ['another host', 'https://collector.tagreeve.example/server-tag-report'],
+  ])('sends %s to the handler', async (_n, url) => {
+    reports.length = 0;
+    const p = await start({ report: (r) => void reports.push(r) });
+    const reply = await viaTunnel(p, url, { method: 'POST', body });
+    expect(reply).toEqual({ status: 200, body: 'handled' });
+    expect(seen).toHaveLength(1);
+    expect(reports).toHaveLength(0);
+  });
+
+  it('sends the report path to the handler when no report callback is set', async () => {
+    const p = await start();
+    expect((await viaTunnel(p, REPORT, { method: 'POST', body })).status).toBe(200);
+    expect(seen).toHaveLength(1);
+  });
+});
