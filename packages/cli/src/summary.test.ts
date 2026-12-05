@@ -677,13 +677,27 @@ test('the Tags line counts fired and failed tags and names the expected tags tha
 test('an override run with no report says so, and --json has one shape with the hint', () => {
   const summary = buildSummary(tagRecords({ run: { id: 'run_1', gtmOverride: gtmOverride([{ id: '45', name: null }]) } }), [result(true)], 'p');
   expect(formatSummary(summary)).toContain('Tags: no reports from GTM-PWTEST1. Install the reporter: tagreeve template web --json');
-  expect(summary.tags).toEqual({ 'GTM-PWTEST1': { reports: 0, hint: 'tagreeve template web --json' } });
+  expect(summary.tags).toEqual({ 'GTM-PWTEST1': { reports: 0, hint: 'tagreeve template web --json', side: 'web' } });
 });
 
 test('reports without an override give fired tags and a null notFired', () => {
   const summary = buildSummary(tagRecords({ tagReports: [tagReport('tag_1', [{ id: '11', name: 'GA4 - Config', status: 'success' }])] }), [result(true)], 'p');
   expect(formatSummary(summary)).toContain('Tags GTM-PWTEST1: 1 fired');
   expect(summary.tags!['GTM-PWTEST1']).toMatchObject({ notFired: null });
+});
+
+test('a server report has its own Tags line, with masked names, statuses and ids', () => {
+  const fake = 'pw-fixture@example.com';
+  const server = { ...tagReport('tag_2', [{ id: '7', name: `Lead - ${fake}`, status: fake }, { id: fake, name: null, status: 'failure' }]), side: 'server' };
+  expect(server.tags[0]!.name).toContain(fake);
+  const summary = buildSummary(tagRecords({ tagReports: [tagReport('tag_1', [{ id: '11', name: null, status: 'success' }]), server] }), [result(true)], 'p');
+  const entry = summary.tags!['GTM-PWTEST1/server']!;
+  expect(entry.side).toBe('server');
+  expect(JSON.stringify(summary)).not.toContain('pw-fixture');
+  const text = formatSummary(summary);
+  expect(text).not.toContain('pw-fixture');
+  expect(text).toContain('Tags GTM-PWTEST1: 1 fired');
+  expect(text).toContain('Tags GTM-PWTEST1/server: 2 fired, 2 failed ((other): failure, 7 (other): (other))');
 });
 
 test('a run with no reports and no override has no Tags line or field', () => {

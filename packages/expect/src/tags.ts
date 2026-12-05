@@ -139,42 +139,49 @@ export interface FiredTag {
   statuses: Record<string, number>;
 }
 
+export type TagSide = TagReport['side'];
+
+/** A web entry is keyed by the container ID, a server entry by `<container>/server`. */
 export type TagsContainerSummary =
-  | { reports: number; fired: FiredTag[]; notFired: { id: string; name: string | null }[] | null }
-  | { reports: 0; hint: string };
+  | { reports: number; fired: FiredTag[]; notFired: { id: string; name: string | null }[] | null; side: TagSide }
+  | { reports: 0; hint: string; side: 'web' };
 
 const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id, 'en', { numeric: true });
 
-/** Counts, IDs and masked names. `notFired` is set only for the override container that sent a report. */
+export const tagsKey = (container: string, side: TagSide): string => (side === 'server' ? `${container}/server` : container);
+
+/** Counts, IDs and masked names. `notFired` is set only for the web entry of the override container that sent a web report. */
 export function summarizeTags(reports: readonly TagReport[], expected: ExpectedTags | undefined): Record<string, TagsContainerSummary> | undefined {
   const out: Record<string, TagsContainerSummary> = {};
   const containers = [...new Set(reports.map((r) => r.container))].sort();
-  for (const container of containers) {
-    const own = reports.filter((r) => r.container === container);
-    const fired = new Map<string, FiredTag>();
-    for (const report of own)
-      for (const tag of report.tags) {
-        const entry = fired.get(tag.id) ?? { id: maskTagId(tag.id), name: null, nameFrom: null, count: 0, statuses: {} };
-        const named = nameOf(report, tag, expected);
-        if (named && (entry.nameFrom === null || (entry.nameFrom === 'expectedTags' && named.from === 'report'))) {
-          entry.name = maskTagName(named.name);
-          entry.nameFrom = named.from;
+  for (const container of containers)
+    for (const side of ['web', 'server'] as const) {
+      const own = reports.filter((r) => r.container === container && (r.side === 'server') === (side === 'server'));
+      if (own.length === 0) continue;
+      const fired = new Map<string, FiredTag>();
+      for (const report of own)
+        for (const tag of report.tags) {
+          const entry = fired.get(tag.id) ?? { id: maskTagId(tag.id), name: null, nameFrom: null, count: 0, statuses: {} };
+          const named = nameOf(report, tag, expected);
+          if (named && (entry.nameFrom === null || (entry.nameFrom === 'expectedTags' && named.from === 'report'))) {
+            entry.name = maskTagName(named.name);
+            entry.nameFrom = named.from;
+          }
+          entry.count += 1;
+          const status = maskStatus(tag.status);
+          entry.statuses[status] = (entry.statuses[status] ?? 0) + 1;
+          fired.set(tag.id, entry);
         }
-        entry.count += 1;
-        const status = maskStatus(tag.status);
-        entry.statuses[status] = (entry.statuses[status] ?? 0) + 1;
-        fired.set(tag.id, entry);
+      let notFired: { id: string; name: string | null }[] | null = null;
+      if (side === 'web' && expected?.container === container) {
+        const seen = new Set(own.flatMap((r) => r.tags.map((t) => t.id)));
+        notFired = expected.tags
+          .filter((t) => !seen.has(t.id))
+          .map((t) => ({ id: maskTagId(t.id), name: t.name ? maskTagName(t.name) : null }))
+          .sort(byId);
       }
-    let notFired: { id: string; name: string | null }[] | null = null;
-    if (expected?.container === container) {
-      const web = new Set(own.filter((r) => r.side === 'web').flatMap((r) => r.tags.map((t) => t.id)));
-      notFired = expected.tags
-        .filter((t) => !web.has(t.id))
-        .map((t) => ({ id: maskTagId(t.id), name: t.name ? maskTagName(t.name) : null }))
-        .sort(byId);
+      out[tagsKey(container, side)] = { reports: own.length, fired: [...fired.values()].sort(byId), notFired, side };
     }
-    out[container] = { reports: own.length, fired: [...fired.values()].sort(byId), notFired };
-  }
-  if (expected && !(expected.container in out)) out[expected.container] = { reports: 0, hint: TAG_REPORTER_HINT };
+  if (expected && !(expected.container in out)) out[expected.container] = { reports: 0, hint: TAG_REPORTER_HINT, side: 'web' };
   return Object.keys(out).length ? out : undefined;
 }
