@@ -139,7 +139,7 @@ export interface FiredTag {
   statuses: Record<string, number>;
 }
 
-export type TagSide = 'web' | 'server';
+export type TagSide = TagReport['side'];
 
 /** A web entry is keyed by the container ID, a server entry by `<container>/server`. */
 export type TagsContainerSummary =
