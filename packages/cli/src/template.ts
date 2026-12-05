@@ -1,4 +1,4 @@
-import { PACKAGE_TEMPLATE_FILE, readWebTagReporterTemplate } from '@tagreeve/recorder';
+import { PACKAGE_SERVER_TEMPLATE_FILE, PACKAGE_TEMPLATE_FILE, readServerTagReporterTemplate, readWebTagReporterTemplate } from '@tagreeve/recorder';
 import type { Io } from './run.ts';
 
 const WEB_STEPS = [
@@ -27,7 +27,32 @@ export function webTemplateJson(): object {
   };
 }
 
-export function templateCommand(io: Io, json: boolean): number {
-  io.stdout(json ? `${JSON.stringify(webTemplateJson(), null, 2)}\n` : readWebTagReporterTemplate());
+const SERVER_STEPS = [
+  'In a GTM server container workspace, import the text in "template" as a custom tag template.',
+  'Add one tag of that type with the trigger in "setup.trigger" (All events).',
+  'Never publish the version.',
+  'The server container config is a secret. Do not print it, and do not keep it in your transcript.',
+  'Run Tagreeve with --server-container and --server-container-config set to a config built from the workspace preview environment, as "Test an unpublished workspace" in docs/guide/server-container.md says. The live config serves the published version, which does not have the tag.',
+  'Check that tags[<container>/server].reports in the --json output is greater than 0. No such entry means the install failed.',
+];
+
+export function serverTemplateJson(): object {
+  return {
+    templateVersion: 1,
+    name: 'server',
+    fileName: PACKAGE_SERVER_TEMPLATE_FILE,
+    template: readServerTagReporterTemplate(),
+    setup: {
+      trigger: { type: 'allEvents' },
+      publish: false,
+    },
+    steps: SERVER_STEPS,
+  };
+}
+
+export function templateCommand(io: Io, name: 'web' | 'server', json: boolean): number {
+  const server = name === 'server';
+  const text = server ? readServerTagReporterTemplate() : readWebTagReporterTemplate();
+  io.stdout(json ? `${JSON.stringify(server ? serverTemplateJson() : webTemplateJson(), null, 2)}\n` : text);
   return 0;
 }
