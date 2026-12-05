@@ -12,6 +12,10 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
       if (bundle.missing) throw new Error('The web tag reporter template is missing from this install.');
       return original.readWebTagReporterTemplate();
     },
+    readServerTagReporterTemplate: () => {
+      if (bundle.missing) throw new Error('The server tag reporter template is missing from this install.');
+      return original.readServerTagReporterTemplate();
+    },
   };
 });
 
@@ -60,7 +64,7 @@ test('template web --json holds the template and the setup', async () => {
   expect(json.steps.some((step) => /never publish/i.test(step))).toBe(true);
 });
 
-test.each([[['template']], [['template', 'server']], [['template', 'web', '--html', 'x']], [['template', 'web', 'extra']]])('%j exits 2', async (argv) => {
+test.each([[['template']], [['template', 'FAKE-NAME']], [['template', 'server', 'extra']], [['template', 'server', '--site', 'https://x.example']], [['template', 'web', '--html', 'x']], [['template', 'web', 'extra']]])('%j exits 2', async (argv) => {
   const { code, out, err } = await run(argv);
   expect(code).toBe(2);
   expect(out).toBe('');
@@ -89,14 +93,41 @@ test('template web --json holds no GTM ID, auth value or record ID outside the t
 test('template with an unknown name does not echo it', async () => {
   const { code, err } = await run(['template', 'FAKE-NAME']);
   expect(code).toBe(2);
-  expect(err).toContain('web is the only name');
+  expect(err).toContain('The names are web and server');
   expect(err).not.toContain('FAKE-NAME');
 });
 
-test.each([[['template', 'web']], [['template', 'web', '--json']]])('%j with the bundled template missing exits 2 and prints no template', async (argv) => {
+test.each([[['template', 'web']], [['template', 'web', '--json']], [['template', 'server']], [['template', 'server', '--json']]])('%j with the bundled template missing exits 2 and prints no template', async (argv) => {
   bundle.missing = true;
   const { code, out, err } = await run(argv);
   expect(code).toBe(2);
   expect(out).toBe('');
   expect(err).toContain('missing from this install');
+});
+
+test('template server prints the file byte for byte', async () => {
+  const { code, out, err } = await run(['template', 'server']);
+  expect(code).toBe(0);
+  expect(err).toBe('');
+  expect(out).toBe(readFileSync(new URL('../../recorder/src/gtm-templates/server-tag-reporter.tpl', import.meta.url), 'utf8'));
+});
+
+test('template server --json holds the template and the setup', async () => {
+  const { code, out } = await run(['template', 'server', '--json']);
+  expect(code).toBe(0);
+  const json = JSON.parse(out) as { template: string; steps: string[]; setup: object } & Record<string, unknown>;
+  expect(Object.keys(json).sort()).toEqual(['fileName', 'name', 'setup', 'steps', 'template', 'templateVersion']);
+  expect(json).toMatchObject({ templateVersion: 1, name: 'server', fileName: 'tagreeve-server-tag-reporter.tpl' });
+  expect(json.setup).toEqual({ trigger: { type: 'allEvents' }, publish: false });
+  const { template, ...rest } = json;
+  expect(template).toContain('GTM-PWTEST1');
+  expect(JSON.stringify(rest)).not.toMatch(/GTM-|gtmAuth|(run|rec|tag|hit|step)_[0-9a-z]+/);
+  const steps = json.steps;
+  expect(steps.some((s) => /import/i.test(s) && /server container/i.test(s))).toBe(true);
+  expect(steps.some((s) => s.includes('All events'))).toBe(true);
+  expect(steps.some((s) => /never publish/i.test(s))).toBe(true);
+  expect(steps.some((s) => s.includes('--server-container'))).toBe(true);
+  expect(steps.at(-1)).toContain('tags[<container>/server].reports');
+  expect(steps.at(-1)).toContain('greater than 0');
+  expect(steps.some((s) => /secret/.test(s) && /config/i.test(s))).toBe(true);
 });
