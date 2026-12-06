@@ -1260,11 +1260,41 @@ describe('gcd letters in diffShapes', () => {
     expect(d.gcdLetters).toEqual([]);
   });
 
-  test('the related split (p x1, then q x1 and r x1) keeps drift with a gcd entry', () => {
-    const d = diffShapes(side([P, 1]), side([Q, 1], [R, 1]));
-    expect(d.drift).toBe(true);
-    expect(d.added).toHaveLength(1);
+  test.each([
+    ['q first', [[Q, 1], [R, 1]]],
+    ['r first', [[R, 1], [Q, 1]]],
+  ] as Array<[string, Array<[string, number]>]>)('the related split (p x1, then q x1 and r x1, %s) is a gcd entry and a count change, not drift', (_name, news) => {
+    const d = diffShapes(side([P, 1]), side(...news));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
     expect(d.gcdLetters).toHaveLength(1);
+    expect(d.countChanges).toHaveLength(1);
+    const c = d.countChanges[0]!;
+    expect([c.a, c.b]).toEqual([1, 2]);
+    expect(c.consent.gcd).not.toBe(d.gcdLetters[0]!.b);
+  });
+
+  test('a split of p x3 into q x1 and r x1 gives cumulative count lines and no drift', () => {
+    const d = diffShapes(side([P, 3]), side([Q, 1], [R, 1]));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
+    expect(d.countChanges.map((c) => [c.a, c.b])).toEqual([[3, 1], [3, 2]]);
+  });
+
+  test('a split is not drift when the gone tuple first pairs with a tuple the run keeps', () => {
+    const d = diffShapes(side([P, 1], [R, 1]), side([R, 2], [Q, 1]));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
+  });
+
+  test('a split is not drift when one new tuple takes a kept surplus hit and a gone tuple', () => {
+    const S = '13q3p3p2p5l1';
+    const d = diffShapes(side([P, 2], [Q, 1]), side([P, 1], [R, 2], [S, 1]));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
+  });
+
+  test('each gone tuple is credited only with the hits it gave', () => {
+    const S = '13q3p3p2p5l1';
+    const d = diffShapes(side([P, 1], [R, 1], [S, 1]), side([S, 3], [Q, 1]));
+    expect(d).toMatchObject({ drift: false, added: [], removed: [] });
+    expect(d.countChanges.map((c) => [c.consent.gcd, c.a, c.b])).toEqual([[S, 1, 3], [Q, 1, 2]]);
   });
 
   test.each([

@@ -660,6 +660,19 @@ test('a gcd split with a count change is not drift, for both shapes', () => {
   }
 });
 
+test('a gcd split into two new tuples is not drift', () => {
+  const p = '13p3p3p2p5l1';
+  const q = '13q3q3q2q5l1';
+  const r = '13p3q3q2q5l1';
+  const result = compareBaseline(buildBaseline(gcdHits([p]), false), gcdHits([q, r]));
+  expect(result).toMatchObject({ drift: false, added: 0, removed: 0, countChanges: 1 });
+  expect(result.warnings).toHaveLength(1);
+  expect([q, r].map((to) => `gcd letters changed for ga4 view_product [epoch denied]: ${p} -> ${to} (same consent state). This is not drift.`)).toContain(result.warnings[0]);
+  const counts = result.changes.filter((c) => c.startsWith('count '));
+  expect(counts).toHaveLength(1);
+  expect(counts[0]).toMatch(/ \(not drift\)$/);
+});
+
 test('a gcd change from p to t is still drift and gives no gcd-letters warning', () => {
   const result = compareBaseline(buildBaseline(gcdRun('13p3p3p2p5l1'), false), gcdRun('13t3p3p2p5l1'));
   expect(result).toMatchObject({ drift: true, added: 1, removed: 1 });
