@@ -509,12 +509,16 @@ describe('server container hits', () => {
 
   test('the tag report notes have their texts', () => {
     const noReports = result('tag: GA4', false, { severity: 'warn', note: 'noTagReports' });
+    const noServer = result('tag: GA4', false, { severity: 'warn', note: 'noServerTagReports' });
     const noName = result('tag: GA4', false, { severity: 'warn', note: 'tagNameUnknown' });
-    const model = buildReportModel(records({ results: [noReports, noName] }));
+    const model = buildReportModel(records({ results: [noReports, noName, noServer] }));
     expect(model.expectations[0]!.note).toBe('cannot evaluate: no tag report from this container. For web tags, install the reporter and run with --gtm-override: tagreeve template web --json');
     expect(model.expectations[0]!.note).toContain(TAG_REPORTER_HINT);
-    expect(model.expectations.map((e) => e.status)).toEqual(['CANNOT EVALUATE', 'CANNOT EVALUATE']);
+    expect(model.expectations.map((e) => e.status)).toEqual(['CANNOT EVALUATE', 'CANNOT EVALUATE', 'CANNOT EVALUATE']);
     expect(model.expectations[1]!.note).toBe('cannot evaluate: the tag has no name in its report or in expectedTags');
+    expect(model.expectations[2]!.note).toContain('tagreeve template server --json');
+    expect(model.expectations[2]!.note).toContain('--server-container');
+    expect(model.expectations[2]!.note).not.toContain('--gtm-override');
   });
 
   test('an unlinked hit named in the evidence of a failed exact leak is not marked as a leak', () => {

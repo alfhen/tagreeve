@@ -1,6 +1,6 @@
 import type { ConsentEpoch, ConsentState, Flag, FlagRoute, Hit, Result, ResultNote, RunRecords } from '@tagreeve/core';
 import { guardFieldName, identifierClass, identifierSignal } from '@tagreeve/decoders';
-import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, hasNotJudgedNote, TAG_REPORTER_HINT } from '@tagreeve/expect';
+import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, hasNotJudgedNote, TAG_REPORTER_HINT, SERVER_TAG_REPORTER_HINT } from '@tagreeve/expect';
 
 export type Mark = 'full' | 'ping' | 'nothing' | 'leak' | 'unchecked' | 'mixed' | 'early';
 export type EpochLabel = ConsentEpoch['label'] | 'unlinked';
@@ -113,10 +113,11 @@ export const NOTE_TEXT: Record<ResultNote, string> = {
   serverSendUnlinked: 'cannot evaluate: a server container hit has no link to a browser hit, so no consent state applies',
   serverContainerRejected: 'cannot evaluate: the server container rejected most browser requests',
   noTagReports: `cannot evaluate: no tag report from this container. For web tags, install the reporter and run with --gtm-override: ${TAG_REPORTER_HINT}`,
+  noServerTagReports: `cannot evaluate: no server tag report from this container. Install the server reporter and run with --server-container: ${SERVER_TAG_REPORTER_HINT}`,
   tagNameUnknown: 'cannot evaluate: the tag has no name in its report or in expectedTags',
 };
 
-const CANNOT_EVALUATE_NOTES: readonly ResultNote[] = ['cannotEvaluateBody', 'fieldsNotRecorded', 'serverSendUnlinked', 'serverContainerRejected', 'noTagReports', 'tagNameUnknown'];
+const CANNOT_EVALUATE_NOTES: readonly ResultNote[] = ['cannotEvaluateBody', 'fieldsNotRecorded', 'serverSendUnlinked', 'serverContainerRejected', 'noTagReports', 'noServerTagReports', 'tagNameUnknown'];
 
 const WORST_FIRST: Mark[] = ['leak', 'unchecked', 'mixed', 'early', 'full', 'ping'];
 const CONSENT_FIELDS: (keyof ConsentState)[] = ['analytics', 'ads', 'adUserData', 'adPersonalization'];

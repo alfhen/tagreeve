@@ -280,7 +280,7 @@ expect:
 
 - `tag` holds exactly one of `id` or `name`. `name` is a tag name or a glob. Optional keys: `container` (a container ID), `event` (the `dataLayer` event name, or a glob), `status` (one status or a list of `success`, `failure`, `exception` or `timeout`; any other value exits 2) and `side` (`web` or `server`; default both). Without `status`, any status matches, so a tag that sent data and then failed still counts. A number `id` in the rule, such as `id: 13`, is read as its decimal string and matches tag `13`.
 - The entry takes `count`, `after` and `from`, and nothing else. `before` and `in` are scenario errors: consent scopes on tag rules are not built.
-- A rule with no report for its container and side cannot be evaluated. It fails with `note: noTagReports` and never passes. That includes a page without the reporter and a run from before record version 5. The text note says to install the reporter and run with `--gtm-override`, for web tags. The HTML report shows this result as CANNOT EVALUATE, not FAIL.
+- A rule with no report for its container and side cannot be evaluated. It fails with `note: noTagReports` and never passes. That includes a page without the reporter and a run from before record version 5. The text note says to install the reporter and run with `--gtm-override`, for web tags. A rule with `side: server` and no server report fails with `note: noServerTagReports` instead. Its text says to install the server reporter with `tagreeve template server --json` and run with `--server-container`. The HTML report shows this result as CANNOT EVALUATE, not FAIL.
 - A name pattern needs a name. A tag's name is the one in the report, else the one in the override file's `expectedTags` for that container. If a tag has neither and the verdict depends on it, the rule cannot be evaluated and fails with `note: tagNameUnknown`. The HTML report shows it as CANNOT EVALUATE too.
 - Names are shown through the value guard: an email or phone in a tag name reads `(other)`. So does a name with a hex or digest token, also when `.`, `_`, `+`, a bracket or a quote joins it to a word (`thanks_<32 hex>`). A plain name such as `GA4 page_view` is shown as it is.
 - "Did not fire" does not fail a run. `notFired` in `tags` lists the expected tags with no entry in a web report. Use a `must` rule to fail on one tag. A full tag list holds tags that a given scenario never triggers, and a report lost at a navigation looks the same as a tag that did not fire.
@@ -517,7 +517,7 @@ Sets up the folders in the current directory. It makes `tagreeve/scenarios/` and
 
 ### `tagreeve template web`
 
-Prints the GTM template of the web tag reporter to stdout, byte for byte, and exits 0. It needs no network, and Tagreeve never calls the GTM API. You import the template in a GTM workspace yourself, or an agent does it with its own GTM access. An unknown name (the message does not repeat it; `web` is the only name), no name, an extra argument, or any option other than `--json` exits 2 with usage. `--help` and `-h` exit 0, and a bare `--` ends the options.
+Prints the GTM template of the web tag reporter to stdout, byte for byte, and exits 0. It needs no network, and Tagreeve never calls the GTM API. You import the template in a GTM workspace yourself, or an agent does it with its own GTM access. An unknown name (the message does not repeat it and names `web` and `server`), no name, an extra argument, or any option other than `--json` exits 2 with usage. `--help` and `-h` exit 0, and a bare `--` ends the options.
 
 `--json` prints one object for an agent:
 
@@ -538,6 +538,28 @@ Prints the GTM template of the web tag reporter to stdout, byte for byte, and ex
 ```
 
 `steps` are short imperative sentences in order: import the template in a workspace, add one tag of that type with the trigger and consent above, turn on "Include tag name" with the key `name` in each tag's Additional Tag Metadata (or list the names in `expectedTags`), never publish the version, run with `--gtm-override`, and check that `tags[<container>].reports` in the `--json` output is greater than 0. An entry with `reports: 0` and a `hint` means the install failed. One step says the `--gtm-override` file holds `gtmAuth`, a secret the agent must not print or keep in its transcript. `templateVersion` is the version of the shape of this object. The `setup` labels (`customEvent`, `noAdditionalConsentRequired`) describe the setup and are not GTM API values. `publish` is always `false`. Outside `template`, the object holds no GTM container ID, no `gtmAuth` value and no run or record ID. In `template`, the only GTM ID is the fake `GTM-PWTEST1`.
+
+### `tagreeve template server`
+
+Prints the GTM template of the server tag reporter to stdout, byte for byte, and exits 0. You import it in a server container workspace yourself, or an agent does it with its own GTM access. Tagreeve never calls the GTM API. The exit codes and the rules for names and options are those of `template web`.
+
+`--json` prints one object for an agent:
+
+```json
+{
+  "templateVersion": 1,
+  "name": "server",
+  "fileName": "tagreeve-server-tag-reporter.tpl",
+  "template": "<the .tpl text>",
+  "setup": {
+    "trigger": { "type": "allEvents" },
+    "publish": false
+  },
+  "steps": ["…"]
+}
+```
+
+`steps` are short imperative sentences in order: import the template in a server container workspace, add one tag of that type with the trigger All events, never publish the version, run with `--server-container` and a `--server-container-config` built from the workspace preview environment (see [Test an unpublished workspace](guide/server-container.md#test-an-unpublished-workspace); the live config serves the published version, which does not have the tag), and check that `tags[<container>/server].reports` in the `--json` output is greater than 0. No such entry means the install failed. One step says the server container config is a secret the agent must not print or keep in its transcript. `setup` has no consent setting. `publish` is always `false`.
 
 ### `tagreeve install-browser`
 

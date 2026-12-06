@@ -54,8 +54,12 @@ test('other commands', () => {
   expect(parseCli(['template', 'web'])).toEqual({ command: 'template', name: 'web', json: false });
   expect(parseCli(['template', 'web', '--json'])).toEqual({ command: 'template', name: 'web', json: true });
   expect(() => parseCli(['template'])).toThrow('template needs a name');
-  expect(() => parseCli(['template', 'server'])).toThrow('Unknown template name. web is the only name.');
-  expect(() => parseCli(['template', 'FAKE-NAME'])).toThrow(/^(?!.*FAKE-NAME)/);
+  expect(parseCli(['template', 'server'])).toEqual({ command: 'template', name: 'server', json: false });
+  expect(parseCli(['template', 'server', '--json'])).toEqual({ command: 'template', name: 'server', json: true });
+  expect(() => parseCli(['template', 'FAKE-NAME'])).toThrow(/^(?!.*FAKE-NAME).*web.*server/);
+  expect(() => parseCli(['template'])).toThrow(/web.*server/);
+  expect(() => parseCli(['template', 'server', 'x'])).toThrow('template server takes no further arguments.');
+  expect(() => parseCli(['template', 'server', '--site', 'https://x.example'])).toThrow('template does not take --site');
   expect(() => parseCli(['template', 'web', 'x'])).toThrow('template web takes no further arguments.');
   expect(() => parseCli(['template', 'web', '--site', 'https://x.example'])).toThrow('template does not take --site');
   expect(parseCli([])).toEqual({ command: 'help' });
