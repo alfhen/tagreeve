@@ -437,7 +437,20 @@ describe('stand-in container running the server tag reporter template', () => {
     await until(() => errorSpy.mock.calls.some((call) => String(call[0]).startsWith('Template refused')));
     const refused = errorSpy.mock.calls.map((call) => String(call[0])).find((line) => line.startsWith('Template refused'));
     expect(refused).toContain('sendHttpRequest');
-    expect(refused).toContain('send_http');
+    expect(refused).toContain('not granted');
     expect(reports).toEqual([]);
+  });
+
+  it('refuses a template whose read_request permission does not grant header access, and sends no report', async () => {
+    const shipped = readServerTagReporterTemplate();
+    const altered = shipped.replace('{"key": "headersAllowed", "value": {"type": 8, "boolean": true}}', '{"key": "headersAllowed", "value": {"type": 8, "boolean": false}}');
+    expect(altered).not.toBe(shipped);
+    const origin = await startReporting(altered);
+    await hit(origin, OPT_IN, { 'x-tagreeve': '1' });
+    await until(() => vendorCalls.length === 3);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(reports).toEqual([]);
+    const lines = errorSpy.mock.calls.map((call) => String(call[0]));
+    expect(lines.some((line) => line.startsWith('Template refused'))).toBe(true);
   });
 });

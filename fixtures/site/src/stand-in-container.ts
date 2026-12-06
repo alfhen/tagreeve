@@ -6,7 +6,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 import { readServerTagReporterTemplate, readTemplateSections } from '../../../packages/recorder/src/gtm-templates/tpl.ts';
-import type { TemplatePermission } from '../../../packages/recorder/src/gtm-templates/tpl.ts';
+import { runSandbox } from '../../../packages/recorder/src/gtm-templates/sandbox.test-helper.ts';
 
 export const FIXTURE_AUTH = 'pw-fixture-auth';
 export const FIXTURE_PINTEREST_TOKEN = 'pw-fixture-pinterest-token';
@@ -39,17 +39,6 @@ interface Reply {
   readonly status: number;
   readonly body: string;
 }
-
-// The permission that guards each sandboxed API of a server template, as in GTM. The OPEN_APIS need none.
-const API_PERMISSION: Record<string, string> = {
-  addEventCallback: 'read_event_metadata',
-  getClientName: 'read_container_data',
-  getContainerVersion: 'read_container_data',
-  getEventData: 'read_event_data',
-  getRequestHeader: 'read_request',
-  sendHttpRequest: 'send_http',
-};
-const OPEN_APIS = new Set(['JSON', 'makeString']);
 
 export interface StandInOptions {
   readonly socketTimeoutMs?: number;
@@ -256,60 +245,37 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
 
 
   /**
-   * Runs the template text in a sandbox of the server APIs, as the container does after its tags. Each API is granted only
-   * what the template's permissions declare, so a template that asks for more than it declares fails here too.
+   * Runs the template text in the same sandbox and permission check as the T110 unit tests, as the container does after its tags.
    * The event data holds the hit's event name and ID only. The report is sent through the proxy, as `sendHttpRequest` would.
    */
   async function runTemplate(fields: HitFields, requestHeaders: http.IncomingHttpHeaders): Promise<void> {
     const { sandboxedJs, permissions } = readTemplateSections(options.template ?? readServerTagReporterTemplate());
-    const granted = new Map<string, TemplatePermission>(permissions.map((p) => [p.id, p]));
-    const callbacks: Array<(container: string, eventData: unknown) => void> = [];
-    const sends: Promise<unknown>[] = [];
-    const eventData: Record<string, string> = { event_name: fields.eventName, event_id: fields.eventId };
-    const allowed = (api: string, key?: string): void => {
-      if (OPEN_APIS.has(api)) return;
-      const id = API_PERMISSION[api];
-      const permission = id === undefined ? undefined : granted.get(id);
-      if (!permission) throw new Error(`${api} needs the ${id} permission, which the template does not declare`);
-      if (key !== undefined && !permission.keys.includes(key)) throw new Error(`${api} has no ${id} permission for ${key}`);
-    };
-    const apis: Record<string, unknown> = {
-      addEventCallback: (callback: (container: string, data: unknown) => void) => callbacks.push(callback),
-      getClientName: () => REPORT_CLIENT,
-      getContainerVersion: () => ({ containerId: REPORT_CONTAINER, version: 1 }),
-      getEventData: (key: string) => {
-        allowed('getEventData', key);
-        return eventData[key];
-      },
-      getRequestHeader: (name: string) => {
-        allowed('getRequestHeader', name.toLowerCase());
-        const value = requestHeaders[name.toLowerCase()];
-        return Array.isArray(value) ? value[0] : value;
-      },
-      sendHttpRequest: (url: string, sendOptions: { method?: string; headers?: Record<string, string> } = {}, body?: string) => {
-        allowed('sendHttpRequest', url);
-        const sent = viaProxy(sendOptions.method ?? 'GET', url, body, sendOptions.headers).catch((error: unknown) => {
-          console.error(`Report failed: ${error instanceof Error ? error.message : String(error)}`);
-        });
-        sends.push(sent);
-        return sent;
-      },
-      JSON,
-      makeString: (value: unknown) => (value === null || value === undefined ? '' : String(value)),
-    };
-    const require = (name: string): unknown => {
-      allowed(name);
-      return apis[name];
-    };
-    const data = { nameKey: 'name', gtmOnSuccess: () => {}, gtmOnFailure: () => {} };
+    const headers: Record<string, string> = {};
+    for (const [name, value] of Object.entries(requestHeaders)) {
+      const first = Array.isArray(value) ? value[0] : value;
+      if (first !== undefined) headers[name.toLowerCase()] = first;
+    }
     try {
-      new Function('require', 'data', sandboxedJs)(require, data);
+      const run = runSandbox(sandboxedJs, permissions, {
+        data: { nameKey: 'name' },
+        headers,
+        eventData: { event_name: fields.eventName, event_id: fields.eventId },
+        clientName: REPORT_CLIENT,
+        containerVersion: { containerId: REPORT_CONTAINER, version: 1 },
+      });
       // The container calls the event callbacks after every tag of the event has run.
-      for (const callback of callbacks) callback(REPORT_CONTAINER, { tags: REPORT_TAGS.map((tag) => ({ ...tag })) });
+      run.fireEvent(REPORT_CONTAINER, { tags: REPORT_TAGS.map((tag) => ({ ...tag })) });
+      await Promise.all(
+        run.requests.map((request) => {
+          const sendOptions = (request.options ?? {}) as { method?: string; headers?: Record<string, string> };
+          return viaProxy(sendOptions.method ?? 'GET', request.url, request.body as string | undefined, sendOptions.headers).catch((error: unknown) => {
+            console.error(`Report failed: ${error instanceof Error ? error.message : String(error)}`);
+          });
+        }),
+      );
     } catch (error) {
       console.error(`Template refused: ${error instanceof Error ? error.message : String(error)}`);
     }
-    await Promise.all(sends);
   }
 
   async function handleHit(fields: HitFields, requestHeaders: http.IncomingHttpHeaders): Promise<void> {
