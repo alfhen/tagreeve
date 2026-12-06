@@ -63,14 +63,14 @@ A server container can report its tags too. This works only with the [local serv
 
 1. Run `tagreeve template server --json` and read the object. It has `template`, `fileName`, `setup` and `steps`, as for the web reporter. Without `--json`, `tagreeve template server` prints the `.tpl` text.
 2. In a workspace of your server container, import `template` as a custom tag template, and add one tag of that type with the trigger All events. Do not publish.
-3. In each server tag's Additional Tag Metadata, turn on "Include tag name" with the key `name`. Without it, server tags have IDs and no names, and a `tag` rule by name with `side: server` cannot be checked.
+3. In each server tag's Additional Tag Metadata, turn on "Include tag name" with the key `name`. Without it, server tags have IDs and no names. A `tag` rule by name with `side: server` then works only when the run's `expectedTags` names that tag for the same container ID.
 4. Test the workspace with a config built from its preview environment, as in [Test an unpublished workspace](./server-container.md#test-an-unpublished-workspace). The live config serves the published version, which has no reporter.
 5. Run with `--server-container`. Tagreeve adds the header `x-tagreeve: 1` to each request it sends to the container, and the template reports only for those requests.
 6. Check the install. The entry key is the ID of your server container plus `/server`, which can differ from your web container ID. Read `tags["GTM-PWTEST1/server"].reports` in the `--json` output. It must be greater than 0. No such entry means no report arrived: check the install, and check that the scenario sends a request to the container.
 
-A report holds the event name, the client name, the container ID and the status of each tag that ran. It holds no event data and no consent state. The summary shows it as its own line, `Tags GTM-PWTEST1/server`, and a `tag` rule with `side: server` reads it.
+A report holds the event name, the client name, the container ID and version, and for each tag that ran its ID, status, execution time and name. It holds no event data and no consent state. The summary shows it as its own line, `Tags GTM-PWTEST1/server`, and a `tag` rule with `side: server` reads it.
 
-The `x-tagreeve` header is not a secret and not authentication. Any caller can send it. It only tells the template that the request comes from a Tagreeve run.
+The `x-tagreeve` header is not a secret and not authentication. Any caller can send it. It only tells the template to report.
 
 ## Read the result
 
