@@ -124,6 +124,50 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.11.0-rc.1', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const rc = sectionOf('0.11.0-rc.1');
+    const partOf = (heading: string) => {
+      const start = rc.indexOf(`### ${heading}\n`);
+      const end = rc.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : rc.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.11.0-rc.1 section above 0.10.3 with the @next install line', () => {
+      expect(rc).not.toBe('');
+      expect(text.indexOf('## 0.11.0-rc.1\n')).toBeLessThan(text.indexOf('## 0.10.3\n'));
+      expect(rc).toContain('`npm i -g tagreeve@next`');
+    });
+
+    it('names the four issues of the release in the adds and fixes parts', () => {
+      const body = partOf('What 0.11.0-rc.1 adds') + partOf('Fixes in 0.11.0-rc.1');
+      for (const issue of ['#1722', '#1599', '#1485', '#1608']) expect(body).toContain(issue);
+    });
+
+    it('has an Upgrading from 0.10 part with the command form and the server image note', () => {
+      const upgrading = partOf('Upgrading from 0.10');
+      expect(upgrading).toContain('`tagreeve template server');
+      expect(upgrading).toContain('`tagreeve server-container build`');
+    });
+
+    it('says the server reporter is not field-tested', () => {
+      expect(rc).toContain('not field-tested');
+      expect(partOf('Known in 0.11.0-rc.1')).toContain('not field-tested');
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.11.0-rc.1')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.11.0-rc.1', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.11.0-rc.1')!))).toBe(false);
+    });
+  });
+
   describe('0.10.3', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);

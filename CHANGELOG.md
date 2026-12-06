@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.11.0-rc.1
+
+`npm i -g tagreeve@next` installs this release candidate. 0.11.0-rc.1 adds the server tag reporter and fixes three open bugs. It adds one command form, `tagreeve template server`, and a `side` field on each entry of the `tags` summary. The record stays at schema version 5. A 0.10 record reads as before. **The server reporter is not field-tested against a real server container yet.** The code is tested against the documented sGTM API and the stand-in container only. The rc field test answers the open checks in design §8.3.
+
+### What 0.11.0-rc.1 adds
+
+- `tagreeve template server` prints the server tag reporter template, a GTM template file you import into your own server container. It never installs or publishes anything. The template sends a report only when the request carries the `x-tagreeve` marker header, which the recorder adds to every request it sends to the local container. A template published to a real server container by mistake sends nothing for real visitors. The marker is not authentication: anyone can send the header, and it holds no secret (#1722, #1727, #1730).
+- The report goes to a reserved host, `collector.tagreeve.invalid`, that does not resolve. The recording proxy of `--server-container` answers it with 204, reads it as a server tag report and records it as a `TagReport` with side `server` and the name of the client. It is not recorded as a request and never flagged `unknownDestination`. A bad body becomes an `invalidReport` with no payload. The report holds the status of each server tag, and no event data and no consent state (#1722, #1729).
+- The `tags` summary has one entry per container and side. A server entry has the key `<container>/server`. Its `notFired` is `null`, because the server reporter has no list of expected tags (#1722, #1728).
+- A `tag` rule with `side: server` that finds no server report in the run now says so with the note `noServerTagReports`, and the text names `tagreeve template server`. The note covers a template that is not installed and a server tag that sent no report (#1722, #1730).
+- The guides `docs/guide/tag-reports.md` and `docs/guide/server-container.md` and design §8.3 describe the server reporter, how to install its template and what it cannot tell you (#1722, #1732).
+
+### Fixes in 0.11.0-rc.1
+
+- A gcd letter split with a second new tuple is no longer drift. A split like `p x1` becoming `q x1` plus `r x1` is a gcd-letter change plus a count change. `diff` and `run --baseline` no longer report it as drift, and the gcd note stays (#1599, #1726).
+- Vendor names come from one table in `@tagreeve/core`. The hash messages name each vendor in full, so "the Conversions API" now reads "Meta Conversions API" (#1485, #1724).
+- A push that an embedded frame makes and then navigates at once is kept with the document it was made in. It now counts as one unload gap, with the push as the evidence. A run on a busy machine that lost the `unloadGap` warning has it now (#1608, #1725).
+
+### Upgrading from 0.10
+
+- **One new command form, `tagreeve template server [--json]`.** `tagreeve template web` is unchanged. `tagreeve template` with no name still exits 2.
+- **A `side` field on each `tags` entry.** In `--json` and in the summary, a web entry keeps its key and gets `side: "web"`. A server entry has the key `<container>/server`. A script that reads every key of `tags` as a container ID sees the new key on a run with server reports.
+- **A new result note, `noServerTagReports`.** A `tag` rule with `side: server` that finds no server report in the run reports it. The record stays at schema version 5.
+- **Hash messages use the full vendor names.** A message that read "the Conversions API" now reads "Meta Conversions API". A script that matches that text changes.
+- **A gcd split with a count change is not drift.** A `run --baseline` that reported drift and exited 1 for `p x1` becoming `q x1` plus `r x1` now has no drift and exits 0. It still prints the gcd note.
+- **The `unloadGap` flag can appear where it was lost.** A run that lost the warning on a busy machine now has it.
+- **The recorder adds the `x-tagreeve` header to every request it sends to the local container.** A server container run with `--server-container` sees it. A container with a template that reads request headers can read it.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.11.0-rc.1
+
+The issues still open that you can meet are those in 0.9.2 and the limits in 0.10.0-rc.1 below. In addition:
+
+- The server reporter is not field-tested against a real server container. Whether the reserved host reaches the recording proxy, what the server `addEventCallback` reports in `tags[]`, what `getClientName` returns, and whether the marker header is readable in the template are the open checks of design §8.3. A wrong answer changes the template, not the record.
+- A report can arrive after the close wait. The recorder stops waiting after 1 s with no container call, and after 5 s in all at most. A tag that finishes later is not reported, and a `tag` rule with `side: server` then says `cannot evaluate` or fails on a missing tag.
+- A server tag that sends no report looks the same as a template that is not installed.
+- `tag` rules with `side: server` are the only "did not fire" check for server tags. There is no server `expectedTags` input and no server `notFired` list.
+- The report holds no consent state and no event data.
+
 ## 0.10.3
 
 `npm i -g tagreeve` installs this release. 0.10.3 is a patch release after 0.10.2. It fixes #1717 from the 0.10.1 field test. It has no new command, option, check or record field. The record stays at schema version 5. A 0.10.2 record reads as before.
