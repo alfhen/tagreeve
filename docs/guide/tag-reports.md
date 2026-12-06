@@ -57,6 +57,21 @@ The same steps work in the GTM web interface.
 6. Find the environment ID and the auth value in the dialog that shows both for your workspace's preview environment. The exact dialog and its wording are unverified, so check them in your own GTM. Put the values in `workspace-override.json` as in the agent steps, outside the repository and with mode 0600 (see [project layout](./project-layout.md#what-stays-outside-the-repo)).
 7. Run with `--gtm-override` and read the `Tags` line of the summary.
 
+## The server reporter
+
+A server container can report its tags too. This works only with the [local server container](./server-container.md), because the report goes to Tagreeve's recording proxy on your machine. A remote server container cannot reach it.
+
+1. Run `tagreeve template server --json` and read the object. It has `template`, `fileName`, `setup` and `steps`, as for the web reporter. Without `--json`, `tagreeve template server` prints the `.tpl` text.
+2. In a workspace of your server container, import `template` as a custom tag template, and add one tag of that type with the trigger All events. Do not publish.
+3. In each server tag's Additional Tag Metadata, turn on "Include tag name" with the key `name`. Without it, server tags have IDs and no names. A `tag` rule by name with `side: server` then works only when the run's `expectedTags` names that tag for the same container ID.
+4. Test the workspace with a config built from its preview environment, as in [Test an unpublished workspace](./server-container.md#test-an-unpublished-workspace). The live config serves the published version, which has no reporter.
+5. Run with `--server-container`. Tagreeve adds the header `x-tagreeve: 1` to each request it sends to the container, and the template reports only for those requests.
+6. Check the install. The entry key is the ID of your server container plus `/server`, which can differ from your web container ID. Read `tags["GTM-PWTEST1/server"].reports` in the `--json` output. It must be greater than 0. No such entry means no report arrived: check the install, and check that the scenario sends a request to the container.
+
+A report holds the event name, the client name, the container ID and version, and for each tag that ran its ID, status, execution time and name. It holds no event data and no consent state. The summary shows it as its own line, `Tags GTM-PWTEST1/server`, and a `tag` rule with `side: server` reads it.
+
+The `x-tagreeve` header is not a secret and not authentication. Any caller can send it. It only tells the template to report.
+
 ## Read the result
 
 The text summary has one `Tags` line for each container and side. A server report has its own line, `Tags GTM-PWTEST1/server: …`. For example:
@@ -117,7 +132,10 @@ A rule with no report for its container cannot be evaluated. It fails with `noTa
 - The reporter is a tag too. In the 0.6.0-rc.2 field test on one store, its own entry showed in `tags[]` once for each event. It has no name unless its own Additional Tag Metadata sets one. Tagreeve does not filter it out, because a filter by name would also hide a user tag with that name.
 - A report is whatever the page function receives. Any script on the page can call `tagreeveTagReport` in the test browser, so a hostile page could forge a report. Use reports to check your own container, not to audit a site you do not control.
 - Only tags that fired appear. A tag that GTM blocked by trigger or consent leaves no entry.
-- Reports from the server container are not built. A preview-environment config for the server container is covered in [Run your server container locally](./server-container.md).
+- A server report lists only the tags that ran. It has no list of server tags that did not run, and the server entry has `notFired: null`. `expectedTags` gives no such list for it. It only fills in a missing tag name when its container ID matches the report's.
+- A server report has no event data and no consent state. It cannot show what a server tag sent. The recorded vendor calls of the container show that (see [Run your server container locally](./server-container.md)).
+- The `x-tagreeve` header is not a secret and not authentication. A report proves only that the request carried it.
+- Real sGTM behaviour is not yet tested. The tests use a stand-in container. Open points are the client name each client gives, whether the event callback runs after the last tag in every case, and whether the container reaches the proxy for the report path. Check your own run with the `reports` count above.
 - Real GTM has not run the reporter in the Tagreeve tests. Tests use a stand-in. Check the first run against your container with the `reports` count above.
 - What one run on one store showed. In a workspace preview, the container version string was `QUICK_PREVIEW`, so `Run.containerVersions` held `QUICK_PREVIEW`. Every tag had the status `success`, so the `timeout` status is still unverified. On one purchase run, the purchase tag's report survived the thank-you navigation. One run does not prove that, so the navigation limit above stays.
 - GTM gives `tags[].id` as a number. Since 0.6.0-rc.3, Tagreeve reads a report from a 0.6.0-rc.2 template. A report that is rejected is kept as an `invalidReport`, for example with the error `tagReport:tagId` and a `got` field that names the type of the rejected value.
