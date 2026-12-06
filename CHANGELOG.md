@@ -20,9 +20,10 @@
 
 ### Upgrading from 0.10
 
+- **The record stays at schema version 5.** No field is added. A 0.10 record reads as before.
 - **One new command form, `tagreeve template server [--json]`.** `tagreeve template web` is unchanged. `tagreeve template` with no name still exits 2.
 - **A `side` field on each `tags` entry.** In `--json` and in the summary, a web entry keeps its key and gets `side: "web"`. A server entry has the key `<container>/server`. A script that reads every key of `tags` as a container ID sees the new key on a run with server reports.
-- **A new result note, `noServerTagReports`.** A `tag` rule with `side: server` that finds no server report in the run reports it. The record stays at schema version 5.
+- **A new result note, `noServerTagReports`.** A `tag` rule with `side: server` that finds no server report in the run cannot be evaluated and has this note.
 - **Hash messages use the full vendor names.** A message that read "the Conversions API" now reads "Meta Conversions API". A script that matches that text changes.
 - **A gcd split with a count change is not drift.** A `run --baseline` that reported drift and exited 1 for `p x1` becoming `q x1` plus `r x1` now has no drift and exits 0. It still prints the gcd note.
 - **The `unloadGap` flag can appear where it was lost.** A run that lost the warning on a busy machine now has it.
