@@ -3,6 +3,7 @@ import { isValueSegment, OTHER_NAME } from '@tagreeve/decoders';
 import { countHolds, describeCount, type Rule } from './scenario.ts';
 
 export const TAG_REPORTER_HINT = 'tagreeve template web --json';
+export const SERVER_TAG_REPORTER_HINT = 'tagreeve template server --json';
 
 const MAX_LISTED = 5;
 const STATUS_WORD = /^[a-z_]{1,20}$/;
@@ -76,7 +77,7 @@ export function evaluateTagRule(rule: Rule, input: TagRuleInput): TagRuleOutcome
   const reports = input.reports.filter((r) => (!selector.container || r.container === selector.container) && (!selector.side || r.side === selector.side));
   if (reports.length === 0) {
     const from = selector.container ?? 'any container';
-    return { pass: false, evidence: [], message: `cannot evaluate: no tag report from ${from}${selector.side ? ` on the ${selector.side} side` : ''}.`, note: 'noTagReports' };
+    return { pass: false, evidence: [], message: `cannot evaluate: no tag report from ${from}${selector.side ? ` on the ${selector.side} side` : ''}.`, note: selector.side === 'server' ? 'noServerTagReports' : 'noTagReports' };
   }
 
   const narrowed: string[] = [];

@@ -1,0 +1,11 @@
+start: /container/tags
+steps:
+  - wait: 2s
+  - evaluate: "new Promise(function (r) { var s = document.createElement('script'); s.src = '/fixture-config.js'; s.onload = r; document.head.appendChild(s); }).then(function () { return fetch(window.__PW_FIXTURE.sgtmUrl + '/capi?tagreport=off', { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ event_name: 'purchase', event_id: 'pw-planted-event-0001' }) }); }).then(function () { return true; })"
+  - wait: 3s
+expect:
+  must:
+    - { tag: { id: "201", side: server } }
+    - { tag: { id: "203", side: server } }
+    - { tag: { id: "201", side: web } }
+options: { seed: 1, network: server, serverHosts: [127.0.0.1], allowUnknownDestination: true }
