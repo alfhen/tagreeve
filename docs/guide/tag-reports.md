@@ -63,10 +63,10 @@ A server container can report its tags too. This works only with the [local serv
 
 1. Run `tagreeve template server --json` and read the object. It has `template`, `fileName`, `setup` and `steps`, as for the web reporter. Without `--json`, `tagreeve template server` prints the `.tpl` text.
 2. In a workspace of your server container, import `template` as a custom tag template, and add one tag of that type with the trigger All events. Do not publish.
-3. Test the workspace with a config built from its preview environment, as in [Test an unpublished workspace](./server-container.md#test-an-unpublished-workspace). The live config serves the published version, which has no reporter.
-4. Run with `--server-container`. Tagreeve adds the header `x-tagreeve: 1` to each request it sends to the container, and the template reports only for those requests.
-5. In each server tag's Additional Tag Metadata, turn on "Include tag name" with the key `name`. Without it, server tags have IDs and no names, and a `tag` rule by name with `side: server` cannot be checked.
-6. Check the install. The entry key is the ID of your server container plus `/server`, which can differ from your web container ID. Read `tags["GTM-PWTEST1/server"].reports` in the `--json` output. It must be greater than 0. No such entry means the install failed.
+3. In each server tag's Additional Tag Metadata, turn on "Include tag name" with the key `name`. Without it, server tags have IDs and no names, and a `tag` rule by name with `side: server` cannot be checked.
+4. Test the workspace with a config built from its preview environment, as in [Test an unpublished workspace](./server-container.md#test-an-unpublished-workspace). The live config serves the published version, which has no reporter.
+5. Run with `--server-container`. Tagreeve adds the header `x-tagreeve: 1` to each request it sends to the container, and the template reports only for those requests.
+6. Check the install. The entry key is the ID of your server container plus `/server`, which can differ from your web container ID. Read `tags["GTM-PWTEST1/server"].reports` in the `--json` output. It must be greater than 0. No such entry means no report arrived: check the install, and check that the scenario sends a request to the container.
 
 A report holds the event name, the client name, the container ID and the status of each tag that ran. It holds no event data and no consent state. The summary shows it as its own line, `Tags GTM-PWTEST1/server`, and a `tag` rule with `side: server` reads it.
 
@@ -132,7 +132,7 @@ A rule with no report for its container cannot be evaluated. It fails with `noTa
 - The reporter is a tag too. In the 0.6.0-rc.2 field test on one store, its own entry showed in `tags[]` once for each event. It has no name unless its own Additional Tag Metadata sets one. Tagreeve does not filter it out, because a filter by name would also hide a user tag with that name.
 - A report is whatever the page function receives. Any script on the page can call `tagreeveTagReport` in the test browser, so a hostile page could forge a report. Use reports to check your own container, not to audit a site you do not control.
 - Only tags that fired appear. A tag that GTM blocked by trigger or consent leaves no entry.
-- A server report lists only the tags that ran. It has no list of server tags that did not run, and the server entry has `notFired: null`. `expectedTags` does not apply to it.
+- A server report lists only the tags that ran. It has no list of server tags that did not run, and the server entry has `notFired: null`. `expectedTags` gives no such list for it. It only fills in a missing tag name when its container ID matches the report's.
 - A server report has no event data and no consent state. It cannot show what a server tag sent. The recorded vendor calls of the container show that (see [Run your server container locally](./server-container.md)).
 - The `x-tagreeve` header is not a secret and not authentication. A report proves only that the request carried it.
 - Real sGTM behaviour is not yet tested. The tests use a stand-in container. Open points are the client name each client gives, whether the event callback runs after the last tag in every case, and whether the container reaches the proxy for the report path. Check your own run with the `reports` count above.
