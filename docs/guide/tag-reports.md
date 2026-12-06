@@ -65,7 +65,8 @@ A server container can report its tags too. This works only with the [local serv
 2. In a workspace of your server container, import `template` as a custom tag template, and add one tag of that type with the trigger All events. Do not publish.
 3. Test the workspace with a config built from its preview environment, as in [Test an unpublished workspace](./server-container.md#test-an-unpublished-workspace). The live config serves the published version, which has no reporter.
 4. Run with `--server-container`. Tagreeve adds the header `x-tagreeve: 1` to each request it sends to the container, and the template reports only for those requests.
-5. Check the install. Read `tags["GTM-PWTEST1/server"].reports` in the `--json` output. It must be greater than 0. No such entry means the install failed.
+5. In each server tag's Additional Tag Metadata, turn on "Include tag name" with the key `name`. Without it, server tags have IDs and no names, and a `tag` rule by name with `side: server` cannot be checked.
+6. Check the install. The entry key is the ID of your server container plus `/server`, which can differ from your web container ID. Read `tags["GTM-PWTEST1/server"].reports` in the `--json` output. It must be greater than 0. No such entry means the install failed.
 
 A report holds the event name, the client name, the container ID and the status of each tag that ran. It holds no event data and no consent state. The summary shows it as its own line, `Tags GTM-PWTEST1/server`, and a `tag` rule with `side: server` reads it.
 
