@@ -106,7 +106,7 @@ describe('the stand-in container runs the server tag reporter template', () => {
     expect(env.TAGREEVE_SERVER_CONTAINER_CONFIG).toBe(FIXTURE_CONFIG);
     expect(Buffer.from(FIXTURE_CONFIG, 'base64').toString()).toContain(FIXTURE_AUTH);
     for (const form of configForms) {
-      for (const text of [onRecordText, on.stdout, on.stderr, onText.stdout, onText.stderr]) expect(text).not.toContain(form);
+      for (const text of [onRecordText, JSON.stringify(onText.records ?? {}), on.stdout, on.stderr, onText.stdout, onText.stderr]) expect(text).not.toContain(form);
     }
   });
 

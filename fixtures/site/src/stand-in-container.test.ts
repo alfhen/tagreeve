@@ -392,8 +392,8 @@ describe('stand-in container running the server tag reporter template', () => {
 
   it('sends no report for a request without the marker header, and still makes the vendor calls', async () => {
     const origin = await startReporting();
-    expect(`${origin}/g/collect?${OPT_IN}`).toContain(OPT_IN);
-    await hit(origin, OPT_IN, {});
+    const sent = await hit(origin, OPT_IN, {});
+    expect(new URL(sent.url).search).toBe(`?${OPT_IN}`);
     await until(() => vendorCalls.length === 3);
     await new Promise((r) => setTimeout(r, 200));
     expect(vendorCalls).toHaveLength(3);

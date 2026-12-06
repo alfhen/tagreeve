@@ -243,7 +243,6 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
     });
   }
 
-
   /**
    * Runs the template text in the same sandbox and permission check as the T110 unit tests, as the container does after its tags.
    * The event data holds the hit's event name and ID only. The report is sent through the proxy, as `sendHttpRequest` would.
