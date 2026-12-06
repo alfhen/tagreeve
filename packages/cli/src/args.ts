@@ -116,7 +116,7 @@ export interface ServerContainerArgs {
   action: 'build';
 }
 
-export type Command = RunArgs | { command: 'init'; json: boolean } | { command: 'template'; name: 'web'; json: boolean } | DiffArgs | BaselineArgs | ReportArgs | SuiteArgs | ServerContainerArgs | { command: 'install-browser' } | { command: 'version' } | { command: 'help'; topic?: HelpTopic };
+export type Command = RunArgs | { command: 'init'; json: boolean } | { command: 'template'; name: 'web' | 'server'; json: boolean } | DiffArgs | BaselineArgs | ReportArgs | SuiteArgs | ServerContainerArgs | { command: 'install-browser' } | { command: 'version' } | { command: 'help'; topic?: HelpTopic };
 
 export type HelpTopic = (typeof COMMANDS)[number];
 
@@ -127,7 +127,7 @@ export const USAGE = `Usage:
   tagreeve report <run.jsonl | suite-dir> --html <out.html>
   tagreeve suite [<dir>] [--site <url> | --stores <stores.json>] [--variant published] [--variant name=override.json] [options]
   tagreeve init [--json]
-  tagreeve template web [--json]
+  tagreeve template web|server [--json]
   tagreeve server-container build
   tagreeve install-browser
   tagreeve --version
@@ -250,8 +250,9 @@ Options:
 `;
 
 const TEMPLATE_USAGE = `Usage: tagreeve template web [--json]
+       tagreeve template server [--json]
 
-Prints the GTM template of the web tag reporter. Import it in a GTM workspace as a custom tag template. It needs no network and never calls the GTM API.
+Prints the GTM template of the web tag reporter, or of the server tag reporter. Import it in a GTM workspace (server: a server container workspace) as a custom tag template. It needs no network and never calls the GTM API.
 
 Options:
   --json                     Print one JSON object with the template text and the setup steps for an agent
@@ -420,12 +421,13 @@ function parseCommand(argv: string[]): Command {
     return { command: 'init', json: values.json ?? false };
   }
   if (command === 'template') {
-    if (rest.length === 0) throw new UsageError('template needs a name: web');
-    if (rest[0] !== 'web') throw new UsageError('Unknown template name. web is the only name.');
-    if (rest.length !== 1) throw new UsageError('template web takes no further arguments.');
+    if (rest.length === 0) throw new UsageError('template needs a name: web or server');
+    const name = rest[0];
+    if (name !== 'web' && name !== 'server') throw new UsageError('Unknown template name. The names are web and server.');
+    if (rest.length !== 1) throw new UsageError(`template ${name} takes no further arguments.`);
     const other = Object.keys(values).find((key) => key !== 'json');
     if (other) throw new UsageError(`template does not take --${other}.`);
-    return { command: 'template', name: 'web', json: values.json ?? false };
+    return { command: 'template', name, json: values.json ?? false };
   }
   if (command === 'install-browser') {
     if (rest.length) throw new UsageError('install-browser takes no arguments');

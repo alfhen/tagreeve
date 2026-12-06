@@ -82,6 +82,20 @@ Build the config without putting `<auth>` in a command line, where your shell ke
 
 Pass the config file with `--server-container-config`, as in step 6. Keep it as secret as in step 4: mode 0600, outside any repository. Tagreeve gives the config to the container as it is, so the run serves the workspace build.
 
+## Install the server tag reporter
+
+The server tag reporter shows which tags of the container ran and their status. It is a tag template that you import into your server container.
+
+1. Run `tagreeve template server --json` and read `template`, the `.tpl` text. Without `--json`, `tagreeve template server` prints the text alone. Nothing calls the GTM API.
+2. In a workspace of your server container, open Templates, then Tag Templates, then New, open the menu and choose Import. Pick a file with the `template` text.
+3. Add one tag of the new type with the trigger All events.
+4. In each server tag's Additional Tag Metadata, turn on "Include tag name" with the key `name`. Without it, tag names are `null` and only IDs can be used in rules.
+5. Never publish the workspace for this. Test it with a config built from the workspace's preview environment (see "Test an unpublished workspace").
+6. Run with `--server-container`. Tagreeve adds the header `x-tagreeve: 1` to each request it sends to the container. The template reports only when it sees that header. The header is not a secret and not authentication.
+7. Read the report. In `--json`, the server entry of the container is under the container ID plus `/server`, for example `GTM-PWTEST1/server`. Its `reports` must be greater than 0, and `notFired` is `null`. The summary has a `Tags GTM-PWTEST1/server` line.
+
+The report holds the event name, the client name, the container ID and the tag statuses. It holds no event data and no consent state. See [Report which tags fired](./tag-reports.md#the-server-reporter) for what it cannot tell you.
+
 ## What happens in a run
 
 Requests from the browser to a host in `serverHosts` go to the local container instead of your live one. Loads are not sent to it: scripts such as `gtm.js`, stylesheets, fonts and pages from those hosts use the network. The container sends its own calls to vendors, for example GA4, Google Ads or the Meta Conversions API. Tagreeve's proxy records each call and answers it as `stub` mode would. The call is not sent on.
