@@ -13,6 +13,7 @@ import { createRecordingProxy } from '../../../packages/recorder/src/server-cont
 import type { ProxyRequest, RecordingProxy } from '../../../packages/recorder/src/server-container/proxy.ts';
 import { standInContainerPath } from './index.ts';
 import { FIXTURE_AUTH, FIXTURE_CONFIG, createStandIn } from './stand-in-container.ts';
+import { readServerTagReporterTemplate, readTemplateSections } from '../../../packages/recorder/src/gtm-templates/tpl.ts';
 
 let root: string;
 let ca: RunCa;
@@ -325,5 +326,118 @@ describe('stand-in container', () => {
       await standIn.close();
       expect(Date.now() - begun).toBeLessThan(4000);
     });
+  });
+});
+
+describe('stand-in container running the server tag reporter template', () => {
+  const REPORT_URL = 'https://collector.tagreeve.invalid/server-tag-report';
+  const PLANT = 'pw-planted-event-0001';
+  const OPT_IN = 'tagreport=server';
+  let reportProxy: RecordingProxy;
+  let vendorCalls: ProxyRequest[];
+  let reports: ProxyRequest[];
+
+  beforeEach(async () => {
+    vendorCalls = [];
+    reports = [];
+    reportProxy = await createRecordingProxy({
+      host: '127.0.0.1',
+      port: 0,
+      ca,
+      handler: (req) => {
+        vendorCalls.push(req);
+        return { status: 200, body: '{"events_received":1}' };
+      },
+      forward: () => ({ status: 200, body: '// fake' }),
+      report: (req) => reports.push(req),
+    });
+  });
+
+  afterEach(async () => {
+    await standIn?.close();
+    standIn = undefined;
+    await reportProxy.close();
+  });
+
+  async function startReporting(template?: string): Promise<string> {
+    standIn = createStandIn(
+      { HTTP_PROXY: `http://${reportProxy.username}:${reportProxy.credential}@127.0.0.1:${reportProxy.port}`, NODE_EXTRA_CA_CERTS: ca.certPath, PORT: '0' },
+      template === undefined ? {} : { template },
+    );
+    const port = await standIn.listen();
+    const origin = `http://127.0.0.1:${port}`;
+    for (let i = 0; i < 100 && (await fetch(`${origin}/healthz`)).status !== 200; i++) await new Promise((r) => setTimeout(r, 20));
+    return origin;
+  }
+
+  const hit = (origin: string, query: string, headers: Record<string, string>, eventId = 'evt-1') =>
+    fetch(`${origin}/g/collect${query ? `?${query}` : ''}`, { method: 'POST', headers, body: JSON.stringify({ event_name: 'purchase', event_id: eventId }) });
+
+  it('reports to the collector through the proxy for a request with the opt-in query and the marker header', async () => {
+    const origin = await startReporting();
+    expect(readTemplateSections(readServerTagReporterTemplate()).permissions.map((p) => p.id)).toContain('send_http');
+    await hit(origin, OPT_IN, { 'x-tagreeve': '1' });
+    await until(() => reports.length === 1 && vendorCalls.length === 3);
+    expect(vendorCalls).toHaveLength(3);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]!.method).toBe('POST');
+    expect(reports[0]!.url).toBe(REPORT_URL);
+    const body = JSON.parse(reports[0]!.body.toString('utf8')) as { container: string; client: string; event: string; tags: Array<{ id: string; status: string }> };
+    expect(body.container).toBe('GTM-PWTEST1');
+    expect(body.client).not.toBe('');
+    expect(body.event).toBe('purchase');
+    expect(body.tags.some((t) => t.status === 'failure')).toBe(true);
+    expect(body.tags.some((t) => t.status === 'success')).toBe(true);
+  });
+
+  it('sends no report for a request without the marker header, and still makes the vendor calls', async () => {
+    const origin = await startReporting();
+    expect(`${origin}/g/collect?${OPT_IN}`).toContain(OPT_IN);
+    await hit(origin, OPT_IN, {});
+    await until(() => vendorCalls.length === 3);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(vendorCalls).toHaveLength(3);
+    expect(reports).toEqual([]);
+  });
+
+  it('sends no report for a request with the marker header and without the opt-in query value', async () => {
+    const origin = await startReporting();
+    const headers = { 'x-tagreeve': '1' };
+    expect(headers['x-tagreeve']).toBe('1');
+    await hit(origin, 'tagreport=off', headers);
+    await hit(origin, '', headers);
+    await until(() => vendorCalls.length === 6);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(vendorCalls).toHaveLength(6);
+    expect(reports).toEqual([]);
+  });
+
+  it('reads the event data into the template input and keeps it, the config and the consent state out of the report', async () => {
+    const origin = await startReporting();
+    const sent = await fetch(`${origin}/capi?${OPT_IN}`, { method: 'POST', headers: { 'x-tagreeve': '1' }, body: JSON.stringify({ event_name: 'purchase', event_id: PLANT }) });
+    expect(sent.status).toBe(200);
+    await until(() => reports.length === 1 && vendorCalls.length === 3);
+    expect(vendorCalls.some((r) => r.url.includes(PLANT))).toBe(true);
+    const text = reports[0]!.body.toString('utf8');
+    for (const secret of [PLANT, FIXTURE_CONFIG, FIXTURE_AUTH]) expect(text).not.toContain(secret);
+    const body = JSON.parse(text) as Record<string, unknown> & { tags: Array<Record<string, unknown>> };
+    const allowed = new Set(['v', 'container', 'event', 'gtmUniqueEventId', 'version', 'client', 'tags']);
+    expect(Object.keys(body).filter((key) => !allowed.has(key))).toEqual([]);
+    for (const tag of body.tags) expect(Object.keys(tag).sort()).toEqual(['executionTime', 'id', 'name', 'status']);
+  });
+
+  it('refuses sendHttpRequest when the template does not declare send_http, and sends no report', async () => {
+    const shipped = readServerTagReporterTemplate();
+    const altered = shipped.replace(/\{\s*"instance": \{\s*"key": \{"publicId": "send_http"[\s\S]*?"isRequired": true\s*\},/, '');
+    expect(readTemplateSections(shipped).permissions.map((p) => p.id)).toContain('send_http');
+    expect(readTemplateSections(altered).permissions.map((p) => p.id)).not.toContain('send_http');
+    const origin = await startReporting(altered);
+    await hit(origin, OPT_IN, { 'x-tagreeve': '1' });
+    await until(() => vendorCalls.length === 3);
+    await until(() => errorSpy.mock.calls.some((call) => String(call[0]).startsWith('Template refused')));
+    const refused = errorSpy.mock.calls.map((call) => String(call[0])).find((line) => line.startsWith('Template refused'));
+    expect(refused).toContain('sendHttpRequest');
+    expect(refused).toContain('send_http');
+    expect(reports).toEqual([]);
   });
 });

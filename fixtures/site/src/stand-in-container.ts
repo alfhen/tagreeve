@@ -5,6 +5,8 @@ import http from 'node:http';
 import net from 'node:net';
 import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
+import { readServerTagReporterTemplate, readTemplateSections } from '../../../packages/recorder/src/gtm-templates/tpl.ts';
+import type { TemplatePermission } from '../../../packages/recorder/src/gtm-templates/tpl.ts';
 
 export const FIXTURE_AUTH = 'pw-fixture-auth';
 export const FIXTURE_PINTEREST_TOKEN = 'pw-fixture-pinterest-token';
@@ -12,6 +14,16 @@ const PINTEREST_URL = 'https://api.pinterest.com/v5/ad_accounts/100000000000002/
 const CONTAINER_URL = `https://www.googletagmanager.com/server.js?id=GTM-PWTEST1&gtm_auth=${FIXTURE_AUTH}`;
 const DESTINATION_URL = 'https://www.googletagmanager.com/s/gtag/destination?id=G-PWTEST0001';
 const TRIGGER_PATHS = new Set(['/g/collect', '/pixel', '/capi']);
+/** The query value that makes the stand-in run the shipped server tag reporter template: `?tagreport=server`. */
+export const OPT_IN_PARAM = 'tagreport';
+export const OPT_IN_VALUE = 'server';
+export const REPORT_CONTAINER = 'GTM-PWTEST1';
+export const REPORT_CLIENT = 'GA4';
+// The tags the stand-in says ran for the event. One succeeded and one failed.
+const REPORT_TAGS = [
+  { id: '201', name: 'GA4 - Purchase', status: 'success', executionTime: 4 },
+  { id: '202', name: 'Meta CAPI - Purchase', status: 'failure', executionTime: 7 },
+];
 const MAX_DELAY_MS = 5000;
 const SOCKET_TIMEOUT_MS = 10_000;
 const CLOSE_WAIT_MS = 2000;
@@ -28,6 +40,23 @@ interface Reply {
   readonly body: string;
 }
 
+// The permission that guards each sandboxed API of a server template, as in GTM. The OPEN_APIS need none.
+const API_PERMISSION: Record<string, string> = {
+  addEventCallback: 'read_event_metadata',
+  getClientName: 'read_container_data',
+  getContainerVersion: 'read_container_data',
+  getEventData: 'read_event_data',
+  getRequestHeader: 'read_request',
+  sendHttpRequest: 'send_http',
+};
+const OPEN_APIS = new Set(['JSON', 'makeString']);
+
+export interface StandInOptions {
+  readonly socketTimeoutMs?: number;
+  /** The text of the server template to run. The shipped server tag reporter by default. */
+  readonly template?: string;
+}
+
 interface HitFields {
   eventName: string;
   eventId: string;
@@ -35,13 +64,14 @@ interface HitFields {
   clientId: string | undefined;
   copyGa4: boolean;
   pinterestEvent: string | undefined;
+  optIn: boolean;
 }
 
 /**
  * Stands in for a real server container without Docker. Like the real image it reads only the
  * upper-case HTTP_PROXY, tunnels with CONNECT, and trusts only NODE_EXTRA_CA_CERTS.
  */
-export function createStandIn(env: StandInEnv, options: { readonly socketTimeoutMs?: number } = {}): { listen(): Promise<number>; close(): Promise<void> } {
+export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { listen(): Promise<number>; close(): Promise<void> } {
   const proxyUrl = env.HTTP_PROXY ? new URL(env.HTTP_PROXY) : undefined;
   let ready = false;
   const pending = new Set<Promise<unknown>>();
@@ -176,6 +206,7 @@ export function createStandIn(env: StandInEnv, options: { readonly socketTimeout
       clientId: copyGa4 ? pick('cid', 'client_id') : undefined,
       copyGa4,
       pinterestEvent: url.searchParams.get('pinterest') || undefined,
+      optIn: url.searchParams.get(OPT_IN_PARAM) === OPT_IN_VALUE,
     };
   }
 
@@ -223,6 +254,69 @@ export function createStandIn(env: StandInEnv, options: { readonly socketTimeout
     });
   }
 
+
+  /**
+   * Runs the template text in a sandbox of the server APIs, as the container does after its tags. Each API is granted only
+   * what the template's permissions declare, so a template that asks for more than it declares fails here too.
+   * The event data holds the hit's event name and ID only. The report is sent through the proxy, as `sendHttpRequest` would.
+   */
+  async function runTemplate(fields: HitFields, requestHeaders: http.IncomingHttpHeaders): Promise<void> {
+    const { sandboxedJs, permissions } = readTemplateSections(options.template ?? readServerTagReporterTemplate());
+    const granted = new Map<string, TemplatePermission>(permissions.map((p) => [p.id, p]));
+    const callbacks: Array<(container: string, eventData: unknown) => void> = [];
+    const sends: Promise<unknown>[] = [];
+    const eventData: Record<string, string> = { event_name: fields.eventName, event_id: fields.eventId };
+    const allowed = (api: string, key?: string): void => {
+      if (OPEN_APIS.has(api)) return;
+      const id = API_PERMISSION[api];
+      const permission = id === undefined ? undefined : granted.get(id);
+      if (!permission) throw new Error(`${api} needs the ${id} permission, which the template does not declare`);
+      if (key !== undefined && !permission.keys.includes(key)) throw new Error(`${api} has no ${id} permission for ${key}`);
+    };
+    const apis: Record<string, unknown> = {
+      addEventCallback: (callback: (container: string, data: unknown) => void) => callbacks.push(callback),
+      getClientName: () => REPORT_CLIENT,
+      getContainerVersion: () => ({ containerId: REPORT_CONTAINER, version: 1 }),
+      getEventData: (key: string) => {
+        allowed('getEventData', key);
+        return eventData[key];
+      },
+      getRequestHeader: (name: string) => {
+        allowed('getRequestHeader', name.toLowerCase());
+        const value = requestHeaders[name.toLowerCase()];
+        return Array.isArray(value) ? value[0] : value;
+      },
+      sendHttpRequest: (url: string, sendOptions: { method?: string; headers?: Record<string, string> } = {}, body?: string) => {
+        allowed('sendHttpRequest', url);
+        const sent = viaProxy(sendOptions.method ?? 'GET', url, body, sendOptions.headers).catch((error: unknown) => {
+          console.error(`Report failed: ${error instanceof Error ? error.message : String(error)}`);
+        });
+        sends.push(sent);
+        return sent;
+      },
+      JSON,
+      makeString: (value: unknown) => (value === null || value === undefined ? '' : String(value)),
+    };
+    const require = (name: string): unknown => {
+      allowed(name);
+      return apis[name];
+    };
+    const data = { nameKey: 'name', gtmOnSuccess: () => {}, gtmOnFailure: () => {} };
+    try {
+      new Function('require', 'data', sandboxedJs)(require, data);
+      // The container calls the event callbacks after every tag of the event has run.
+      for (const callback of callbacks) callback(REPORT_CONTAINER, { tags: REPORT_TAGS.map((tag) => ({ ...tag })) });
+    } catch (error) {
+      console.error(`Template refused: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    await Promise.all(sends);
+  }
+
+  async function handleHit(fields: HitFields, requestHeaders: http.IncomingHttpHeaders): Promise<void> {
+    await sendVendorCalls(fields);
+    if (fields.optIn) await runTemplate(fields, requestHeaders);
+  }
+
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://stand-in.invalid');
     if (req.method === 'GET' && url.pathname === '/healthz') {
@@ -251,7 +345,7 @@ export function createStandIn(env: StandInEnv, options: { readonly socketTimeout
       const fields = fieldsOf(url, Buffer.concat(chunks).toString('utf8'));
       const timer = setTimeout(() => {
         timers.delete(timer);
-        void track(sendVendorCalls(fields).finally(answer));
+        void track(handleHit(fields, req.headers).finally(answer));
       }, delay);
       timers.add(timer);
     });
