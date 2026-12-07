@@ -133,18 +133,20 @@ function rawRequest(url: string, postData: string | null = null): Request {
 test('possibleRealData names the hit parameter that carries a foreign hash', () => {
   const { hit, req } = sgtmHit({ country: sha256('fr').hex });
   const [leak] = findForeignData([req], [hit], identity);
-  expect(leak!.detail).toMatch(/carries 1 hash value\(s\) that are not from the run identity, in user_data\.country$/);
+  expect(leak!.detail).toMatch(/carries 1 hash value\(s\) that are not from the run identity, in user_data\.country\sat\s\S+$/);
   expect(leak!.detail).not.toContain(sha256('fr').hex);
 });
 
 test('possibleRealData says the URL or the body for a value no decoder read', () => {
   const foreign = hashEmail('other@example.com').hex;
   const inUrl = findForeignData([rawRequest(`https://tracker.example.com/p?x=${foreign}`)], [], identity);
-  expect(inUrl[0]!.detail).toMatch(/, in the URL$/);
+  expect(inUrl[0]!.detail).toMatch(/, in x\sat\s\S+$/);
+  const inPath = findForeignData([rawRequest(`https://tracker.example.com/${foreign}/p`)], [], identity);
+  expect(inPath[0]!.detail).toMatch(/, in the URL at tracker\.example\.com$/);
   const inBody = findForeignData([rawRequest('https://tracker.example.com/p', `a=1&x=${foreign}`)], [], identity);
-  expect(inBody[0]!.detail).toMatch(/, in x$/);
+  expect(inBody[0]!.detail).toMatch(/, in x\sat\s\S+$/);
   const plainText = findForeignData([rawRequest('https://tracker.example.com/p', foreign)], [], identity);
-  expect(plainText[0]!.detail).toMatch(/, in the body$/);
+  expect(plainText[0]!.detail).toMatch(/, in the body\sat\s\S+$/);
   expect(inUrl[0]!.detail + inBody[0]!.detail + plainText[0]!.detail).not.toContain(foreign);
 });
 
@@ -216,10 +218,10 @@ test('possibleRealData still scans text subtypes that share a binary prefix', ()
 
 test('possibleRealData still scans a plain body and the URL of a compressed request', () => {
   const plain = findForeignData([withHeaders('a=1&email=visitor@other-person.example', { 'content-type': 'text/plain' })], [], identity);
-  expect(plain[0]!.detail).toMatch(/, in email$/);
+  expect(plain[0]!.detail).toMatch(/, in email\sat\s\S+$/);
   expect(findForeignData([withHeaders('a=visitor@other-person.example', { 'content-encoding': 'identity' })], [], identity)).toHaveLength(1);
   const compressed = { ...rawRequest('https://replay.tagreeve.invalid/collect?e=visitor@other-person.example', asRecorded(randomBytes)), headers: { 'content-encoding': 'gzip' } };
-  expect(findForeignData([compressed], [], identity)[0]!.detail).toMatch(/, in the URL$/);
+  expect(findForeignData([compressed], [], identity)[0]!.detail).toMatch(/, in e\sat\s\S+$/);
 });
 
 const FOREIGN_HASH = hashEmail('other@example.com').hex;
@@ -231,7 +233,7 @@ test('possibleRealData names the JSON path of a foreign hash', () => {
   const body = JSON.stringify({ event: 'view', customerHashed: { country: FOREIGN_HASH } });
   expect(body).toContain(FOREIGN_HASH);
   const [detail] = detailsOf(withHeaders(body, { 'content-type': 'application/json' }));
-  expect(detail).toMatch(/in customerHashed\.country$/);
+  expect(detail).toMatch(/in customerHashed\.country\sat\s\S+$/);
   expect(detail).not.toContain(FOREIGN_HASH);
 });
 
@@ -239,14 +241,14 @@ test('possibleRealData prints a value-like path segment of a JSON body as (other
   const body = JSON.stringify({ [FOREIGN_HASH]: { country: 'x' }, ok: { v: FOREIGN_HASH } });
   expect(body).toContain(FOREIGN_HASH);
   const details = detailsOf(rawRequest(REPLAY, body)).join('\n');
-  expect(details).toMatch(/in \(other\)\.country, ok\.v$/);
+  expect(details).toMatch(/in \(other\)\.country, ok\.v\sat\s\S+$/);
   expect(details).not.toContain(FOREIGN_HASH);
 });
 
 test('possibleRealData names the key of a form body and finds a key that is the email', () => {
   const form = `a=1&hashed_country=${FOREIGN_HASH}`;
   expect(form).toContain(FOREIGN_HASH);
-  expect(detailsOf(rawRequest(REPLAY, form))[0]).toMatch(/in hashed_country$/);
+  expect(detailsOf(rawRequest(REPLAY, form))[0]).toMatch(/in hashed_country\sat\s\S+$/);
   const [detail] = detailsOf(rawRequest(REPLAY, `${EMAIL}=1`));
   expect(detail).toMatch(/carries 1 email value/);
   expect(detail).not.toContain(EMAIL);
@@ -256,7 +258,7 @@ test('possibleRealData keeps a URL email apart from a longer body email that con
   const url = 'https://tracker.example.com/p?e=ann@shop.example';
   const [leak] = findForeignData([rawRequest(url, 'note=joann@shop.example')], [], identity);
   expect(leak!.detail).toContain('carries 2 email value(s)');
-  expect(leak!.detail).toMatch(/in note, the URL$/);
+  expect(leak!.detail).toMatch(/in e, note\sat\s\S+$/);
 });
 
 test.each([
@@ -283,7 +285,7 @@ test('possibleRealData keeps a body value apart from a longer value that is only
   const req = rawRequest(REPLAY, 'ann@shop.example');
   const [leak] = findForeignData([req], [{ ...hit, requestId: req.id, params: { em: 'joann@shop.example' } }], identity);
   expect(leak!.detail).toContain('carries 2 email value(s)');
-  expect(leak!.detail).toMatch(/in em, the body$/);
+  expect(leak!.detail).toMatch(/in em, the body\sat\s\S+$/);
 });
 
 test('possibleRealData does not read the digits of a JSON path as a phone number', () => {
@@ -295,7 +297,7 @@ test('possibleRealData does not read the digits of a JSON path as a phone number
 test('possibleRealData names a part typed as binary by its field in a text body', () => {
   const body = `${part('payload', '{"x":"visitor@other-person.example"}', '\r\nContent-Type: application/octet-stream')}--XB--\r\n`;
   const [detail] = detailsOf(withHeaders(body, MULTIPART));
-  expect(detail).toMatch(/carries 1 email value\(s\).* in payload$/);
+  expect(detail).toMatch(/carries 1 email value\(s\).* in payload\sat\s\S+$/);
 });
 
 test('possibleRealData reads a body of 130000 pairs without overflowing the stack', () => {
@@ -309,8 +311,8 @@ test('possibleRealData reads a body of 130000 pairs without overflowing the stac
 
 test('possibleRealData scans a name-only form body and a plain-text body as one text', () => {
   expect(new URLSearchParams(EMAIL).get(EMAIL)).toBe('');
-  expect(detailsOf(rawRequest(REPLAY, EMAIL))[0]).toMatch(/in the body$/);
-  expect(detailsOf(withHeaders(`note ${EMAIL}`, { 'content-type': 'text/plain' }))[0]).toMatch(/in the body$/);
+  expect(detailsOf(rawRequest(REPLAY, EMAIL))[0]).toMatch(/in the body\sat\s\S+$/);
+  expect(detailsOf(withHeaders(`note ${EMAIL}`, { 'content-type': 'text/plain' }))[0]).toMatch(/in the body\sat\s\S+$/);
 });
 
 test('possibleRealData skips the binary part of a multipart body and scans its text field', () => {
@@ -321,7 +323,7 @@ test('possibleRealData skips the binary part of a multipart body and scans its t
   expect(body).toContain(EMAIL);
   const details = detailsOf(withHeaders(body, MULTIPART));
   expect(details).toHaveLength(1);
-  expect(details[0]).toMatch(/in contact$/);
+  expect(details[0]).toMatch(/in contact\sat\s\S+$/);
   expect(detailsOf(withHeaders(filePart + '--XB--\r\n', MULTIPART))).toHaveLength(0);
 });
 
@@ -366,7 +368,7 @@ test('possibleRealData scans a form line next to a compressed line', () => {
   expect(body).toContain(EMAIL);
   const details = detailsOf(rawRequest(REPLAY, body));
   expect(details).toHaveLength(1);
-  expect(details[0]).toMatch(/in contact$/);
+  expect(details[0]).toMatch(/in contact\sat\s\S+$/);
 });
 
 test('possibleRealData names each line of a multi-line form body by its own key', () => {
@@ -374,7 +376,7 @@ test('possibleRealData names each line of a multi-line form body by its own key'
   expect(body).toContain(FOREIGN_HASH);
   const details = detailsOf(rawRequest(REPLAY, body));
   expect(details).toHaveLength(1);
-  expect(details[0]).toMatch(/in em$/);
+  expect(details[0]).toMatch(/in em\sat\s\S+$/);
 });
 
 test('possibleRealData skips a text body padded with many control characters', () => {
@@ -439,7 +441,7 @@ test.each([
   expect(body).toContain(EMAIL);
   const details = detailsOf(withHeaders(body, MULTIPART));
   expect(details).toHaveLength(1);
-  expect(details[0]).toMatch(/in the body$/);
+  expect(details[0]).toMatch(/in the body\sat\s\S+$/);
   expect(details[0]).not.toContain(EMAIL);
 });
 
@@ -457,7 +459,7 @@ test.each([
 test('possibleRealData reports a form-encoded +cc+nn phone once, in its field', () => {
   const [leak] = findForeignData([rawRequest(REPLAY, 'a=1&p=+1+555+123+4567')], [], identity);
   expect(leak!.detail).toContain('carries 1 phone value(s)');
-  expect(leak!.detail).toMatch(/in p$/);
+  expect(leak!.detail).toMatch(/in p\sat\s\S+$/);
 });
 
 test.each([
@@ -475,7 +477,7 @@ test.each([
   const [leak, ...rest] = findForeignData([rawRequest(REPLAY, body)], [], identity);
   expect(rest).toHaveLength(0);
   expect(leak!.detail).toContain('carries 1 email value(s)');
-  expect(leak!.detail.endsWith(`in ${where}`)).toBe(true);
+  expect(leak!.detail.endsWith(`in ${where} at ${new URL(REPLAY).hostname}`)).toBe(true);
   expect(leak!.detail).not.toContain('other-person');
 });
 
@@ -524,7 +526,7 @@ test('possibleRealData does not count C1 characters, and counts 0x7f, as binary'
 test('a form segment with an empty field name is placed in the body', () => {
   const only = findForeignData([rawRequest(REPLAY, `=${EMAIL}`)], [], identity);
   expect(only.length).toBeGreaterThan(0);
-  for (const flag of only) expect(flag.detail).toMatch(/in the body$/);
+  for (const flag of only) expect(flag.detail).toMatch(/in the body\sat\s\S+$/);
   const mixed = findForeignData([rawRequest(REPLAY, `a=1&=${EMAIL}`)], [], identity);
   expect(mixed.length).toBeGreaterThan(0);
   for (const flag of mixed) expect(flag.detail).not.toMatch(/in $/);
@@ -649,7 +651,7 @@ test.each([
   const [leak, ...rest] = findForeignData([rawRequest(REPLAY, body)], [], identity);
   expect(rest).toHaveLength(0);
   expect(leak!.detail).toContain('carries 2 email value(s)');
-  expect(leak!.detail).toMatch(/in note, the body$/);
+  expect(leak!.detail).toMatch(/in note, the body\sat\s\S+$/);
 });
 
 test('possibleRealData flags a foreign email that contains the run email, and skips the run email', () => {
