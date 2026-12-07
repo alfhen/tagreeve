@@ -448,7 +448,7 @@ Every scenario runs once per store and variant, with one seed. Records are named
 
 `--allow-test-payment <host>` still names one host. A payment scenario runs only for the store whose host equals it, and its cells for the other stores are `SKIPPED`. If no store has that host and a payment scenario would run, `suite` exits 2 and the message names the flag.
 
-With `--baseline`, a cell has `baseline: { file, drift, added, removed, countChanges }`: the file name without its folder, and counts only. The table lists the drifting cells under `Baseline drift`. `report` marks the cell the same way and adds a drift note with the file and the counts.
+With `--baseline`, a cell has `baseline: { file, drift, added, removed, countChanges }`: the file name without its folder, and counts only. A cell whose run did not finish (exit 2) has no `baseline` field. The table lists the drifting cells under `Baseline drift`. `report` marks the cell the same way and adds a drift note with the file and the counts.
 
 `suite.json` has `suiteSchemaVersion: 3`, `label` when `--label` is given, `defaults` and `stores`, a list of `{ name, site }` with the origin only. A diff has a `store`. Store vars are not written. Without `--stores`, `stores` is `[]`, cells have empty `labels` and nothing else changes.
 
