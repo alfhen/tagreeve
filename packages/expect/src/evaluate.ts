@@ -30,7 +30,7 @@ import {
   globToRegExp,
   vendorName,
 } from '@tagreeve/core';
-import { GA4_BODY_ONLY_IGNORE, type MultipartBody, bodyEntries, guardFieldName, multipartPartName, splitMultipart, META_BODY_ONLY_IGNORE, META_CAPI_BODY_ONLY_IGNORE, META_CAPI_PARAM_NAMES, metaCapiBaseParam, PINTEREST_CAPI_BODY_ONLY_IGNORE, SGTM_BODY_ONLY_IGNORE, isSandboxPageUrl, maskValuePath, matchesIgnoreList, identifierClass, identifierSignal, type IdentifierClass } from '@tagreeve/decoders';
+import { GA4_BODY_ONLY_IGNORE, type MultipartBody, OTHER_NAME, bodyEntries, guardFieldName, isValueSegment, multipartPartName, splitMultipart, META_BODY_ONLY_IGNORE, META_CAPI_BODY_ONLY_IGNORE, META_CAPI_PARAM_NAMES, metaCapiBaseParam, PINTEREST_CAPI_BODY_ONLY_IGNORE, SGTM_BODY_ONLY_IGNORE, isSandboxPageUrl, maskValuePath, matchesIgnoreList, identifierClass, identifierSignal, type IdentifierClass } from '@tagreeve/decoders';
 import { consentModeSetup, GOOGLE_VENDORS } from './consent-mode-setup.ts';
 import { consentModeOrder } from './consent-mode-order.ts';
 import { consentStateMismatch } from './consent-state-mismatch.ts';
@@ -1548,6 +1548,24 @@ function scannedUrl(request: Request, url: string, isHit: boolean): string {
   }
 }
 
+// The query string, without the fragment. Each parameter is scanned on its own so a finding can name it.
+function queryOf(url: string): string {
+  const start = url.indexOf('?');
+  if (start < 0) return '';
+  const end = url.indexOf('#', start);
+  return url.slice(start + 1, end < 0 ? undefined : end);
+}
+
+// The host a finding names. A label that reads as a value prints as (other).
+function requestHost(url: string): string | undefined {
+  try {
+    const { hostname } = new URL(url);
+    return hostname ? hostname.split('.').map((label) => (isValueSegment(label) ? OTHER_NAME : label)).join('.') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Each path segment is also scanned as a value of its own, so a "+" that starts a segment can start a phone.
 function pathSegments(url: string): string[] {
   try {
@@ -1742,7 +1760,7 @@ export interface ForeignData {
 
 /** Finds email, phone and hash values in requests and hits that are not the identity's own. Takes raw records. */
 export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[], identity: Identity, dataLayerEvents: readonly DataLayerEvent[] = []): ForeignData[] {
-  const byRequest = new Map<string, { texts: ScanText[]; hitIds: string[]; stepId: string | null; push?: true }>();
+  const byRequest = new Map<string, { texts: ScanText[]; hitIds: string[]; stepId: string | null; push?: true; host?: string }>();
   const slot = (key: string, stepId: string | null) => {
     let entry = byRequest.get(key);
     if (!entry) byRequest.set(key, (entry = { texts: [], hitIds: [], stepId }));
@@ -1759,8 +1777,11 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     if (request.resourceType === 'script' && isLibraryLoadPath(pathOf(request.url))) continue;
     const persisted = withoutPersistedQueryIds(request.url, request.postData ?? '');
     const url = scannedUrl(request, persisted.url, hitRequests.has(request.id));
-    const texts = slot(request.id, request.stepId).texts;
+    const entry = slot(request.id, request.stepId);
+    entry.host = requestHost(request.url);
+    const texts = entry.texts;
     for (const text of [url, ...pathSegments(url)]) texts.push({ text, where: 'the URL' });
+    texts.push(...leafTexts(queryOf(url)));
     for (const text of bodyTexts(request.headers, persisted.postData)) texts.push(text);
   }
   for (const hit of hits) {
@@ -1803,7 +1824,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     out.push({
       source: entry.push ? 'push' : 'request',
       requestId,
-      detail: `${entry.push ? 'dataLayer push' : 'request'} ${requestId}${step} carries ${found.size} ${kinds} value(s) that are not from the run identity, in ${in_}`,
+      detail: `${entry.push ? 'dataLayer push' : 'request'} ${requestId}${step} carries ${found.size} ${kinds} value(s) that are not from the run identity, in ${in_}${entry.host ? ` at ${entry.host}` : ''}`,
       evidence: [requestId, ...entry.hitIds, ...(entry.stepId ? [entry.stepId] : [])],
     });
   }

@@ -540,6 +540,26 @@ describe('select and locator steps on a fake page', () => {
     );
     expect(inHandoff).toBe('step "click-1": locator.click: Timeout 10ms exceeded.');
   });
+
+  test('an addToCart timeout lists the controls, and not during a handoff', async () => {
+    const timeout = Object.assign(new Error('locator.click: Timeout 10ms exceeded.\nCall log: ...'), { name: 'TimeoutError' });
+    const target = { click: () => Promise.reject(timeout) };
+    const page = {
+      goto: () => Promise.resolve(),
+      locator: () => ({ first: () => target, ariaSnapshot: () => Promise.resolve('- button "White (01)"\n- button "Black (02)"') }),
+    };
+    const yaml = 'start: /\nsteps:\n  - addToCart: "#pw-missing"\n';
+    const failure = await play(page, yaml).then(
+      () => '',
+      (e: Error) => e.message,
+    );
+    expect(failure).toBe('step "addToCart-1": locator.click: Timeout 10ms exceeded. Controls on the page: button "White (01)", button "Black (02)".');
+    const inHandoff = await play(page, yaml, { handoff: { state: () => ({ waiting: true, text: '' }) } }).then(
+      () => '',
+      (e: Error) => e.message,
+    );
+    expect(inHandoff).toBe('step "addToCart-1": locator.click: Timeout 10ms exceeded.');
+  });
 });
 
 describe('a server container that did not run', () => {

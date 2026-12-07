@@ -559,7 +559,7 @@ test.each([
 
 test('a possibleRealData detail is built from a request that holds a foreign email, and prints no value', () => {
   const flag = built('possibleRealData', { identity, requests: [flagRequest(`https://t.example.net/a?contact=${foreign}`)] });
-  expect(flag.detail).toMatch(/^request req_\w+ carries 1 email value\(s\) that are not from the run identity, in the URL$/);
+  expect(flag.detail).toMatch(/^request req_\w+ carries 1 email value\(s\) that are not from the run identity, in contact at t\.example\.net$/);
   expect(redactFlagDetail(flag.detail, 'possibleRealData')).toBe(flag.detail);
 });
 
