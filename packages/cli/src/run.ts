@@ -140,7 +140,13 @@ export function resolveNetwork(args: Pick<RunArgs, 'network' | 'netLog' | 'serve
       return undefined;
     }
     const hosted = serverHosts.filter((host) => !isLoopbackPattern(host));
-    if (hosted.length) io.stderr(`Warning: server mode. Requests to ${hosted.join(', ')} reach the network.\n`);
+    if (hosted.length) {
+      io.stderr(
+        args.serverContainer
+          ? `Warning: server mode. Of the requests to ${hosted.join(', ')}, library loads and script, stylesheet, font and document loads reach the network. The other requests go to the local container.\n`
+          : `Warning: server mode. Requests to ${hosted.join(', ')} reach the network.\n`,
+      );
+    }
   }
   if (args.netLog && networkMode !== 'live') {
     io.stderr(`${NET_LOG_NEEDS_LIVE}\n`);

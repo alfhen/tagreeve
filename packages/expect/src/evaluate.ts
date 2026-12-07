@@ -80,6 +80,7 @@ interface Context {
   networkMode?: Run['networkMode'];
   grace: number;
   identity?: Identity;
+  serverContainerRan?: boolean;
   /** Hits that count as inside every epoch, time and consent selector of a rule. */
   anywhere?: ReadonlySet<string>;
 }
@@ -90,6 +91,7 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
   const allHits = records.filter((r): r is Hit => r.type === 'hit');
   const allRequests = new Map(records.filter((r): r is Request => r.type === 'request').map((r) => [r.id, r]));
   const index = judgeIndex(allHits, allRequests);
+  const containerRan = Boolean(runRecord && (runRecord.serverContainer || runRecord.testServerContainer) && !runRecord.serverContainer?.error);
   const ctx: Context = {
     hits: allHits,
     requests: allRequests,
@@ -112,6 +114,7 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
     networkMode: runRecord?.networkMode,
     grace: options.graceWindowMs ?? scenario.options.graceWindow ?? DEFAULT_GRACE_MS,
     identity: options.identity ?? identityOf(runRecord),
+    serverContainerRan: containerRan,
   };
 
   const results: Result[] = [];
@@ -130,7 +133,6 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
     });
   };
 
-  const containerRan = Boolean(runRecord && (runRecord.serverContainer || runRecord.testServerContainer) && !runRecord.serverContainer?.error);
   const rejected = containerRan ? serverContainerRejected([...ctx.requests.values()], ctx.responses, scenario.options.serverHosts ?? []) : undefined;
 
   for (const kind of ['mustNot', 'must'] as const)
@@ -328,7 +330,7 @@ function evaluateRuleHits(rule: Rule, ctx: Context): RuleOutcome {
   if (rule.tag) {
     const window = ruleWindowStart(rule, ctx);
     if (window && 'message' in window) return window;
-    return evaluateTagRule(rule, { reports: ctx.tagReports, expected: ctx.expectedTags, window });
+    return evaluateTagRule(rule, { reports: ctx.tagReports, expected: ctx.expectedTags, window, serverContainerRan: ctx.serverContainerRan });
   }
   if (rule.cookie) return evaluateCookieRule(rule, rule.cookie, ctx);
   if (rule.dataLayer) return evaluatePushRuleIn(rule, ctx);

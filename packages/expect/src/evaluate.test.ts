@@ -1182,3 +1182,40 @@ test('earlyIdentityPush runs before possibleRealData and passes with a message w
   expect(without[0]!.pass).toBe(true);
   expect(without[0]!.message).toMatch(/pushes before consent were not judged/);
 });
+
+describe('a server tag rule with no server report', () => {
+  const OLD = 'cannot evaluate: no tag report from any container on the server side.';
+  const container = { image: 'ok', startedAt: 0, requests: 0, passThrough: { serverjs: 0, config: 0, destination: 0 }, refused: 0, unlinked: 0 };
+  const scenario = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n');
+  const verdict = (runFields: object) => {
+    const record = { type: 'run', id: runId, networkMode: 'server', ...runFields };
+    return { record, result: evaluate([record] as never, scenario).find((r) => r.expectation.startsWith('must: '))! };
+  };
+  const plain = verdict({});
+
+  test('a run with no container keeps the old message', () => {
+    expect(plain.record).not.toHaveProperty('serverContainer');
+    expect(plain.record).not.toHaveProperty('testServerContainer');
+    expect(plain.result).toMatchObject({ pass: false, note: 'noServerTagReports', message: OLD });
+  });
+
+  test.each([
+    ['a server container without an error', { serverContainer: container }],
+    ['the stand-in container', { testServerContainer: true }],
+  ])('%s gives the container-ran message', (_name, fields) => {
+    const { record, result } = verdict(fields);
+    const r = record as { serverContainer?: { error?: string }; testServerContainer?: boolean };
+    expect(r.serverContainer?.error === undefined && (r.serverContainer !== undefined || r.testServerContainer === true)).toBe(true);
+    expect(result).toMatchObject({ pass: false, note: 'noServerTagReports' });
+    expect(result.severity).toBe(plain.result.severity);
+    expect(result.message).toMatch(/\bran\b/i);
+    expect(result.message).toMatch(/preview/i);
+  });
+
+  test('a container that failed keeps the old message', () => {
+    const { record, result } = verdict({ serverContainer: { ...container, error: 'exited' } });
+    expect((record as unknown as { serverContainer: { error?: string } }).serverContainer.error).toBe('exited');
+    expect(result).toMatchObject({ pass: false, note: 'noServerTagReports', message: OLD });
+    expect(result.severity).toBe(plain.result.severity);
+  });
+});

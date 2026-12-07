@@ -26,6 +26,8 @@ export interface TagRuleInput {
   expected: ExpectedTags | undefined;
   /** Reports before this time are ignored. */
   window?: { at: number; text: string };
+  /** The run had a server container that ran without error, or the stand-in. */
+  serverContainerRan?: boolean;
 }
 
 const COARSE_SEPARATORS = /[\s/=:?&#|,;]+/;
@@ -77,6 +79,13 @@ export function evaluateTagRule(rule: Rule, input: TagRuleInput): TagRuleOutcome
   const reports = input.reports.filter((r) => (!selector.container || r.container === selector.container) && (!selector.side || r.side === selector.side));
   if (reports.length === 0) {
     const from = selector.container ?? 'any container';
+    if (selector.side === 'server' && input.serverContainerRan)
+      return {
+        pass: false,
+        evidence: [],
+        message: `cannot evaluate: the server container ran and sent no tag report from ${from} on the server side. The likely cause is a config that serves the published version, not the workspace preview.`,
+        note: 'noServerTagReports',
+      };
     return { pass: false, evidence: [], message: `cannot evaluate: no tag report from ${from}${selector.side ? ` on the ${selector.side} side` : ''}.`, note: selector.side === 'server' ? 'noServerTagReports' : 'noTagReports' };
   }
 

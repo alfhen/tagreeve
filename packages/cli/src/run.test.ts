@@ -542,3 +542,18 @@ test('the real scenario tiles-any.yml exits 2 only for a --var value with an und
   expect(b.err).toBe('start: variable theme uses {nope} but vars has no "nope".\n');
   expect(b.seen).toBeUndefined();
 });
+
+test('the server mode warning with --server-container says what reaches the network and what the container gets', () => {
+  const warn = (hosts: string, serverContainer: boolean) => {
+    const parsed = parseScenario(`start: /\noptions:\n  network: server\n  serverHosts: [${hosts}]\nsteps:\n  - visit: /\n`);
+    const err: string[] = [];
+    resolveNetwork({ network: undefined, netLog: false, serverContainer }, parsed, { stdout: () => undefined, stderr: (t) => err.push(t) });
+    return err.join('');
+  };
+  const withContainer = warn('sgtm.example.com', true);
+  expect(withContainer).toContain('Warning: server mode.');
+  for (const word of ['sgtm.example.com', 'library', 'script', 'stylesheet', 'font', 'document', 'local container']) expect(withContainer).toContain(word);
+  expect(withContainer).not.toContain('Requests to sgtm.example.com reach the network.');
+  expect(warn('sgtm.example.com', false)).toBe('Warning: server mode. Requests to sgtm.example.com reach the network.\n');
+  expect(warn('127.0.0.1', true)).toBe('');
+});
