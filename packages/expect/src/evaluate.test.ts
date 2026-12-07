@@ -1224,3 +1224,24 @@ test('earlyIdentityPush runs before possibleRealData and passes with a message w
   expect(without[0]!.pass).toBe(true);
   expect(without[0]!.message).toMatch(/pushes before consent were not judged/);
 });
+
+describe('meta-gateway body.only', () => {
+  const fields = ['event_name', 'event_meta_info.pw_fixture', 'fb.pixel_id', 'smart_setup.pw_fixture', 'website_context.location'];
+  const gatewayHit = (vendor: string) => hit({ vendor, event: 'PageView', fields, fieldsComplete: true } as Partial<Hit>);
+
+  test('ignores the website context, smart setup and event meta fields on a gateway hit', () => {
+    const h = gatewayHit('meta-gateway');
+    const byEvent = rule('expect:\n  must:\n    - { event: PageView, body.only: [event_name, fb.pixel_id] }', [h]);
+    expect(byEvent.pass).toBe(true);
+    const byVendor = rule('expect:\n  must:\n    - { vendor: meta-gateway, body.only: [event_name, fb.pixel_id] }', [h]);
+    expect(byVendor.pass).toBe(true);
+  });
+
+  test('does not ignore them on another vendor', () => {
+    const h = gatewayHit('meta-capi');
+    expect(h.hit.fields).toContain('website_context.location');
+    const r = rule('expect:\n  must:\n    - { event: PageView, body.only: [event_name, fb.pixel_id] }', [h]);
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('website_context.location');
+  });
+});

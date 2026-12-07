@@ -64,6 +64,7 @@ const pages: Record<string, string> = {
   '/unload-gap-frame-nav-frame': 'unload-gap-frame-nav-frame.html',
   '/unload-request-body': 'unload-request-body.html',
   '/compressed-beacon': 'compressed-beacon.html',
+  '/meta-gateway': 'meta-gateway.html',
   '/body-paths': 'body-paths.html',
   '/line-separator-body': 'line-separator-body.html',
   '/stable-ids': 'stable-ids.html',

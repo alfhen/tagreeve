@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meta gateway</title>
+</head>
+<body>
+<h1>Meta gateway</h1>
+<p>On load the page posts one Conversions API Gateway event as text/plain to <code>/events</code> on its own origin, with the fake pixel <code>100000000000001</code>.</p>
+<script>
+  fetch(location.origin + '/events', {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify({
+      event_name: 'PageView',
+      event_id: 'evt-12345678',
+      'fb.pixel_id': '100000000000001',
+      'fb.fbp': 'fb.1.1700000000.TEST-FBP-AAAA',
+      'fb.clickID': 'fb.1.1700000000.TEST-FBC-AAAA',
+      website_context: { location: location.href, referrer: document.referrer },
+      smart_setup: { pw_fixture: '1' },
+    }),
+  }).catch(function () {});
+</script>
+</body>
+</html>

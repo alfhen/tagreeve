@@ -9,7 +9,7 @@ export interface ClickIdHandover {
 }
 
 const NAMES = ['gclid', 'fbc', 'fbp'] as const;
-const VENDORS = new Set(['ga4', 'google-ads', 'meta', 'meta-capi']);
+const VENDORS = new Set(['ga4', 'google-ads', 'meta', 'meta-capi', 'meta-gateway']);
 const MAX_LISTED = 3;
 
 const FBC_FORM = /^fb\.\d+\.\d+\.(.+)$/s;
