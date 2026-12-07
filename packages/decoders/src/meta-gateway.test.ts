@@ -94,22 +94,23 @@ describe('a gateway request', () => {
 
 describe('a request that is not a gateway request', () => {
   const cut = '{"event_name":"PageView","fb.pixel_id":"100000000000001"';
-  const cases: [string, Request, () => void][] = [
+  const bodyOf = (r: Request) => JSON.parse(r.postData!) as Record<string, unknown>;
+  const cases: [string, Request, (r: Request) => void][] = [
     ['no fb.pixel_id', req({}, { ...BODY, 'fb.pixel_id': undefined }), () => undefined],
     ['a non-digit pixel', req({}, { ...BODY, 'fb.pixel_id': 'abc' }), () => undefined],
     ['a 5-digit pixel', req({}, { ...BODY, 'fb.pixel_id': '10000' }), () => undefined],
-    ['a 21-digit pixel', req({}, { ...BODY, 'fb.pixel_id': '1'.repeat(21) }), () => undefined],
+    ['a 21-digit pixel', req({}, { ...BODY, 'fb.pixel_id': '1'.repeat(21) }), (r) => expect(String(bodyOf(r)['fb.pixel_id'])).toHaveLength(21)],
     ['a numeric pixel', req({}, { ...BODY, 'fb.pixel_id': 100000000000001 }), () => undefined],
-    ['no event_name', req({}, { ...BODY, event_name: undefined }), () => undefined],
-    ['a numeric event_name', req({}, { ...BODY, event_name: 7 }), () => undefined],
-    ['another path', req({ url: 'https://gw.example.com/api/events' }), () => undefined],
+    ['no event_name', req({}, { ...BODY, event_name: undefined }), (r) => expect('event_name' in bodyOf(r)).toBe(false)],
+    ['a numeric event_name', req({}, { ...BODY, event_name: 7 }), (r) => expect(bodyOf(r).event_name).toBe(7)],
+    ['another path', req({ url: 'https://gw.example.com/api/events' }), (r) => expect(new URL(r.url).pathname).toBe('/api/events')],
     ['a GET', req({ method: 'GET' }), () => undefined],
     ['a cut body', req({}, cut), () => expect(() => JSON.parse(cut)).toThrow()],
     ['an array body', req({}, [BODY]), () => expect(Array.isArray(JSON.parse(JSON.stringify([BODY])))).toBe(true)],
   ];
 
   test.each(cases)('%s gives no hit and is no collection endpoint', (_, r, holds) => {
-    holds();
+    holds(r);
     expect(decodeRequest(r).some((h) => h.vendor === 'meta-gateway')).toBe(false);
     expect(gateway.match(r)).toBe(false);
     expect(gateway.isCollectionEndpoint(r)).toBe(false);

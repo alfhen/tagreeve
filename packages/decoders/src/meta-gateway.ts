@@ -2,6 +2,7 @@ import type { Hit, Request } from '@tagreeve/core';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 import type { ClickIds } from './click-ids.ts';
 import { bodyComplete, jsonEntries, withFields } from './fields.ts';
+import { PAGE_FIELDS } from './page-fields.ts';
 
 type Json = Record<string, unknown>;
 
@@ -71,7 +72,7 @@ export const metaGateway: Decoder = {
         event: str(body.event_name) ?? null,
         consent: { ads: 'unknown', analytics: 'unknown', adUserData: 'unknown', adPersonalization: 'unknown', raw: {} },
         ids,
-        page: str(context.location) ?? null,
+        page: str(context[PAGE_FIELDS['meta-gateway'].page[0]!.slice('website_context.'.length)]) ?? null,
         transport: req.resourceType === 'ping' ? 'beacon' : req.resourceType,
         params,
       }, jsonEntries(body), bodyComplete(req)),
