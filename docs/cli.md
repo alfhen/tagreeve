@@ -621,7 +621,7 @@ A usage error prints its message and one line, `Run tagreeve <command> --help fo
 
 The JSONL file is still written when a step fails, up to the failing step.
 
-`Run.pingwrightVersion` is the Tagreeve version that wrote the record. It keeps the name from before the rename, so older records and older readers still read it. The report labels it `Tagreeve`. A `tagReport` record has no version: `Run.containerVersions` holds the container versions, keyed by container ID. A server `tagReport` has `gtmUniqueEventId: null`.
+`Run.pingwrightVersion` is the Tagreeve version that wrote the record. It keeps the name from before the rename, so older records and older readers still read it. The report labels it `Tagreeve`. A `tagReport` record has no version: `Run.containerVersions` holds the container versions, keyed by container ID. A `tagReport` from the shipped server template has `gtmUniqueEventId: null`.
 
 A built-in check can be set to `warn` with `options.builtins`. A warned check still runs. Its `result` record keeps the evidence and has `severity: "warn"`. The text summary shows it as `WARN` with its message. It does not change the exit code. `expect` rules are not affected. Use it for a failure you accept, such as `sandboxPageUrl` on a Shopify custom pixel, so that a clean run exits 0 in CI:
 

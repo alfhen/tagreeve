@@ -99,7 +99,7 @@ The report's payload holds the event name, the client name, the container ID and
 Three more facts about the server report:
 
 - **Only events give a report.** The template reports when the container handles an event. A request to the container that no client turns into an event, such as a cookie-setting path, runs no tags and gives no report. A `reports` count lower than the number of requests to the container is normal.
-- **`gtmUniqueEventId` is null.** A server container has no `dataLayer`, so the template has no such ID to send. A server report always has `gtmUniqueEventId: null`. A web report keeps it.
+- **`gtmUniqueEventId` is null.** A server container has no `dataLayer`, so the shipped template sends no such ID. A report from the shipped template has `gtmUniqueEventId: null`. The proxy keeps a finite ID that another sender supplies. A web report keeps it.
 - **The version is not in the report.** The template sends the version in its payload, but the stored `tagReport` record has no version field. Tagreeve stores the container version in `Run.containerVersions`, keyed by container ID, for web and server reports. When a report has no version, nothing is stored for it, so an entry can be missing. For the server container the key is the ID that the report names. In a workspace preview the version string is `QUICK_PREVIEW`.
 
 ## What happens in a run
