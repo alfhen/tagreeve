@@ -62,14 +62,17 @@ describe('the server reporter leaves itself out', () => {
   });
 
   test('a name * rule on an event where only the reporter ran fails with found none and no note', () => {
-    const server = cli.records!.tagReports.filter((r) => r.side === 'server');
-    const onlyReporter = server.filter((r) => r.event === SELF_ONLY_EVENT);
-    expect(onlyReporter.length).toBeGreaterThan(0);
-    expect(onlyReporter.every((r) => r.tags.length === 0)).toBe(true);
     const summary = JSON.parse(cli.stdout) as Summary;
     const rule = summary.results.find((r) => r.expectation.includes('"name":"*"'))!;
     expect(rule.pass).toBe(false);
     expect(rule.message).toContain('found none');
     expect(rule.note).toBeUndefined();
+  });
+
+  test('the reporter-only event has a server report with no tags', () => {
+    const server = cli.records!.tagReports.filter((r) => r.side === 'server');
+    const onlyReporter = server.filter((r) => r.event === SELF_ONLY_EVENT);
+    expect(onlyReporter.length).toBeGreaterThan(0);
+    expect(onlyReporter.every((r) => r.tags.length === 0)).toBe(true);
   });
 });
