@@ -25,13 +25,15 @@ tagreeve suite tagreeve/scenarios --consent accept,reject,none,withdraw --site h
 tagreeve report tagreeve/runs/<date>/suite_<id> --html consent-audit.html
 ```
 
-Each cell runs the scenario with the first `consent` step set to its state. The scenario's own rules run in the cell of their own state. The other cells run the built-in checks, and the page says how many rules they skipped.
+Each cell runs the scenario with the first `consent` step set to its state. The `withdraw` cell answers `accept`, waits 1 s, clicks `withdrawWith` and answers `withdraw`. The scenario's own rules run in the cell of their own state. The other cells run the built-in checks, and the page says how many rules they skipped.
 
 ## Read the Consent audit section
 
 The section starts with a fixed line. It says that the report shows what was sent and flags likely problems, and that people decide what is allowed. It also says that a pass means no planted value was found in the searched forms. Tagreeve searched the URL, the body and decoded fields of each request. It did not search request headers, including `Referer` and `Cookie`.
 
 Under the line, a table shows the hit count of each vendor in each state. A vendor that sends in `reject` or `none` is the first thing to look at.
+
+The `withdraw` column counts the hits in the withdrawn epoch. A tag that the accept triggered can send just after the withdraw decision, because the cell waits only 1 s between the two. Such a hit shows as `withdraw 1 hit` and may not be a failure to honour the withdraw. No suite option changes the gap. To check a hit, run the same steps once with `tagreeve run`, with a longer `wait` between the accept and the click on `withdrawWith`, and see whether the hit is still in the withdrawn epoch.
 
 Then there is one column for each state:
 
