@@ -28,9 +28,10 @@ import {
   type Step,
   binaryShare,
   globToRegExp,
+  valueKinds,
   vendorName,
 } from '@tagreeve/core';
-import { GA4_BODY_ONLY_IGNORE, type MultipartBody, bodyEntries, guardFieldName, multipartPartName, splitMultipart, META_BODY_ONLY_IGNORE, META_CAPI_BODY_ONLY_IGNORE, META_GATEWAY_BODY_ONLY_IGNORE, META_CAPI_PARAM_NAMES, metaCapiBaseParam, PINTEREST_CAPI_BODY_ONLY_IGNORE, SGTM_BODY_ONLY_IGNORE, isSandboxPageUrl, maskValuePath, matchesIgnoreList, identifierClass, identifierSignal, type IdentifierClass } from '@tagreeve/decoders';
+import { GA4_BODY_ONLY_IGNORE, type MultipartBody, OTHER_NAME, bodyEntries, guardFieldName, isValueSegment, multipartPartName, splitMultipart, META_BODY_ONLY_IGNORE, META_CAPI_BODY_ONLY_IGNORE, META_GATEWAY_BODY_ONLY_IGNORE, META_CAPI_PARAM_NAMES, metaCapiBaseParam, PINTEREST_CAPI_BODY_ONLY_IGNORE, SGTM_BODY_ONLY_IGNORE, isSandboxPageUrl, maskValuePath, matchesIgnoreList, identifierClass, identifierSignal, type IdentifierClass } from '@tagreeve/decoders';
 import { consentModeSetup, GOOGLE_VENDORS } from './consent-mode-setup.ts';
 import { consentModeOrder } from './consent-mode-order.ts';
 import { consentStateMismatch } from './consent-state-mismatch.ts';
@@ -1548,6 +1549,28 @@ function scannedUrl(request: Request, url: string, isHit: boolean): string {
   }
 }
 
+// The query string, without the fragment. Each parameter is scanned on its own so a finding can name it.
+function queryOf(url: string): string {
+  const start = url.indexOf('?');
+  if (start < 0) return '';
+  const end = url.indexOf('#', start);
+  return url.slice(start + 1, end < 0 ? undefined : end);
+}
+
+// The host a finding names. A label that reads as a value prints as (other).
+function requestHost(url: string): string | undefined {
+  try {
+    const { hostname } = new URL(url);
+    if (!hostname) return undefined;
+    // A value split on dots has short labels, so the part before the registrable domain is checked whole too.
+    const kinds = valueKinds(hostname.split('.').slice(0, -2).join('.'));
+    if (kinds.has('email') || kinds.has('phone')) return `${OTHER_NAME}.${hostname.split('.').slice(-2).join('.')}`;
+    return hostname.split('.').map((label) => (isValueSegment(label) ? OTHER_NAME : label)).join('.');
+  } catch {
+    return undefined;
+  }
+}
+
 // Each path segment is also scanned as a value of its own, so a "+" that starts a segment can start a phone.
 function pathSegments(url: string): string[] {
   try {
@@ -1587,6 +1610,8 @@ interface ScanText {
   leaf?: true;
   /** A JSON path prefix. It names a key, so a phone-shaped run of digits in it is not a value. */
   name?: true;
+  /** A leaf of the request URL's query. It never absorbs a body reading, since a different value in the URL keeps its own finding. */
+  url?: true;
 }
 
 // A leaf is scanned as `name=value` so a key that holds an email is found.
@@ -1715,10 +1740,10 @@ function isEdgeShift(a: string, b: string, bodies: readonly BodyForms[]): boolea
   return ok && sawLong;
 }
 
-function mergeEdgeReadings(found: Map<string, { kind: string; where: Map<string, number> }>, bodies: string[]): void {
+function mergeEdgeReadings(found: Map<string, { kind: string; where: Map<string, number>; urlOnly: boolean }>, bodies: string[]): void {
   const best = (f: { where: Map<string, number> }) => Math.min(...f.where.values());
   const valueOf = (key: string, kind: string) => key.slice(kind.length + 1);
-  const fields = [...found].filter(([, f]) => best(f) < 2);
+  const fields = [...found].filter(([, f]) => best(f) < 2 && !f.urlOnly);
   let forms: BodyForms[] | undefined;
   for (const [key, f] of [...found]) {
     if (best(f) < 2 || [...f.where.keys()].some((w) => w !== 'the body')) continue;
@@ -1742,7 +1767,7 @@ export interface ForeignData {
 
 /** Finds email, phone and hash values in requests and hits that are not the identity's own. Takes raw records. */
 export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[], identity: Identity, dataLayerEvents: readonly DataLayerEvent[] = []): ForeignData[] {
-  const byRequest = new Map<string, { texts: ScanText[]; hitIds: string[]; stepId: string | null; push?: true }>();
+  const byRequest = new Map<string, { texts: ScanText[]; hitIds: string[]; stepId: string | null; push?: true; host?: string }>();
   const slot = (key: string, stepId: string | null) => {
     let entry = byRequest.get(key);
     if (!entry) byRequest.set(key, (entry = { texts: [], hitIds: [], stepId }));
@@ -1759,8 +1784,11 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     if (request.resourceType === 'script' && isLibraryLoadPath(pathOf(request.url))) continue;
     const persisted = withoutPersistedQueryIds(request.url, request.postData ?? '');
     const url = scannedUrl(request, persisted.url, hitRequests.has(request.id));
-    const texts = slot(request.id, request.stepId).texts;
+    const entry = slot(request.id, request.stepId);
+    entry.host = requestHost(request.url);
+    const texts = entry.texts;
     for (const text of [url, ...pathSegments(url)]) texts.push({ text, where: 'the URL' });
+    texts.push(...leafTexts(queryOf(url)).map((t) => ({ ...t, url: true as const })));
     for (const text of bodyTexts(request.headers, persisted.postData)) texts.push(text);
   }
   for (const hit of hits) {
@@ -1775,13 +1803,14 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
   const pushStable = stableFrom(byRequest);
   const out: ForeignData[] = [];
   for (const [requestId, entry] of byRequest) {
-    const found = new Map<string, { kind: string; where: Map<string, number> }>();
-    for (const { text, where, leaf, name } of entry.texts) {
+    const found = new Map<string, { kind: string; where: Map<string, number>; urlOnly: boolean }>();
+    for (const { text, where, leaf, name, url } of entry.texts) {
       const tier = where === 'the URL' || where === 'the body' ? 2 : leaf ? 1 : 0;
       for (const m of scan(text, identity, { stableHashes: entry.push ? pushStable : requestStable })) {
         if (name && m.kind === 'phone') continue;
         const key = `${m.kind}:${m.value}`;
-        const seen = found.get(key) ?? { kind: m.kind, where: new Map<string, number>() };
+        const seen = found.get(key) ?? { kind: m.kind, where: new Map<string, number>(), urlOnly: true };
+        if (!url && tier < 2) seen.urlOnly = false;
         seen.where.set(where, Math.min(tier, seen.where.get(where) ?? tier));
         found.set(key, seen);
       }
@@ -1803,7 +1832,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     out.push({
       source: entry.push ? 'push' : 'request',
       requestId,
-      detail: `${entry.push ? 'dataLayer push' : 'request'} ${requestId}${step} carries ${found.size} ${kinds} value(s) that are not from the run identity, in ${in_}`,
+      detail: `${entry.push ? 'dataLayer push' : 'request'} ${requestId}${step} carries ${found.size} ${kinds} value(s) that are not from the run identity, in ${in_}${entry.host ? ` at ${entry.host}` : ''}`,
       evidence: [requestId, ...entry.hitIds, ...(entry.stepId ? [entry.stepId] : [])],
     });
   }

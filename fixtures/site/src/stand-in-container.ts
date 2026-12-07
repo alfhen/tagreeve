@@ -17,13 +17,17 @@ const TRIGGER_PATHS = new Set(['/g/collect', '/pixel', '/capi']);
 /** The query value that makes the stand-in run the shipped server tag reporter template: `?tagreport=server`. */
 export const OPT_IN_PARAM = 'tagreport';
 export const OPT_IN_VALUE = 'server';
+/** A second opt-in value: the event's only tag is the reporter itself. */
+export const OPT_IN_SELF_ONLY_VALUE = 'server-self';
 export const REPORT_CONTAINER = 'GTM-PWTEST1';
 export const REPORT_CLIENT = 'GA4';
 // The tags the stand-in says ran for the event. One succeeded and one failed.
-const REPORT_TAGS = [
+export const REPORT_TAGS = [
   { id: '201', name: 'GA4 - Purchase', status: 'success', executionTime: 4 },
   { id: '202', name: 'Meta CAPI - Purchase', status: 'failure', executionTime: 7 },
 ];
+// The reporter's own entry, which GTM lists like any tag. Its metadata marks it for the template's self filter.
+export const REPORTER_ENTRY = { id: '299', name: 'Tagreeve reporter', status: 'success', executionTime: 1, tagreeveReporter: '1' };
 const MAX_DELAY_MS = 5000;
 const SOCKET_TIMEOUT_MS = 10_000;
 const CLOSE_WAIT_MS = 2000;
@@ -54,6 +58,7 @@ interface HitFields {
   copyGa4: boolean;
   pinterestEvent: string | undefined;
   optIn: boolean;
+  reporterOnly: boolean;
 }
 
 /**
@@ -195,7 +200,8 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
       clientId: copyGa4 ? pick('cid', 'client_id') : undefined,
       copyGa4,
       pinterestEvent: url.searchParams.get('pinterest') || undefined,
-      optIn: url.searchParams.get(OPT_IN_PARAM) === OPT_IN_VALUE,
+      optIn: [OPT_IN_VALUE, OPT_IN_SELF_ONLY_VALUE].includes(url.searchParams.get(OPT_IN_PARAM) ?? ''),
+      reporterOnly: url.searchParams.get(OPT_IN_PARAM) === OPT_IN_SELF_ONLY_VALUE,
     };
   }
 
@@ -263,7 +269,8 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
         containerVersion: { containerId: REPORT_CONTAINER, version: 1 },
       });
       // The container calls the event callbacks after every tag of the event has run.
-      run.fireEvent(REPORT_CONTAINER, { tags: REPORT_TAGS.map((tag) => ({ ...tag })) });
+      const listed = fields.reporterOnly ? [REPORTER_ENTRY] : [...REPORT_TAGS, REPORTER_ENTRY];
+      run.fireEvent(REPORT_CONTAINER, { tags: listed.map((tag) => ({ ...tag })) });
       await Promise.all(
         run.requests.map((request) => {
           const sendOptions = (request.options ?? {}) as { method?: string; headers?: Record<string, string> };
