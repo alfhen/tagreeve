@@ -588,6 +588,9 @@ test('possibleRealData prints a query parameter name that is a value, and a host
   expect(named).not.toContain('pw-other');
   const label = foreignDetail({ url: `https://12345678.tracker.example.com/p?hx=${sha}` });
   expect(label).toMatch(/, in hx at \(other\)\.tracker\.example\.com$/);
+  const phone = foreignDetail({ url: `https://1.555.123.4567.example.com/p?hx=${sha}` });
+  expect(phone).toMatch(/ at \(other\)\.example\.com$/);
+  expect(phone).not.toContain('555');
 });
 
 test('possibleRealData still counts a query email and a longer foreign email in a plain-text body as two values', () => {

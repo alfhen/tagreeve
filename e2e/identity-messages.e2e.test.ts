@@ -6,7 +6,7 @@ const HEX = /[0-9a-f]{64}/;
 test('possibleRealData names the hit parameter that carries a foreign hash, and never the value', async () => {
   const r = await run('identity-messages');
   const flag = r.records!.flags.find((f) => f.kind === 'possibleRealData');
-  expect(flag?.detail).toMatch(/carries 1 hash value\(s\) that are not from the run identity, in user_data\.postal_code at \S+$/);
+  expect(flag?.detail).toMatch(/carries 1 hash value\(s\) that are not from the run identity, in user_data\.postal_code at 127\.0\.0\.1$/);
   const builtin = r.records!.results.find((x) => x.expectation === 'builtin: possibleRealData');
   expect(builtin?.pass).toBe(false);
   expect(builtin?.message).toContain('in user_data.postal_code');
@@ -33,8 +33,8 @@ test('possibleRealData names the JSON path and the multipart field, and never th
   expect(posts.some((q) => q.postData?.includes('"customerHashed":{"country":"959a45d4'))).toBe(true);
   expect(posts.some((q) => q.postData?.includes('visitor@other-person.example'))).toBe(true);
   const details = r.records!.flags.filter((f) => f.kind === 'possibleRealData').map((f) => f.detail);
-  expect(details.some((d) => /carries 1 hash value\(s\) .*, in customerHashed\.country at \S+$/.test(d))).toBe(true);
-  expect(details.some((d) => /carries 1 email value\(s\) .*, in contact at \S+$/.test(d))).toBe(true);
+  expect(details.some((d) => /carries 1 hash value\(s\) .*, in customerHashed\.country at replay\.tagreeve\.invalid$/.test(d))).toBe(true);
+  expect(details.some((d) => /carries 1 email value\(s\) .*, in contact at replay\.tagreeve\.invalid$/.test(d))).toBe(true);
   expect(details.join('\n')).not.toContain('in the body');
   const output = details.join('\n') + r.stdout + r.stderr;
   expect(output).not.toMatch(HEX);

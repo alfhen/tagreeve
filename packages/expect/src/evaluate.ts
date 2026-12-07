@@ -28,6 +28,7 @@ import {
   type Step,
   binaryShare,
   globToRegExp,
+  valueKinds,
   vendorName,
 } from '@tagreeve/core';
 import { GA4_BODY_ONLY_IGNORE, type MultipartBody, OTHER_NAME, bodyEntries, guardFieldName, isValueSegment, multipartPartName, splitMultipart, META_BODY_ONLY_IGNORE, META_CAPI_BODY_ONLY_IGNORE, META_CAPI_PARAM_NAMES, metaCapiBaseParam, PINTEREST_CAPI_BODY_ONLY_IGNORE, SGTM_BODY_ONLY_IGNORE, isSandboxPageUrl, maskValuePath, matchesIgnoreList, identifierClass, identifierSignal, type IdentifierClass } from '@tagreeve/decoders';
@@ -1560,7 +1561,11 @@ function queryOf(url: string): string {
 function requestHost(url: string): string | undefined {
   try {
     const { hostname } = new URL(url);
-    return hostname ? hostname.split('.').map((label) => (isValueSegment(label) ? OTHER_NAME : label)).join('.') : undefined;
+    if (!hostname) return undefined;
+    // A value split on dots has short labels, so the part before the registrable domain is checked whole too.
+    const kinds = valueKinds(hostname.split('.').slice(0, -2).join('.'));
+    if (kinds.has('email') || kinds.has('phone')) return `${OTHER_NAME}.${hostname.split('.').slice(-2).join('.')}`;
+    return hostname.split('.').map((label) => (isValueSegment(label) ? OTHER_NAME : label)).join('.');
   } catch {
     return undefined;
   }
