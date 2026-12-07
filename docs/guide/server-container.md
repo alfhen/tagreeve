@@ -96,6 +96,12 @@ The server tag reporter shows which tags of the container ran and their status. 
 
 The report holds the event name, the client name, the container ID and version, and for each tag that ran its ID, status, execution time and name. It holds no event data and no consent state. See [Report which tags fired](./tag-reports.md#the-server-reporter) for what it cannot tell you.
 
+Three more facts about the server report:
+
+- **Only events give a report.** The template reports when the container handles an event. A request to the container that no client turns into an event, such as a cookie-setting path, runs no tags and gives no report. A `reports` count lower than the number of requests to the container is normal.
+- **`gtmUniqueEventId` is null.** A server container has no `dataLayer`, so the template has no such ID to send. A server report always has `gtmUniqueEventId: null`. A web report keeps it.
+- **The version is not in the report.** A `tagReport` record has no version field. Tagreeve stores the container version in `Run.containerVersions`, keyed by container ID, for web and server reports. For the server container the key is the ID that the report names. In a workspace preview the version string is `QUICK_PREVIEW`.
+
 ## What happens in a run
 
 Requests from the browser to a host in `serverHosts` go to the local container instead of your live one. Loads are not sent to it: scripts such as `gtm.js`, stylesheets, fonts and pages from those hosts use the network. The container sends its own calls to vendors, for example GA4, Google Ads or the Meta Conversions API. Tagreeve's proxy records each call and answers it as `stub` mode would. The call is not sent on.

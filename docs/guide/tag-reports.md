@@ -70,6 +70,8 @@ A server container can report its tags too. This works only with the [local serv
 
 A report holds the event name, the client name, the container ID and version, and for each tag that ran its ID, status, execution time and name. It holds no event data and no consent state. The summary shows it as its own line, `Tags GTM-PWTEST1/server`, and a `tag` rule with `side: server` reads it.
 
+The version is not a field of the `tagReport` record, for web or server reports. Tagreeve keeps it in `Run.containerVersions`, keyed by container ID. A server report has `gtmUniqueEventId: null`, because a server container has no `dataLayer`. A request to the container that is not an event, such as a cookie-setting path, gives no report.
+
 The `x-tagreeve` header is not a secret and not authentication. Any caller can send it. It only tells the template to report.
 
 ## Read the result
