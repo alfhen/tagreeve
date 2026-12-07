@@ -553,13 +553,14 @@ Prints the GTM template of the server tag reporter to stdout, byte for byte, and
   "template": "<the .tpl text>",
   "setup": {
     "trigger": { "type": "allEvents" },
+    "tagMetadata": { "key": "tagreeveReporter", "value": "1" },
     "publish": false
   },
   "steps": ["…"]
 }
 ```
 
-`steps` are short imperative sentences in order: import the template in a server container workspace, add one tag of that type with the trigger All events, never publish the version, run with `--server-container` and a `--server-container-config` built from the workspace preview environment (see [Test an unpublished workspace](guide/server-container.md#test-an-unpublished-workspace); the live config serves the published version, which does not have the tag), and check that `tags[<container>/server].reports` in the `--json` output is greater than 0. The step says that no such entry means the install failed. It can also mean the scenario sent no request to the container. One step says the server container config is a secret the agent must not print or keep in its transcript. `setup` has no consent setting. `publish` is always `false`.
+`steps` are short imperative sentences in order: import the template in a server container workspace, add one tag of that type with the trigger All events, add `setup.tagMetadata` to that tag's Additional Tag Metadata and to no other tag (the report then leaves out its own entry, and without the metadata the reporter counts itself), never publish the version, run with `--server-container` and a `--server-container-config` built from the workspace preview environment (see [Test an unpublished workspace](guide/server-container.md#test-an-unpublished-workspace); the live config serves the published version, which does not have the tag), and check that `tags[<container>/server].reports` in the `--json` output is greater than 0. The step says that no such entry means the install failed. It can also mean the scenario sent no request to the container. One step says the server container config is a secret the agent must not print or keep in its transcript. `setup` has no consent setting. `publish` is always `false`.
 
 ### `tagreeve install-browser`
 
