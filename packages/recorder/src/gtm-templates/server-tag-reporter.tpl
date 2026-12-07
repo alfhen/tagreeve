@@ -32,6 +32,14 @@ ___TEMPLATE_PARAMETERS___
     "simpleValueType": true,
     "defaultValue": "name",
     "help": "The key of the tag metadata that holds the tag name. Turn on \"Include tag name\" in each tag's Additional Tag Metadata with this key."
+  },
+  {
+    "type": "TEXT",
+    "name": "selfKey",
+    "displayName": "Own tag metadata key",
+    "simpleValueType": true,
+    "defaultValue": "tagreeveReporter",
+    "help": "Add this key with the value 1 to the Additional Tag Metadata of this reporter tag, and of no other tag. The report leaves out the entry that has it."
   }
 ]
 
@@ -49,6 +57,7 @@ const sendHttpRequest = require('sendHttpRequest');
 
 if (getRequestHeader('x-tagreeve') === '1') {
   const nameKey = data.nameKey || 'name';
+  const selfKey = data.selfKey || 'tagreeveReporter';
   const event = getEventData('event_name');
   const client = getClientName();
   const container = getContainerVersion();
@@ -56,7 +65,10 @@ if (getRequestHeader('x-tagreeve') === '1') {
   const version = rawVersion === undefined ? undefined : makeString(rawVersion);
 
   addEventCallback(function(ctid, eventData) {
-    const tags = (eventData && eventData.tags) || [];
+    const tags = ((eventData && eventData.tags) || []).filter(function(tag) {
+      const mark = tag[selfKey];
+      return mark !== '1' && mark !== 1;
+    });
     const report = {
       v: 1,
       container: container.containerId,

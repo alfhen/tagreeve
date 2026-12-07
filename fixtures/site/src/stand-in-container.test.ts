@@ -12,7 +12,7 @@ import type { RunCa } from '../../../packages/recorder/src/server-container/ca.t
 import { createRecordingProxy } from '../../../packages/recorder/src/server-container/proxy.ts';
 import type { ProxyRequest, RecordingProxy } from '../../../packages/recorder/src/server-container/proxy.ts';
 import { standInContainerPath } from './index.ts';
-import { FIXTURE_AUTH, FIXTURE_CONFIG, createStandIn } from './stand-in-container.ts';
+import { FIXTURE_AUTH, FIXTURE_CONFIG, OPT_IN_SELF_ONLY_VALUE, REPORTER_ENTRY, REPORT_TAGS, createStandIn } from './stand-in-container.ts';
 import { readServerTagReporterTemplate, readTemplateSections } from '../../../packages/recorder/src/gtm-templates/tpl.ts';
 
 let root: string;
@@ -388,6 +388,37 @@ describe('stand-in container running the server tag reporter template', () => {
     expect(body.event).toBe('purchase');
     expect(body.tags.some((t) => t.status === 'failure')).toBe(true);
     expect(body.tags.some((t) => t.status === 'success')).toBe(true);
+  });
+
+  const reportTags = (request: ProxyRequest) => (JSON.parse(request.body.toString('utf8')) as { tags: Array<{ id: string; name: string | null }> }).tags;
+
+  it('lists the reporter itself in the event, and its report holds only tags 201 and 202', async () => {
+    const unfiltered = readServerTagReporterTemplate().replace("mark !== '1' && mark !== 1", 'true');
+    expect(unfiltered).not.toBe(readServerTagReporterTemplate());
+    expect(REPORTER_ENTRY).toMatchObject({ name: 'Tagreeve reporter', tagreeveReporter: '1' });
+    const raw = await startReporting(unfiltered);
+    await hit(raw, OPT_IN, { 'x-tagreeve': '1' });
+    await until(() => reports.length === 1);
+    expect(reportTags(reports[0]!).map((t) => t.name)).toContain('Tagreeve reporter');
+    await standIn?.close();
+    standIn = undefined;
+    reports.length = 0;
+
+    const origin = await startReporting();
+    await hit(origin, OPT_IN, { 'x-tagreeve': '1' });
+    await until(() => reports.length === 1);
+    expect(reports).toHaveLength(1);
+    expect(reportTags(reports[0]!).map((t) => t.id)).toEqual(['201', '202']);
+    expect(reportTags(reports[0]!).map((t) => t.id)).toEqual(REPORT_TAGS.map((t) => t.id));
+    expect(reportTags(reports[0]!).some((t) => t.name === 'Tagreeve reporter')).toBe(false);
+  });
+
+  it('reports no tags for the event whose only tag is the reporter', async () => {
+    const origin = await startReporting();
+    await hit(origin, `tagreport=${OPT_IN_SELF_ONLY_VALUE}`, { 'x-tagreeve': '1' });
+    await until(() => reports.length === 1);
+    expect(reports).toHaveLength(1);
+    expect(reportTags(reports[0]!)).toEqual([]);
   });
 
   it('sends no report for a request without the marker header, and still makes the vendor calls', async () => {
