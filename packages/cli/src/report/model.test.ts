@@ -518,6 +518,7 @@ describe('server container hits', () => {
     expect(model.expectations[1]!.note).toBe('cannot evaluate: the tag has no name in its report or in expectedTags');
     expect(model.expectations[2]!.note).toContain('tagreeve template server --json');
     expect(model.expectations[2]!.note).toContain('--server-container');
+    expect(model.expectations[2]!.note).toContain('preview');
     expect(model.expectations[2]!.note).not.toContain('--gtm-override');
   });
 

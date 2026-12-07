@@ -113,7 +113,7 @@ export const NOTE_TEXT: Record<ResultNote, string> = {
   serverSendUnlinked: 'cannot evaluate: a server container hit has no link to a browser hit, so no consent state applies',
   serverContainerRejected: 'cannot evaluate: the server container rejected most browser requests',
   noTagReports: `cannot evaluate: no tag report from this container. For web tags, install the reporter and run with --gtm-override: ${TAG_REPORTER_HINT}`,
-  noServerTagReports: `cannot evaluate: no server tag report from this container. Install the server reporter and run with --server-container: ${SERVER_TAG_REPORTER_HINT}`,
+  noServerTagReports: `cannot evaluate: no server tag report from this container. Install the server reporter (${SERVER_TAG_REPORTER_HINT}) and run with --server-container, with a container config from the workspace preview environment, not the published version.`,
   tagNameUnknown: 'cannot evaluate: the tag has no name in its report or in expectedTags',
 };
 

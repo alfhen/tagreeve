@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { evaluate } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 import { isValueSegment } from '@tagreeve/decoders';
-import { expectedTagsOf, listWithMore, maskTagName, summarizeTags } from './tags.ts';
+import { evaluateTagRule, expectedTagsOf, listWithMore, maskTagName, summarizeTags } from './tags.ts';
 
 const runId = newId('run');
 
@@ -224,4 +224,20 @@ test.each([
   [['a', 'b', 'c', 'd', 'e', 'f'], 'a, b, c and 3 more'],
 ])('listWithMore(%j, 3) is %j', (items, shown) => {
   expect(listWithMore(items, 3)).toBe(shown);
+});
+
+test('a server rule with no server report says the container ran only when it did', () => {
+  const rule = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n').expect.must[0]!;
+  const old = 'cannot evaluate: no tag report from any container on the server side.';
+  const ran = evaluateTagRule(rule, { reports: [], expected: undefined, serverContainerRan: true });
+  expect(ran).toMatchObject({ pass: false, note: 'noServerTagReports' });
+  expect(ran.message).toMatch(/\bran\b/i);
+  expect(ran.message).toMatch(/preview/i);
+  expect(ran.message).toMatch(/published/i);
+  for (const serverContainerRan of [false, undefined]) {
+    const out = evaluateTagRule(rule, { reports: [], expected: undefined, serverContainerRan });
+    expect(out).toMatchObject({ pass: false, note: 'noServerTagReports', message: old });
+  }
+  const web = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: web } }\n').expect.must[0]!;
+  expect(evaluateTagRule(web, { reports: [], expected: undefined, serverContainerRan: true })).toMatchObject({ note: 'noTagReports' });
 });

@@ -1225,6 +1225,53 @@ test('earlyIdentityPush runs before possibleRealData and passes with a message w
   expect(without[0]!.message).toMatch(/pushes before consent were not judged/);
 });
 
+describe('a server tag rule with no server report', () => {
+  const OLD = 'cannot evaluate: no tag report from any container on the server side.';
+  const container = { image: 'ok', startedAt: 0, requests: 0, passThrough: { serverjs: 0, config: 0, destination: 0 }, refused: 0, unlinked: 0 };
+  const scenario = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n');
+  const verdict = (runFields: object) => {
+    const record = { type: 'run', id: runId, networkMode: 'server', ...runFields };
+    return { record, result: evaluate([record] as never, scenario).find((r) => r.expectation.startsWith('must: '))! };
+  };
+  const plain = verdict({});
+
+  test('a run with no container keeps the old message', () => {
+    expect(plain.record).not.toHaveProperty('serverContainer');
+    expect(plain.record).not.toHaveProperty('testServerContainer');
+    expect(plain.result).toMatchObject({ pass: false, note: 'noServerTagReports', message: OLD });
+  });
+
+  test.each([
+    ['a server container without an error', { serverContainer: container }],
+    ['the stand-in container', { testServerContainer: true }],
+  ])('%s gives the container-ran message', (_name, fields) => {
+    const { record, result } = verdict(fields);
+    const r = record as { serverContainer?: { error?: string }; testServerContainer?: boolean };
+    expect(r.serverContainer?.error === undefined && (r.serverContainer !== undefined || r.testServerContainer === true)).toBe(true);
+    expect(result).toMatchObject({ pass: false, note: 'noServerTagReports' });
+    expect(result.severity).toBe(plain.result.severity);
+    expect(result.message).toMatch(/\bran\b/i);
+    expect(result.message).toMatch(/preview/i);
+  });
+
+  test('a container that rejected most browser requests keeps the old message', () => {
+    const request = (i: number) => ({ type: 'request', id: `request_rej${i}`, runId, stepId: null, t: 1, method: 'POST', url: 'https://sgtm.example.com/g/collect?tid=G-PWTEST0001', resourceType: 'fetch', frameUrl: null, initiator: null, headers: {}, postData: null, outcome: 'stubbed' });
+    const response = (i: number) => ({ type: 'response', id: `response_rej${i}`, requestId: `request_rej${i}`, status: 400, setCookieNames: [] });
+    const withHost = parseScenario('start: /\noptions: { serverHosts: [sgtm.example.com] }\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n');
+    const records = [{ type: 'run', id: runId, networkMode: 'server', serverContainer: container }, request(1), request(2), response(1), response(2)];
+    const result = evaluate(records as never, withHost).find((r) => r.expectation.startsWith('must: '))!;
+    expect(evaluate(records as never, withHost).some((r) => r.expectation === 'builtin: serverContainerRejected' && !r.pass)).toBe(true);
+    expect(result).toMatchObject({ pass: false, note: 'noServerTagReports', message: OLD });
+  });
+
+  test('a container that failed keeps the old message', () => {
+    const { record, result } = verdict({ serverContainer: { ...container, error: 'exited' } });
+    expect((record as unknown as { serverContainer: { error?: string } }).serverContainer.error).toBe('exited');
+    expect(result).toMatchObject({ pass: false, note: 'noServerTagReports', message: OLD });
+    expect(result.severity).toBe(plain.result.severity);
+  });
+});
+
 describe('meta-gateway body.only', () => {
   const fields = ['event_name', 'event_meta_info.pw_fixture', 'fb.pixel_id', 'smart_setup.pw_fixture', 'website_context.location'];
   const gatewayHit = (vendor: string) => hit({ vendor, event: 'PageView', fields, fieldsComplete: true } as Partial<Hit>);
