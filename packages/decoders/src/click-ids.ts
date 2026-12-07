@@ -3,6 +3,7 @@ import { ga4ClickIds } from './ga4.ts';
 import { googleAdsClickIds } from './google-ads.ts';
 import { metaClickIds } from './meta.ts';
 import { metaCapiClickIds } from './meta-capi.ts';
+import { metaGatewayClickIds } from './meta-gateway.ts';
 import { unwrapStapeLoader } from './stape-custom-loader.ts';
 
 /** The click IDs one hit sent, in memory only. `Hit.ids` keeps presence. */
@@ -16,7 +17,7 @@ export interface ClickIds {
 export function clickIdsOf(req: Request): ClickIds[] {
   const real = unwrapStapeLoader(req);
   for (const r of real ? [req, real] : [req]) {
-    const found = [ga4ClickIds, googleAdsClickIds, metaClickIds, metaCapiClickIds].map((read) => read(r)).find((entries) => entries.length > 0);
+    const found = [ga4ClickIds, googleAdsClickIds, metaClickIds, metaCapiClickIds, metaGatewayClickIds].map((read) => read(r)).find((entries) => entries.length > 0);
     if (found) return found;
   }
   return [];

@@ -791,3 +791,27 @@ describe('rule 2: a call after the answer', () => {
     });
   });
 });
+
+describe('a meta-gateway hit', () => {
+  const gatewayReq = request('https://gw.example.invalid/events', { t: 20 });
+  const gateway = hit(gatewayReq, 'meta-gateway', 'Purchase', 20, { event_id: 'evt-12345678' });
+  const capiReq = serverRequest('https://graph.facebook.com/v21.0/1/events', { t: 50 });
+  const capi = hit(capiReq, 'meta-capi', 'Purchase', 50, { eventId: 'evt-12345678' });
+  const linked = (pairs: Array<[Request, Hit]>) => linkServerHits({ hits: pairs.map(([, h]) => h), requests: pairs.map(([r]) => r), serverHosts: hosts, identity });
+
+  test('does not take the exact link from the pixel hit', () => {
+    expect(link([[pixelReq, pixel], [gatewayReq, gateway], [capiReq, capi]])[2]).toEqual({ hitId: pixel.id, by: 'eventId', confidence: 'exact' });
+  });
+
+  test('alone, gives no link by event ID', () => {
+    expect(gateway.params.event_id).toBe(capi.params.eventId);
+    const [, server] = linked([[gatewayReq, gateway], [capiReq, capi]]);
+    expect(server!.via).toBeUndefined();
+    expect(server!.linkMiss?.eventId).toBe('noMatch');
+  });
+
+  test('the same fixture with a meta hit links exact', () => {
+    const asMeta = hit(gatewayReq, 'meta', 'Purchase', 20, { event_id: 'evt-12345678' });
+    expect(link([[gatewayReq, asMeta], [capiReq, capi]])[1]).toEqual({ hitId: asMeta.id, by: 'eventId', confidence: 'exact' });
+  });
+});

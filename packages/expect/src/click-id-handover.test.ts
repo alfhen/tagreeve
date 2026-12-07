@@ -14,7 +14,7 @@ const P_B = 'fb.1.1700000000.TEST-FBP-BBBB';
 const C_A = 'fb.1.1700000000.TEST-FBC-AAAA';
 const C_B = 'fb.1.1700000000.TEST-FBC-BBBB';
 
-type Kind = 'ga4' | 'ads' | 'meta' | 'capi';
+type Kind = 'ga4' | 'ads' | 'meta' | 'capi' | 'gateway';
 
 interface Spec {
   kind?: Kind;
@@ -41,6 +41,10 @@ function build(spec: Spec, n: number): { hit: Hit; request: Request } {
     url = `https://www.googleadservices.com/pagead/conversion/000000001/?dl=${encodeURIComponent(page)}${spec.gclid ? `&gclid=${spec.gclid}` : ''}${spec.gcs ? `&gcs=${spec.gcs}` : ''}`;
   } else if (kind === 'meta') {
     url = `https://www.facebook.com/tr/?id=100000000000001&ev=PageView&dl=${encodeURIComponent(page)}${spec.fbp ? `&fbp=${spec.fbp}` : ''}${spec.fbc ? `&fbc=${spec.fbc}` : ''}`;
+  } else if (kind === 'gateway') {
+    url = 'https://gw.example.com/events';
+    method = 'POST';
+    postData = JSON.stringify({ event_name: 'PageView', 'fb.pixel_id': '100000000000001', 'fb.fbp': spec.fbp, 'fb.clickID': spec.fbc, website_context: { location: page } });
   } else {
     url = 'https://graph.facebook.com/v21.0/100000000000001/events?access_token=pw-fixture-access-token';
     method = 'POST';
@@ -356,5 +360,25 @@ describe('no value in the result', () => {
         expect(numbers).not.toContain(v.length);
       }
     }
+  });
+});
+
+describe('a gateway hit', () => {
+  const gatewayHit = (base: Spec, fbc: string): Spec => ({ ...base, kind: 'gateway', fbc });
+  const pixel = (base: Spec, fbc: string): Spec => ({ ...base, kind: 'meta', fbc });
+
+  test('with another fbclid than a pixel hit warns, and the evidence holds the gateway hit', () => {
+    const { hits, requests, result } = run([pixel(main, C_A), gatewayHit(sub, C_B)]);
+    expect(hits.map((h) => h.vendor)).toEqual(['meta', 'meta-gateway']);
+    expect([...requests.values()].find((r) => r.id === hits[1]!.requestId)!.postData).toContain(C_B);
+    expect(result?.pass).toBe(false);
+    expect(result?.message).toContain('fbc differs');
+    expect(result?.evidence).toContain(hits[1]!.id);
+  });
+
+  test('with the same fbclid passes', () => {
+    const { hits, result } = run([pixel(main, C_A), gatewayHit(sub, C_A)]);
+    expect(hits[1]!.vendor).toBe('meta-gateway');
+    expect(result?.pass).toBe(true);
   });
 });
