@@ -590,6 +590,12 @@ test('possibleRealData prints a query parameter name that is a value, and a host
   expect(label).toMatch(/, in hx at \(other\)\.tracker\.example\.com$/);
 });
 
+test('possibleRealData still counts a query email and a longer foreign email in a plain-text body as two values', () => {
+  const detail = foreignDetail({ method: 'POST', url: 'https://t.example.com/p?e=ann@shop.example', headers: { 'content-type': 'text/plain' }, postData: 'joann@shop.example' });
+  expect(detail).toContain('carries 2 email value(s)');
+  expect(detail).toContain('the body');
+});
+
 test('possibleRealData names the host for a body field and a path segment, and every place of a spread match', () => {
   const sha = hashEmail('pw-other.user@example.test').hex;
   const other = hashEmail('pw-third.user@example.test').hex;

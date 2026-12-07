@@ -1605,6 +1605,8 @@ interface ScanText {
   leaf?: true;
   /** A JSON path prefix. It names a key, so a phone-shaped run of digits in it is not a value. */
   name?: true;
+  /** A leaf of the request URL's query. It never absorbs a body reading, since a different value in the URL keeps its own finding. */
+  url?: true;
 }
 
 // A leaf is scanned as `name=value` so a key that holds an email is found.
@@ -1733,10 +1735,10 @@ function isEdgeShift(a: string, b: string, bodies: readonly BodyForms[]): boolea
   return ok && sawLong;
 }
 
-function mergeEdgeReadings(found: Map<string, { kind: string; where: Map<string, number> }>, bodies: string[]): void {
+function mergeEdgeReadings(found: Map<string, { kind: string; where: Map<string, number>; urlOnly: boolean }>, bodies: string[]): void {
   const best = (f: { where: Map<string, number> }) => Math.min(...f.where.values());
   const valueOf = (key: string, kind: string) => key.slice(kind.length + 1);
-  const fields = [...found].filter(([, f]) => best(f) < 2);
+  const fields = [...found].filter(([, f]) => best(f) < 2 && !f.urlOnly);
   let forms: BodyForms[] | undefined;
   for (const [key, f] of [...found]) {
     if (best(f) < 2 || [...f.where.keys()].some((w) => w !== 'the body')) continue;
@@ -1781,7 +1783,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     entry.host = requestHost(request.url);
     const texts = entry.texts;
     for (const text of [url, ...pathSegments(url)]) texts.push({ text, where: 'the URL' });
-    texts.push(...leafTexts(queryOf(url)));
+    texts.push(...leafTexts(queryOf(url)).map((t) => ({ ...t, url: true as const })));
     for (const text of bodyTexts(request.headers, persisted.postData)) texts.push(text);
   }
   for (const hit of hits) {
@@ -1796,13 +1798,14 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
   const pushStable = stableFrom(byRequest);
   const out: ForeignData[] = [];
   for (const [requestId, entry] of byRequest) {
-    const found = new Map<string, { kind: string; where: Map<string, number> }>();
-    for (const { text, where, leaf, name } of entry.texts) {
+    const found = new Map<string, { kind: string; where: Map<string, number>; urlOnly: boolean }>();
+    for (const { text, where, leaf, name, url } of entry.texts) {
       const tier = where === 'the URL' || where === 'the body' ? 2 : leaf ? 1 : 0;
       for (const m of scan(text, identity, { stableHashes: entry.push ? pushStable : requestStable })) {
         if (name && m.kind === 'phone') continue;
         const key = `${m.kind}:${m.value}`;
-        const seen = found.get(key) ?? { kind: m.kind, where: new Map<string, number>() };
+        const seen = found.get(key) ?? { kind: m.kind, where: new Map<string, number>(), urlOnly: true };
+        if (!url && tier < 2) seen.urlOnly = false;
         seen.where.set(where, Math.min(tier, seen.where.get(where) ?? tier));
         found.set(key, seen);
       }
