@@ -1212,6 +1212,16 @@ describe('a server tag rule with no server report', () => {
     expect(result.message).toMatch(/preview/i);
   });
 
+  test('a container that rejected most browser requests keeps the old message', () => {
+    const request = (i: number) => ({ type: 'request', id: `request_rej${i}`, runId, stepId: null, t: 1, method: 'POST', url: 'https://sgtm.example.com/g/collect?tid=G-PWTEST0001', resourceType: 'fetch', frameUrl: null, initiator: null, headers: {}, postData: null, outcome: 'stubbed' });
+    const response = (i: number) => ({ type: 'response', id: `response_rej${i}`, requestId: `request_rej${i}`, status: 400, setCookieNames: [] });
+    const withHost = parseScenario('start: /\noptions: { serverHosts: [sgtm.example.com] }\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n');
+    const records = [{ type: 'run', id: runId, networkMode: 'server', serverContainer: container }, request(1), request(2), response(1), response(2)];
+    const result = evaluate(records as never, withHost).find((r) => r.expectation.startsWith('must: '))!;
+    expect(evaluate(records as never, withHost).some((r) => r.expectation === 'builtin: serverContainerRejected' && !r.pass)).toBe(true);
+    expect(result).toMatchObject({ pass: false, note: 'noServerTagReports', message: OLD });
+  });
+
   test('a container that failed keeps the old message', () => {
     const { record, result } = verdict({ serverContainer: { ...container, error: 'exited' } });
     expect((record as unknown as { serverContainer: { error?: string } }).serverContainer.error).toBe('exited');

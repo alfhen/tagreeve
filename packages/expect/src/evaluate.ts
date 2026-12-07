@@ -134,6 +134,8 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
   };
 
   const rejected = containerRan ? serverContainerRejected([...ctx.requests.values()], ctx.responses, scenario.options.serverHosts ?? []) : undefined;
+  // A container that rejected the requests is not a container that served the wrong config, so the tag rule keeps its generic message.
+  if (rejected && !rejected.pass) ctx.serverContainerRan = false;
 
   for (const kind of ['mustNot', 'must'] as const)
     for (const rule of scenario.expect[kind]) {
