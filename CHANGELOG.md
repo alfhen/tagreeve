@@ -2,7 +2,7 @@
 
 ## 0.11.0-rc.2
 
-`npm i -g tagreeve@next` installs this release candidate. 0.11.0-rc.2 fixes what the rc.1 field test found and decodes requests to Meta's Conversions API Gateway. It adds one vendor key, `meta-gateway`, and one parameter of the server reporter template, `selfKey`. It has no new command or option. The record stays at schema version 5. An rc.1 record reads as before. The rc.1 field test ran the server reporter in a real server container, and the four open checks of design §8.3 passed.
+`npm i -g tagreeve@next` installs this release candidate. 0.11.0-rc.2 fixes what the rc.1 field test found and decodes requests to Meta's Conversions API Gateway. It adds one vendor key, `meta-gateway`, and one parameter of the server reporter template, `selfKey`. It has no new command or option. The record stays at schema version 5. An rc.1 record reads as before. The rc.1 field test ran the server reporter in a real server container, and the four open checks listed under Known in 0.11.0-rc.1 passed.
 
 ### What 0.11.0-rc.2 adds
 
@@ -20,14 +20,14 @@
 
 ### Field test of rc.1
 
-0.11.0-rc.1 was field-tested on a real store with a real server container, run with a config built from the workspace preview environment. It found no regression against 0.10.3. The four open checks of the server reporter in design §8.3 passed:
+0.11.0-rc.1 was field-tested on a real store with a real server container, run with a config built from the workspace preview environment. It found no regression against 0.10.3. The four open checks of the server reporter, listed under Known in 0.11.0-rc.1, passed:
 
 - The report reached the recording proxy through the reserved host.
 - The server `addEventCallback` listed the tags that ran in `tags[]`, the reporter tag included. rc.2 leaves the reporter out (#1743).
 - `getClientName` returned the client names as written, with spaces and a hyphen.
 - The marker header was readable in the template, also after a hosting provider's loader unwrapped the request.
 
-Reports arrived 20 to 150 ms after each event, inside the close wait. A workspace preview config served the template, and the live config did not. These are the results of one run on one store.
+Reports arrived 20 to 150 ms after each event. A workspace preview config served the template, and the live config did not. These are the results of one run on one store.
 
 The rough edges it found are #1734 to #1744. rc.2 fixes #1734 and #1740 to #1743, decodes the gateway requests of #1739 and documents #1744. #1735 to #1738 stay open. The docs give a workaround for #1737 and #1738.
 
