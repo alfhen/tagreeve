@@ -14,7 +14,7 @@ import {
 } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
 import { decodeRequest } from '@tagreeve/decoders';
-import { HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, placeHitsInEpochs, type EvalEpoch } from './evaluate.ts';
+import { HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, findForeignData, placeHitsInEpochs, type EvalEpoch } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 import { README_SCENARIO } from './readme-scenario.ts';
 
@@ -566,6 +566,48 @@ test('possibleRealData ignores hashes in asset paths but scans their queries', (
   const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
   expect(find(evaluate([asset.req], parseScenario('start: /'), { identity })).pass).toBe(true);
   expect(find(evaluate([tracked.req], parseScenario('start: /'), { identity })).pass).toBe(false);
+});
+
+const foreignDetail = (over: Partial<Request>): string => {
+  const found = findForeignData([request({ stepId: 'stp_1', resourceType: 'fetch', ...over })], [], identity);
+  expect(found).toHaveLength(1);
+  return found[0]!.detail;
+};
+
+test('possibleRealData names the request host and the query parameter, and prints no value, URL or path', () => {
+  const sha = hashEmail('pw-other.user@example.test').hex;
+  const detail = foreignDetail({ url: `https://px.tracker.example.com/c/p?ev=view&hx=${sha}` });
+  expect(detail).toBe('request ' + detail.split(' ')[1] + ' in step stp_1 carries 1 hash value(s) that are not from the run identity, in hx at px.tracker.example.com');
+  for (const text of [sha, 'https://', '?', '/c/']) expect(detail).not.toContain(text);
+});
+
+test('possibleRealData prints a query parameter name that is a value, and a host label that is a value, as (other)', () => {
+  const sha = hashEmail('pw-other.user@example.test').hex;
+  const named = foreignDetail({ url: `https://px.tracker.example.com/p?pw-other.user@example.test=${sha}` });
+  expect(named).toMatch(/, in \(other\) at px\.tracker\.example\.com$/);
+  expect(named).not.toContain('pw-other');
+  const label = foreignDetail({ url: `https://12345678.tracker.example.com/p?hx=${sha}` });
+  expect(label).toMatch(/, in hx at \(other\)\.tracker\.example\.com$/);
+  const phone = foreignDetail({ url: `https://1.555.123.4567.example.com/p?hx=${sha}` });
+  expect(phone).toMatch(/ at \(other\)\.example\.com$/);
+  expect(phone).not.toContain('555');
+});
+
+test('possibleRealData still counts a query email and a longer foreign email in a plain-text body as two values', () => {
+  const detail = foreignDetail({ method: 'POST', url: 'https://t.example.com/p?e=ann@shop.example', headers: { 'content-type': 'text/plain' }, postData: 'joann@shop.example' });
+  expect(detail).toContain('carries 2 email value(s)');
+  expect(detail).toContain('the body');
+});
+
+test('possibleRealData names the host for a body field and a path segment, and every place of a spread match', () => {
+  const sha = hashEmail('pw-other.user@example.test').hex;
+  const other = hashEmail('pw-third.user@example.test').hex;
+  const host = 'https://px.tracker.example.com';
+  expect(foreignDetail({ method: 'POST', url: `${host}/c/p`, postData: JSON.stringify({ ev: 'view', hx: sha }) })).toMatch(/, in hx at px\.tracker\.example\.com$/);
+  expect(foreignDetail({ method: 'POST', url: `${host}/c/p`, postData: `ev=view&hx=${sha}` })).toMatch(/, in hx at px\.tracker\.example\.com$/);
+  expect(foreignDetail({ url: `${host}/c/${sha}/p` })).toMatch(/, in the URL at px\.tracker\.example\.com$/);
+  const spread = foreignDetail({ method: 'POST', url: `${host}/c/p?hx=${sha}`, postData: `hy=${other}` });
+  expect(spread).toMatch(/carries 2 hash value\(s\).*, in hx, hy at px\.tracker\.example\.com$/);
 });
 
 const realDataPasses = (req: Request) =>
@@ -1227,5 +1269,26 @@ describe('a server tag rule with no server report', () => {
     expect((record as unknown as { serverContainer: { error?: string } }).serverContainer.error).toBe('exited');
     expect(result).toMatchObject({ pass: false, note: 'noServerTagReports', message: OLD });
     expect(result.severity).toBe(plain.result.severity);
+  });
+});
+
+describe('meta-gateway body.only', () => {
+  const fields = ['event_name', 'event_meta_info.pw_fixture', 'fb.pixel_id', 'smart_setup.pw_fixture', 'website_context.location'];
+  const gatewayHit = (vendor: string) => hit({ vendor, event: 'PageView', fields, fieldsComplete: true } as Partial<Hit>);
+
+  test('ignores the website context, smart setup and event meta fields on a gateway hit', () => {
+    const h = gatewayHit('meta-gateway');
+    const byEvent = rule('expect:\n  must:\n    - { event: PageView, body.only: [event_name, fb.pixel_id] }', [h]);
+    expect(byEvent.pass).toBe(true);
+    const byVendor = rule('expect:\n  must:\n    - { vendor: meta-gateway, body.only: [event_name, fb.pixel_id] }', [h]);
+    expect(byVendor.pass).toBe(true);
+  });
+
+  test('does not ignore them on another vendor', () => {
+    const h = gatewayHit('meta-capi');
+    expect(h.hit.fields).toContain('website_context.location');
+    const r = rule('expect:\n  must:\n    - { event: PageView, body.only: [event_name, fb.pixel_id] }', [h]);
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('website_context.location');
   });
 });

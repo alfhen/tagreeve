@@ -27,7 +27,7 @@ export interface SuiteCell {
   record?: string;
   /** Set on a `--consent` cell that ran without the scenario's rules: how many it left out. */
   rulesSkipped?: number;
-  /** Set with `--baseline` on a cell that ran and wrote a record. Names and counts only. */
+  /** Set with `--baseline` on a cell that finished and wrote a record. Names and counts only. */
   baseline?: CellBaseline;
 }
 
@@ -189,7 +189,7 @@ async function consentMatrixOf(cells: SuiteCell[], paths: Map<SuiteCell, string>
   return entries;
 }
 
-export function formatSuiteTable(manifest: SuiteManifest, dir: string): string {
+export function formatSuiteTable(manifest: SuiteManifest, dir: string, notCompared: ReadonlySet<SuiteCell> = new Set()): string {
   const [first, ...others] = manifest.variants;
   const scenarios = [...new Set(manifest.cells.map((c) => c.scenario))];
   const stores = manifest.stores.map((s) => s.name);
@@ -219,7 +219,7 @@ export function formatSuiteTable(manifest: SuiteManifest, dir: string): string {
   }
   const unfinished = manifest.cells.filter((c) => c.exitCode === 2);
   if (unfinished.length) {
-    out.push('', 'Errors', ...unfinished.map((c) => `  ${cellName(c)}: run did not finish (exit 2), ${c.record ? `details in ${join(dir, c.record)}` : 'details in the stderr above'}`));
+    out.push('', 'Errors', ...unfinished.map((c) => `  ${cellName(c)}: run did not finish (exit 2), ${c.record ? `details in ${join(dir, c.record)}` : 'details in the stderr above'}${notCompared.has(c) ? ', baseline not compared' : ''}`));
   }
   out.push('', `Manifest: ${join(dir, 'suite.json')}`);
   return `${out.join('\n')}\n`;
@@ -492,6 +492,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
   const variants = args.variants.map((v) => v.name);
   const cells: SuiteCell[] = [];
   const recordPaths = new Map<SuiteCell, string>();
+  const notCompared = new Set<SuiteCell>();
   const states: (ConsentState | undefined)[] = args.consent ?? [undefined];
   const combos = states.flatMap((state) => variants.map((variant) => ({ state, variant })));
 
@@ -542,17 +543,19 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         let exitCode = outcome.code;
         let compared: CellBaseline | undefined;
         const expected = baselines.get(baselineFor(s.name, store, variant));
-        if (expected && outcome.path) {
+        // A run that did not finish is not compared, as in `run --baseline`.
+        if (expected && status !== 'error' && outcome.path) {
           const result = compareBaseline(expected, await readRun(outcome.path));
           for (const warning of result.warnings) io.stderr(`Warning: ${cellName(cell)}: ${warning}\n`);
           compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges };
-          if (result.drift && status !== 'error') {
+          if (result.drift) {
             if (status === 'warn') failed = undefined;
             status = 'fail';
             if (exitCode === 0) exitCode = 1;
           }
         }
         const done: SuiteCell = { ...cell, status, exitCode, ...(skippedRules > 0 && { rulesSkipped: skippedRules }), ...(failed && { failed }), ...(outcome.path && { record: basename(outcome.path) }), ...(compared && { baseline: compared }) };
+        if (expected && status === 'error') notCompared.add(done);
         if (outcome.path) recordPaths.set(done, outcome.path);
         cells.push(done);
       }
@@ -581,6 +584,6 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
     ...(listed.length > 0 && { defaults: listed }),
   };
   await writeFile(join(dir, 'suite.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  io.stdout(args.json ? `${JSON.stringify(manifest, null, 2)}\n` : formatSuiteTable(manifest, dir));
+  io.stdout(args.json ? `${JSON.stringify(manifest, null, 2)}\n` : formatSuiteTable(manifest, dir, notCompared));
   return manifest.exitCode;
 }

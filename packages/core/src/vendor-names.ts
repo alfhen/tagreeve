@@ -4,6 +4,7 @@ export const VENDOR_NAMES: Readonly<Record<string, string>> = {
   'google-ads': 'Google Ads',
   meta: 'Meta',
   'meta-capi': 'Meta Conversions API',
+  'meta-gateway': 'Meta Conversions API Gateway',
   pinterest: 'Pinterest',
   'pinterest-capi': 'Pinterest Conversions API',
   sgtm: 'server container',

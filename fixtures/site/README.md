@@ -111,6 +111,8 @@ Pages (they load no shop scripts, and they load the real gtag.js and fbevents.js
 
 `/unload-request-body` has no banner and no tags. In `pagehide` it sends `fetch(new Request(url, { method: 'POST', body, keepalive: true }))` to `https://sgtm.tagreeve.invalid/g/collect`. The body holds two GA4 events, `add_to_cart` and `view_item`, one per line.
 
+`/meta-gateway` (`meta-gateway.html`) has no banner and no tags. On load it posts one Conversions API Gateway event as `text/plain` to `/events` on the fixture's own origin. The JSON body holds the fake pixel `100000000000001` under the top-level key `fb.pixel_id`, the event `PageView`, fake `fb.fbp` and `fb.clickID` values, and `website_context` and `smart_setup` objects.
+
 `/compressed-beacon` has no banner and no tags. On load it posts 400 high bytes as `text/plain` to `https://replay.tagreeve.invalid/collect`. The bytes start with the gzip magic and hold the email-shaped value `visitor@other-person.example`.
 
 `/body-paths` has no banner and no tags. On load it sends two POST requests to `https://replay.tagreeve.invalid/collect`. One is a JSON body with a SHA-256 value under `customerHashed.country`. The other is `multipart/form-data` with a text field `contact` that holds `visitor@other-person.example` and a binary file part.

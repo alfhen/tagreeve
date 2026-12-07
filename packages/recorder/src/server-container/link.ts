@@ -5,7 +5,9 @@ import { hashEmail, isServerContainerRequest, isServerHostUrl, type Hit, type Hi
 const MIN_VALUE_LENGTH = 8;
 const CLIENT_ID_NAMES = new Set(['cid', 'client_id', 'clientid', 'fbp']);
 
+/** A gateway hit repeats the pixel's event ID, so using it would make a server call match two hits and lose its exact link. */
 function eventIdOf(hit: Hit): string | undefined {
+  if (hit.vendor === 'meta-gateway') return undefined;
   return hit.params.eventId ?? hit.params.eid ?? hit.params.event_id;
 }
 

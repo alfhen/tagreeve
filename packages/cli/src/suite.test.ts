@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { newId, RunWriter, type Run } from '@tagreeve/core';
+import { readRun } from '@tagreeve/core';
 import { createFakeDocker } from '../../recorder/src/server-container/fake-docker.test-helper.ts';
 import { expect, test } from 'vitest';
 import { UsageError, type SuiteArgs } from './args.ts';
@@ -982,6 +985,117 @@ test('suite --baseline marks a drifting cell FAIL, exits 1 and records the count
   const cell = (name: string) => manifest.cells.find((x) => x.scenario === name)!;
   expect(cell('b')).toMatchObject({ status: 'fail', exitCode: 1, baseline: { file: 'b.json', drift: true, added: 1, removed: 0, countChanges: 0 } });
   expect(cell('a')).toMatchObject({ status: 'pass', exitCode: 0, baseline: { file: 'a.json', drift: false } });
+});
+
+async function readSuite(out: string): Promise<{ suiteDir: string; manifest: SuiteManifest }> {
+  const suiteDir = join(out, (await readdir(out))[0]!);
+  return { suiteDir, manifest: JSON.parse(await readFile(join(suiteDir, 'suite.json'), 'utf8')) as SuiteManifest };
+}
+
+async function unfinishedPair(baselined: boolean) {
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+  const folder = join(dir, '..', 'baselines');
+  await saveBaseline(folder, 'a.json', ['page_view']);
+  await saveBaseline(folder, 'b.json', ['page_view']);
+  const rec = recorder(async (spec) =>
+    spec.scenarioName === 'a'
+      ? { code: 0, summary: pass.summary, path: await cellRecord(spec.out, 'a', ['page_view']) }
+      : { code: 2, path: await cellRecord(spec.out, 'b', ['page_view', 'add_to_cart']) },
+  );
+  const c = capture();
+  const code = await suiteCommand(args(dir, out, baselined ? { baseline: folder } : {}), c.io, rec);
+  return { code, c, ...(await readSuite(out)) };
+}
+
+test('suite --baseline does not compare a cell whose run exited 2 after writing a record', async () => {
+  const { code, c, suiteDir, manifest } = await unfinishedPair(true);
+  expect(code).toBe(2);
+  const b = manifest.cells.find((x) => x.scenario === 'b')!;
+  expect(b).toMatchObject({ status: 'error', exitCode: 2 });
+  expect(b.record).toBeDefined();
+  expect(Object.keys(b).sort()).toEqual(['exitCode', 'labels', 'record', 'scenario', 'status', 'variant']);
+  expect(manifest.cells.find((x) => x.scenario === 'a')).toMatchObject({ baseline: { file: 'a.json', drift: false } });
+  expect(c.out()).not.toContain('  b published: b.json:');
+  expect(c.out()).not.toContain('Baseline drift');
+  expect(c.out().split('\n')).toContain(`  b published: run did not finish (exit 2), details in ${join(suiteDir, b.record!)}, baseline not compared`);
+  expect(c.err().split('\n').some((l) => l.startsWith('Warning: a published:'))).toBe(true);
+  expect(c.err().split('\n').some((l) => l.startsWith('Warning: b published:'))).toBe(false);
+});
+
+test('suite without --baseline prints the Errors line of an unfinished cell with no baseline text', async () => {
+  const { code, c, suiteDir, manifest } = await unfinishedPair(false);
+  expect(code).toBe(2);
+  const b = manifest.cells.find((x) => x.scenario === 'b')!;
+  expect(b.exitCode).toBe(2);
+  expect(b).not.toHaveProperty('baseline');
+  expect(c.out()).toMatch(/^ {2}b published: run did not finish \(exit 2\)/m);
+  expect(c.out().split('\n')).toContain(`  b published: run did not finish (exit 2), details in ${join(suiteDir, b.record!)}`);
+  expect(c.out()).not.toContain('baseline not compared');
+});
+
+test('suite --baseline: a run that exited 2 with no record says the baseline was not compared', async () => {
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+  const folder = join(dir, '..', 'baselines');
+  await saveBaseline(folder, 'a.json', ['page_view']);
+  await saveBaseline(folder, 'b.json', ['page_view']);
+  const rec = recorder(async (spec) =>
+    spec.scenarioName === 'a' ? { code: 0, summary: pass.summary, path: await cellRecord(spec.out, 'a', ['page_view']) } : { code: 2, error: 'Run failed: banner not shown\n' },
+  );
+  const c = capture();
+  expect(await suiteCommand(args(dir, out, { baseline: folder }), c.io, rec)).toBe(2);
+  const b = (await readSuite(out)).manifest.cells.find((x) => x.scenario === 'b')!;
+  expect(b.exitCode).toBe(2);
+  expect(b).not.toHaveProperty('record');
+  expect(b).not.toHaveProperty('baseline');
+  expect(c.out().split('\n')).toContain('  b published: run did not finish (exit 2), details in the stderr above, baseline not compared');
+});
+
+test('suite --baseline still compares a finished cell: drift fails a warn cell and keeps the counts of a fail cell', async () => {
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+  const folder = join(dir, '..', 'baselines');
+  await saveBaseline(folder, 'a.json', ['page_view']);
+  await saveBaseline(folder, 'b.json', ['page_view']);
+  const rec = recorder(async (spec) => ({
+    ...(spec.scenarioName === 'a' ? failing(1, undefined, 'warn') : failing(1)),
+    path: await cellRecord(spec.out, spec.scenarioName, ['page_view', 'add_to_cart']),
+  }));
+  const c = capture();
+  expect(await suiteCommand(args(dir, out, { baseline: folder }), c.io, rec)).toBe(1);
+  const { manifest } = await readSuite(out);
+  const a = manifest.cells.find((x) => x.scenario === 'a')!;
+  const b = manifest.cells.find((x) => x.scenario === 'b')!;
+  expect(a).toMatchObject({ status: 'fail', exitCode: 1, baseline: { drift: true } });
+  expect(a).not.toHaveProperty('failed');
+  expect(cellText(a)).toBe('FAIL (baseline drift)');
+  expect(b).toMatchObject({ status: 'fail', exitCode: 1, failed: { rules: 1, checks: [] }, baseline: { drift: true } });
+});
+
+test('suite --baseline with real records: a finished cell reports drift, the same cell with exit 2 is not compared', async () => {
+  const demo = (name: string) => fileURLToPath(new URL(`../../../site/demo/${name}.jsonl`, import.meta.url));
+  const runWith = async (outcome: { code: 0 | 2; summary?: RunOutcome['summary'] }) => {
+    const { dir, out } = await workDir({ 'a.yml': VALID });
+    const folder = join(dir, '..', 'baselines');
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'a.json'), JSON.stringify(buildBaseline(await readRun(demo('reject')), false)));
+    const rec = recorder(async (spec) => {
+      const path = join(spec.out, 'a-demo.jsonl');
+      await copyFile(demo('accept'), path);
+      return { ...outcome, path };
+    });
+    const c = capture();
+    const code = await suiteCommand(args(dir, out, { baseline: folder }), c.io, rec);
+    return { code, c, ...(await readSuite(out)) };
+  };
+  const finished = await runWith({ code: 0, summary: pass.summary });
+  expect(finished.code).toBe(1);
+  expect(finished.manifest.cells[0]!.baseline!.drift).toBe(true);
+  expect(finished.manifest.cells[0]!.baseline!.added).toBeGreaterThan(0);
+  expect(finished.c.out()).toMatch(/Baseline drift\n {2}a published: a\.json:/);
+  const unfinished = await runWith({ code: 2 });
+  expect(unfinished.code).toBe(2);
+  expect(unfinished.manifest.cells[0]).not.toHaveProperty('baseline');
+  expect(unfinished.c.out()).not.toContain('Baseline drift');
+  expect(unfinished.c.out()).toMatch(/^ {2}a published: run did not finish \(exit 2\).*, baseline not compared$/m);
 });
 
 test('suite --baseline exits 2 before any run and lists every missing file, store and variant names included', async () => {

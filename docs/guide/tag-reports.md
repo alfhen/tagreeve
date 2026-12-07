@@ -62,7 +62,7 @@ The same steps work in the GTM web interface.
 A server container can report its tags too. This works only with the [local server container](./server-container.md), because the report goes to Tagreeve's recording proxy on your machine. A remote server container cannot reach it.
 
 1. Run `tagreeve template server --json` and read the object. It has `template`, `fileName`, `setup` and `steps`, as for the web reporter. Without `--json`, `tagreeve template server` prints the `.tpl` text.
-2. In a workspace of your server container, import `template` as a custom tag template, and add one tag of that type with the trigger All events. Do not publish.
+2. In a workspace of your server container, import `template` as a custom tag template, and add one tag of that type with the trigger All events. Do not publish. In the reporter tag's Additional Tag Metadata, add the key `tagreeveReporter` with the value `1`, and add it to no other tag.
 3. In each server tag's Additional Tag Metadata, turn on "Include tag name" with the key `name`. Without it, server tags have IDs and no names. A `tag` rule by name with `side: server` then works only when the run's `expectedTags` names that tag for the same container ID.
 4. Test the workspace with a config built from its preview environment, as in [Test an unpublished workspace](./server-container.md#test-an-unpublished-workspace). The live config serves the published version, which has no reporter.
 5. Run with `--server-container`. Tagreeve adds the header `x-tagreeve: 1` to each request it sends to the container, and the template reports only for those requests.
@@ -129,7 +129,7 @@ A rule with no report for its container cannot be evaluated. It fails with `noTa
 ## What the reports cannot tell you
 
 - A report can be lost at a navigation. The page may unload before the reporter hands over the list for the last event. A tag that is missing from the reports and a report that was lost look the same, so a full `expectedTags` list can hold tags that a scenario never triggers or whose report was lost.
-- The reporter is a tag too. In the 0.6.0-rc.2 field test on one store, its own entry showed in `tags[]` once for each event. It has no name unless its own Additional Tag Metadata sets one. Tagreeve does not filter it out, because a filter by name would also hide a user tag with that name.
+- The reporter is a tag too. In the 0.6.0-rc.2 field test on one store, its own entry showed in `tags[]` once for each event. It has no name unless its own Additional Tag Metadata sets one. Tagreeve does not filter it out, because a filter by name would also hide a user tag with that name. The server reporter does leave out its own entry, when its tag carries the Additional Tag Metadata key `tagreeveReporter` with the value `1`. A server reporter tag without that metadata still counts itself.
 - A report is whatever the page function receives. Any script on the page can call `tagreeveTagReport` in the test browser, so a hostile page could forge a report. Use reports to check your own container, not to audit a site you do not control.
 - Only tags that fired appear. A tag that GTM blocked by trigger or consent leaves no entry.
 - A server report lists only the tags that ran. It has no list of server tags that did not run, and the server entry has `notFired: null`. `expectedTags` gives no such list for it. It only fills in a missing tag name when its container ID matches the report's.

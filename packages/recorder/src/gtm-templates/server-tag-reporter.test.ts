@@ -70,6 +70,55 @@ describe('server tag reporter template', () => {
     expect((JSON.parse(empty.requests[0]!.body as string) as { tags: unknown[] }).tags).toEqual([]);
   });
 
+  describe('the self filter', () => {
+    const E = { id: '12', status: 'success', executionTime: 1, name: 'Tagreeve reporter' };
+    const idsOf = (h: SandboxHost, entries: Record<string, unknown>[]) => {
+      const r = run(h);
+      r.fireEvent('GTM-PWTEST1', { tags: entries });
+      expect(r.requests).toHaveLength(1);
+      return JSON.parse(r.requests[0]!.body as string) as { tags: Record<string, unknown>[] };
+    };
+    const selfHost: SandboxHost = { ...host, data: { nameKey: 'name', selfKey: 'self' } };
+
+    it('leaves out the entry marked tagreeveReporter 1 and keeps only id, status, executionTime and name', () => {
+      const marked = { ...E, tagreeveReporter: '1' };
+      expect(marked.tagreeveReporter).toBe('1');
+      const body = idsOf(host, [...tags, marked]);
+      expect(body.tags.map((t) => t.id)).toEqual(['11', '13']);
+      for (const t of body.tags) expect(Object.keys(t).sort()).toEqual(['executionTime', 'id', 'name', 'status']);
+    });
+
+    it.each([['string', '1'], ['number', 1]])('with selfKey set, drops an entry whose value is the %s 1', (_kind, value) => {
+      const entry = { ...E, self: value };
+      expect(entry.self).toBe(value);
+      expect(idsOf(selfHost, [entry]).tags).toEqual([]);
+    });
+
+    it.each([
+      ['false', { ...E, self: false }, 'self', false],
+      ['the string 0', { ...E, self: '0' }, 'self', '0'],
+      ['a different key', { ...E, tagreeveReporter: '1' }, 'tagreeveReporter', '1'],
+    ])('with selfKey set, keeps an entry with %s', (_label, entry, key, value) => {
+      expect((entry as Record<string, unknown>)[key]).toBe(value);
+      expect(idsOf(selfHost, [entry]).tags.map((t) => t.id)).toEqual(['12']);
+    });
+
+    it('reports every entry when none is marked', () => {
+      expect(idsOf(selfHost, tags).tags.map((t) => t.id)).toEqual(['11', '13']);
+    });
+
+    it('still sends one report, with no tags, when the only entry is the marked reporter', () => {
+      const marked = { ...E, tagreeveReporter: '1' };
+      expect(marked.tagreeveReporter).toBe('1');
+      expect(idsOf(host, [marked]).tags).toEqual([]);
+    });
+
+    it('reports an entry without the metadata even when it is named like the reporter', () => {
+      expect('tagreeveReporter' in E).toBe(false);
+      expect(idsOf(host, [tags[0]!, E, tags[1]!]).tags.map((t) => t.id)).toEqual(['11', '12', '13']);
+    });
+  });
+
   it('runs no callback for a snippet that never signals completion', () => {
     const r = runSandbox(`require('addEventCallback')(function () { throw new Error('ran'); });`, template.permissions, host);
     expect(r.callbacks).toHaveLength(1);

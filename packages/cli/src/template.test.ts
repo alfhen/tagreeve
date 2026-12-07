@@ -118,7 +118,7 @@ test('template server --json holds the template and the setup', async () => {
   const json = JSON.parse(out) as { template: string; steps: string[]; setup: object } & Record<string, unknown>;
   expect(Object.keys(json).sort()).toEqual(['fileName', 'name', 'setup', 'steps', 'template', 'templateVersion']);
   expect(json).toMatchObject({ templateVersion: 1, name: 'server', fileName: 'tagreeve-server-tag-reporter.tpl' });
-  expect(json.setup).toEqual({ trigger: { type: 'allEvents' }, publish: false });
+  expect(json.setup).toEqual({ trigger: { type: 'allEvents' }, tagMetadata: { key: 'tagreeveReporter', value: '1' }, publish: false });
   const { template, ...rest } = json;
   expect(template).toContain('GTM-PWTEST1');
   expect(JSON.stringify(rest)).not.toMatch(/GTM-|gtmAuth|(run|rec|tag|hit|step)_[0-9a-z]+/);
@@ -126,6 +126,10 @@ test('template server --json holds the template and the setup', async () => {
   expect(steps.some((s) => /import/i.test(s) && /server container/i.test(s))).toBe(true);
   expect(steps.some((s) => s.includes('All events'))).toBe(true);
   expect(steps.some((s) => /never publish/i.test(s))).toBe(true);
+  const tagStep = steps.findIndex((s) => s.startsWith('Add one tag'));
+  expect(steps[tagStep + 1]).toContain('tagreeveReporter');
+  expect(steps[tagStep + 1]).toContain('Additional Tag Metadata');
+  expect(steps[tagStep + 1]).toMatch(/only|other/i);
   expect(steps.some((s) => s.includes('--server-container'))).toBe(true);
   expect(steps.at(-1)).toContain('tags[<container>/server].reports');
   expect(steps.at(-1)).toContain('greater than 0');

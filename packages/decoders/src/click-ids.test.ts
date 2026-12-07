@@ -200,3 +200,13 @@ describe('meta-capi', () => {
     }
   });
 });
+
+describe('a gateway request', () => {
+  const body = { event_name: 'PageView', 'fb.pixel_id': '100000000000001', 'fb.fbp': FBP1, 'fb.clickID': FBC1 };
+  const r = req('https://gw.example.com/events', { method: 'POST', headers: { 'content-type': 'text/plain' }, postData: JSON.stringify(body) });
+
+  test('gives its fb.fbp and fb.clickID as Meta click IDs', () => {
+    expect(clickIdsOf(r)).toEqual([{ fbp: FBP1, fbc: FBC1 }]);
+    expect(clickIdsOf(r)).toHaveLength(decodeRequest(r).length);
+  });
+});

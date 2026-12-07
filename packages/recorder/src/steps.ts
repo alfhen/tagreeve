@@ -468,7 +468,7 @@ async function runStep(
       return;
     }
     case 'addToCart':
-      await page.locator(step.value).first().click({ timeout });
+      await withControlList(page, recorder, step.value, () => page.locator(step.value).first().click({ timeout }));
       await waitForCart(recorder, record, scenario, options);
       return;
     case 'fill':
