@@ -103,6 +103,8 @@ export function evaluateTagRule(rule: Rule, input: TagRuleInput): TagRuleOutcome
   }
   const statuses = selector.status && new Set(selector.status);
   const byName = selector.name ? globToRegExp(selector.name) : undefined;
+  // A glob of only `*` matches any name, so an entry with no name counts too.
+  const anyName = selector.name !== undefined && /^\*+$/.test(selector.name);
 
   const matches: { report: TagReport; id: string; name: string | null }[] = [];
   const unknown = new Set<string>();
@@ -112,7 +114,8 @@ export function evaluateTagRule(rule: Rule, input: TagRuleInput): TagRuleOutcome
       if (statuses && !statuses.has(tag.status)) continue;
       if (byName) {
         const named = nameOf(report, tag, input.expected);
-        if (!named) {
+        if (!named && anyName) matches.push({ report, id: tag.id, name: null });
+        else if (!named) {
           unknown.add(report.id);
           unknownEntries += 1;
         } else if (byName.test(named.name)) matches.push({ report, id: tag.id, name: named.name });

@@ -111,6 +111,11 @@ test('tag rules and expectedTags read the workspace build, with names filled and
   expect(meta.message).toContain('13 Meta - PageView');
   expect([...meta.evidence].sort()).toEqual(tagReports.filter((r) => r.tags.some((t) => t.id === '13')).map((r) => r.id).sort());
   expect(result(json.summary!, 'X *')).toMatchObject({ pass: false, note: 'tagNameUnknown' });
+  const total = tagReports.reduce((n, r) => n + r.tags.length, 0);
+  const star = json.summary!.results.find((r) => /"name":"\*"/.test(r.expectation))!;
+  expect(star).toMatchObject({ pass: true });
+  expect(star.note).toBeUndefined();
+  expect(star.message).toContain(`${total} matching`);
   expect(json.code).toBe(1);
 
   for (const out of [json.stdout, json.stderr, text.stdout, text.stderr]) {
