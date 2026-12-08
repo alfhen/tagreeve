@@ -89,6 +89,43 @@ test('an exact count with unnamed entries and no named match cannot be evaluated
   expect(run('  must:\n    - { tag: { name: "GA4*" }, count: 1 }\n', unnamed)[0]).toMatchObject({ pass: false, note: 'tagNameUnknown' });
 });
 
+const UNNAMED = [
+  report({ tags: [tag('13', null, 'failure'), tag('14', null)] }),
+  report({ side: 'server', tags: [tag('21', null), tag('22', null, 'failure')] }),
+  report({ side: 'server', tags: [tag('21', null)] }),
+];
+const SERVER_IDS = [UNNAMED[1]!.id, UNNAMED[2]!.id];
+
+test('a bare * name glob counts entries with no name', () => {
+  const must = run('  must:\n    - { tag: { name: "*", side: server } }\n', UNNAMED)[0]!;
+  expect(must).toMatchObject({ pass: true, evidence: SERVER_IDS });
+  expect(must.note).toBeUndefined();
+  expect(must.message).toMatch(/\b21\b/);
+  expect(must.message).not.toMatch(/null|undefined/);
+  expect(run('  must:\n    - { tag: { name: "*", side: server }, count: 3 }\n', UNNAMED)[0]).toMatchObject({ pass: true });
+  expect(run('  must:\n    - { tag: { name: "*", side: server }, count: 2 }\n', UNNAMED)[0]).toMatchObject({ pass: false });
+  expect(run('  must:\n    - { tag: { name: "*" }, count: 5 }\n', UNNAMED)[0]).toMatchObject({ pass: true });
+});
+
+test('a bare * mustNot fails with entries left, and ** acts like *', () => {
+  const [r] = run('  mustNot:\n    - { tag: { name: "*", side: server } }\n', UNNAMED);
+  expect(r).toMatchObject({ pass: false, evidence: SERVER_IDS });
+  expect(r!.note).toBeUndefined();
+  expect(run('  mustNot:\n    - { tag: { name: "**" } }\n', UNNAMED)[0]).toMatchObject({ pass: false });
+  expect(run('  must:\n    - { tag: { name: "**" }, count: 5 }\n', UNNAMED)[0]).toMatchObject({ pass: true });
+  expect(run('  must:\n    - { tag: { name: "**", status: failure }, count: 2 }\n', UNNAMED)[0]).toMatchObject({ pass: true });
+});
+
+test('a glob that is not only * still needs a name', () => {
+  for (const name of ['X *', '*x']) expect(run(`  must:\n    - { tag: { name: "${name}" } }\n`, UNNAMED)[0]).toMatchObject({ pass: false, note: 'tagNameUnknown' });
+  expect(run('  mustNot:\n    - { tag: { name: "*x", side: server } }\n', UNNAMED)[0]).toMatchObject({ note: 'tagNameUnknown' });
+});
+
+test('an id rule is the same on unnamed entries', () => {
+  expect(run('  must:\n    - { tag: { id: "14" } }\n', UNNAMED)[0]).toMatchObject({ pass: true, evidence: [UNNAMED[0]!.id] });
+  expect(run('  mustNot:\n    - { tag: { id: "21" } }\n', UNNAMED)[0]).toMatchObject({ pass: false, evidence: SERVER_IDS });
+});
+
 test('names in a message are masked and the email never appears', () => {
   const records = [report({ tags: [tag('88', 'Lead - pw-fixture@example.com')] })];
   const [r] = run('  mustNot:\n    - { tag: { id: "88" } }\n', records);

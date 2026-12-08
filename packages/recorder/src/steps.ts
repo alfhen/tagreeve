@@ -263,14 +263,14 @@ async function selectOption(
   return { sensitive, ...options[chosen]! };
 }
 
-/** A timeout in a locator step also lists the controls on the page, unless a person is in a handoff. */
-async function withControlList<T>(page: Page, recorder: Recorder, locator: Locator, action: () => Promise<T>): Promise<T> {
+/** A timeout in a locator step also lists the controls on the page, unless a person is in a handoff. `buttonsFirst` lists buttons before the other controls (addToCart). */
+async function withControlList<T>(page: Page, recorder: Recorder, locator: Locator, action: () => Promise<T>, buttonsFirst = false): Promise<T> {
   try {
     return await action();
   } catch (error) {
     const handoff = (recorder as { handoff?: Recorder['handoff'] }).handoff?.state().waiting === true;
     if (error instanceof Error && error.name === 'TimeoutError' && !handoff) {
-      throw new Error(await timeoutMessage(page, error.message.split('\n')[0]!, typeof locator === 'object' && 'role' in locator ? locator : undefined));
+      throw new Error(await timeoutMessage(page, error.message.split('\n')[0]!, typeof locator === 'object' && 'role' in locator ? locator : undefined, buttonsFirst));
     }
     throw error;
   }
@@ -468,7 +468,7 @@ async function runStep(
       return;
     }
     case 'addToCart':
-      await withControlList(page, recorder, step.value, () => page.locator(step.value).first().click({ timeout }));
+      await withControlList(page, recorder, step.value, () => page.locator(step.value).first().click({ timeout }), true);
       await waitForCart(recorder, record, scenario, options);
       return;
     case 'fill':

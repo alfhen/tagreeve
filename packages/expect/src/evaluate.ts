@@ -1568,8 +1568,13 @@ function requestHost(url: string): string | undefined {
     if (!hostname) return undefined;
     // A value split on dots has short labels, so the part before the registrable domain is checked whole too.
     const kinds = valueKinds(hostname.split('.').slice(0, -2).join('.'));
-    if (kinds.has('email') || kinds.has('phone')) return `${OTHER_NAME}.${hostname.split('.').slice(-2).join('.')}`;
-    return hostname.split('.').map((label) => (isValueSegment(label) ? OTHER_NAME : label)).join('.');
+    const masked =
+      kinds.has('email') || kinds.has('phone')
+        ? [OTHER_NAME, ...hostname.split('.').slice(-2).map((label) => (isValueSegment(label) ? OTHER_NAME : label))].join('.')
+        : hostname.split('.').map((label) => (isValueSegment(label) ? OTHER_NAME : label)).join('.');
+    // A value split on dots can run into the last two labels, which no label check sees.
+    const left = valueKinds(masked);
+    return left.has('email') || left.has('phone') ? OTHER_NAME : masked;
   } catch {
     return undefined;
   }

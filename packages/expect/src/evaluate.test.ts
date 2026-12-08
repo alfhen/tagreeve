@@ -591,6 +591,21 @@ test('possibleRealData prints a query parameter name that is a value, and a host
   const phone = foreignDetail({ url: `https://1.555.123.4567.example.com/p?hx=${sha}` });
   expect(phone).toMatch(/ at \(other\)\.example\.com$/);
   expect(phone).not.toContain('555');
+  const folded = foreignDetail({ url: `https://555-123-4567.555-987-6543.example/p?hx=${sha}` });
+  expect(folded.endsWith(' at (other).(other).example')).toBe(true);
+  const mixed = foreignDetail({ url: `https://pw-other.user.555-987-6543.example/p?hx=${sha}` });
+  expect(mixed.endsWith('.(other).example')).toBe(true);
+  for (const d of [folded, mixed]) expect(d).not.toContain('555-987');
+});
+
+test('possibleRealData prints a host as (other) when a phone split on dots runs into its last two labels', () => {
+  for (const host of ['555.123.4567.example', 'px.555.123.4567.example']) {
+    const detail = foreignDetail({ url: `https://${host}/p` });
+    expect(detail.endsWith(' at (other)')).toBe(true);
+    expect(detail).not.toContain('4567');
+  }
+  const sha = hashEmail('pw-other.user@example.test').hex;
+  expect(foreignDetail({ url: `https://127.0.0.1:4173/p?hx=${sha}` }).endsWith(' at 127.0.0.1')).toBe(true);
 });
 
 test('possibleRealData still counts a query email and a longer foreign email in a plain-text body as two values', () => {
