@@ -560,6 +560,16 @@ describe('select and locator steps on a fake page', () => {
     );
     expect(inHandoff).toBe('step "addToCart-1": locator.click: Timeout 10ms exceeded.');
   });
+
+  test('an addToCart timeout lists buttons first, a click on a CSS selector keeps page order', async () => {
+    const timeout = Object.assign(new Error('locator.click: Timeout 10ms exceeded.\nCall log: ...'), { name: 'TimeoutError' });
+    const target = { click: () => Promise.reject(timeout) };
+    const snapshot = '- link "Home"\n- button "Buy"';
+    const page = { goto: () => Promise.resolve(), locator: () => ({ first: () => target, ariaSnapshot: () => Promise.resolve(snapshot) }) };
+    const fail = (yaml: string) => play(page, yaml).then(() => '', (e: Error) => e.message);
+    expect(await fail('start: /\nsteps:\n  - addToCart: "#pw-missing"\n')).toBe('step "addToCart-1": locator.click: Timeout 10ms exceeded. Controls on the page: button "Buy", link "Home".');
+    expect(await fail('start: /\nsteps:\n  - click: "#pw-missing"\n')).toBe('step "click-1": locator.click: Timeout 10ms exceeded. Controls on the page: link "Home", button "Buy".');
+  });
 });
 
 describe('a server container that did not run', () => {

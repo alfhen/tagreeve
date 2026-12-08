@@ -359,3 +359,19 @@ describe('blockingControls', () => {
     expect(await blockingControls(context)).toEqual(['text "City" (invalid)']);
   });
 });
+
+describe('a buttons-first timeout list', () => {
+  const page = (snapshot: string) => ({ locator: () => ({ ariaSnapshot: () => Promise.resolve(snapshot) }) }) as never;
+  const snapshot = ['- radio "R0"', ...Array.from({ length: 10 }, (_, i) => `- link "L${i + 1}"`), '- button "B1"', '- link "L11"', '- button "B2"'].join('\n');
+  const first = 'Timeout.';
+
+  test('is a stable partition: buttons, then the others in page order, ten at most', async () => {
+    const out = await timeoutMessage(page(snapshot), first, undefined, true);
+    expect(out).toBe('Timeout. Controls on the page: button "B1", button "B2", radio "R0", link "L1", link "L2", link "L3", link "L4", link "L5", link "L6", link "L7".');
+  });
+
+  test('page order stays the default for the same snapshot', async () => {
+    const out = await timeoutMessage(page(snapshot), first);
+    expect(out).toBe('Timeout. Controls on the page: radio "R0", link "L1", link "L2", link "L3", link "L4", link "L5", link "L6", link "L7", link "L8", link "L9".');
+  });
+});

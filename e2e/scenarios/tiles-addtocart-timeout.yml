@@ -1,0 +1,4 @@
+start: /tiles?theme=many-links
+steps:
+  - addToCart: "#pw-missing"
+options: { seed: 1, allowUnknownDestination: true }

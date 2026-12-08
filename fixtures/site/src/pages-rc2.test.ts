@@ -104,3 +104,12 @@ describe('/tiles?theme=radio-mixed', () => {
     expect(html.indexOf("'radio-mixed'")).toBeLessThan(html.indexOf("tile.setAttribute('role', 'radio')"));
   });
 });
+
+describe('/tiles?theme=many-links', () => {
+  test('puts more than ten links before the button tiles', async () => {
+    const html = await page('/tiles?theme=many-links');
+    expect(html).toContain("theme === 'many-links'");
+    expect(html).toMatch(/n <= (1[1-9]|[2-9]\d)/);
+    expect(html.indexOf("'many-links'")).toBeLessThan(html.indexOf("tile.setAttribute('role', 'button')"));
+  });
+});
