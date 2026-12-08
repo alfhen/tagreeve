@@ -71,8 +71,10 @@ function parseControls(snapshot: string): Control[] {
 }
 
 /** Role and accessible name of up to ten controls in the accessibility tree. Never text content or form values. */
-export function controlsFromSnapshot(snapshot: string): string[] {
-  return parseControls(snapshot)
+export function controlsFromSnapshot(snapshot: string, buttonsFirst = false): string[] {
+  const controls = parseControls(snapshot);
+  const ordered = buttonsFirst ? [...controls.filter((c) => c.role === 'button'), ...controls.filter((c) => c.role !== 'button')] : controls;
+  return ordered
     .slice(0, MAX_LISTED)
     .map((c) => `${c.role} "${visibleName(c.name)}"`);
 }
@@ -118,10 +120,10 @@ export interface RequestedControl {
 }
 
 /** A timeout message that also lists the controls on the page, those of the requested role first when there is one. */
-export async function timeoutMessage(page: Page, firstLine: string, requested?: RequestedControl): Promise<string> {
+export async function timeoutMessage(page: Page, firstLine: string, requested?: RequestedControl, buttonsFirst = false): Promise<string> {
   try {
     const snapshot = await page.locator('body').ariaSnapshot({ timeout: 5000 });
-    const general = controlsFromSnapshot(snapshot);
+    const general = controlsFromSnapshot(snapshot, buttonsFirst);
     const generalLine = general.length === 0 ? firstLine : `${firstLine} Controls on the page: ${general.join(', ')}.`;
     if (!requested || !ROLE_FAMILIES.includes(requested.role)) return generalLine;
     const ofRole = parseControls(snapshot).filter((c) => c.role === requested.role);
