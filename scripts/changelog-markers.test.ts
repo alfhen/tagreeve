@@ -165,6 +165,7 @@ describe('CHANGELOG.md', () => {
       expect(fromTen).toContain('`tagreeve template server');
       expect(fromTen).toContain('`meta-gateway`');
       expect(fromTen).toContain('`tagreeve server-container build`');
+      expect(fromTen).toContain('`tagNameUnknown`');
       const fromRc = partOf('Upgrading from 0.11.0-rc.2');
       expect(fromRc).toContain('`tagNameUnknown`');
       expect(fromRc).toContain('`tagreeve server-container build`');
@@ -173,6 +174,7 @@ describe('CHANGELOG.md', () => {
     it('has a Known in 0.11.0 part that names the open field test issues', () => {
       const known = partOf('Known in 0.11.0');
       for (const issue of ['#1735', '#1736', '#1737', '#1738', '#1758', '#1760']) expect(known).toContain(issue);
+      expect(known).toContain('no field result');
     });
 
     it('passes the marker check', () => {

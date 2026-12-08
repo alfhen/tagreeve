@@ -29,7 +29,7 @@
 
 ### Field test of rc.2
 
-0.11.0-rc.2 was field-tested on 8 Dec 2026, on the same real store and real server container as rc.1.
+0.11.0-rc.2 was field-tested on 8 Dec 2026, on the same real stores and real server container as rc.1.
 
 - **No regression.** Every rc.1 scenario ran again. Where an rc.1 record exists for the same command, the verdicts, rule results, baseline drift keys and consent matrix counts match. The only differences are the new `meta-gateway` vendor and two changes on the site itself.
 - **The rc.2 fixes work in the field.** A suite cell that did not finish has no `baseline` field, and its `Errors` line ends `, baseline not compared` (#1734). The server mode texts are the new ones (#1740). An `addToCart` timeout lists the page controls (#1741). `possibleRealData` findings name the host and the field, never a full URL or a path (#1742). The reporter leaves itself out (#1743).
@@ -38,7 +38,7 @@
 - **The server reporter in a real server container,** run with a workspace preview config and the `tagreeveReporter` metadata on the reporter tag. An accept run gave 19 reports and a reject run 10, and the reporter was not listed. `Run.containerVersions` held `QUICK_PREVIEW`, as the docs say. Every report had at least one other tag, so an event where only the reporter ran was not seen.
 - **Not exercised:** the two gateway exceptions (a body over 64 KiB and an early `srcdoc` send) and checkout with payment.
 
-It found five rough edges. 0.11.0 fixes #1756 and #1757. #1758, #1759 and #1760 are for a later release. #1735 to #1738 stay open, and the doc workarounds for #1737 and #1738 were enough. These are the results of one field test on one store.
+It found five rough edges. 0.11.0 fixes #1756 and #1757. #1758, #1759 and #1760 are for a later release. #1735 to #1738 stay open, and the doc workarounds for #1737 and #1738 were enough. These are the results of one field test on the same site as rc.1.
 
 ### Upgrading from 0.10
 
@@ -51,6 +51,7 @@ It found five rough edges. 0.11.0 fixes #1756 and #1757. #1758, #1759 and #1760 
 - **A gcd split with a count change is not drift.** A `run --baseline` that reported drift and exited 1 for `p x1` becoming `q x1` plus `r x1` now has no drift and exits 0. It still prints the gcd note.
 - **The `unloadGap` flag can appear where it was lost.** A run that lost the warning on a busy machine now has it.
 - **A suite cell whose run did not finish is not compared with its baseline.** It has no `baseline` field in `suite.json` and is not under `Baseline drift`. Its exit code stays 2, and so does the suite's.
+- **A `tag` rule with a name pattern made only of `*` counts tags with no name.** In 0.10 it failed with `tagNameUnknown` on tags that send no names. It now gets a plain verdict. A `must` rule then passes when a tag entry matches its other keys, so a run whose only failure was that note can now exit 0. A `mustNot` rule still fails when an entry matches, now without the note.
 - **Changed texts.** With `--server-container`, the server mode warning reads `Warning: server mode. Of the requests to <hosts>, library loads and script, stylesheet, font and document loads reach the network. The other requests go to the local container.` A `possibleRealData` finding for a request ends with ` at <host>`, and a value in the query names its parameter where it said `the URL`. An `addToCart` timeout adds the list of page controls, buttons first. A script that matches these texts changes.
 - **The recorder adds the `x-tagreeve` header to every request it sends to the local container.** A server container run with `--server-container` sees it. A container with a template that reads request headers can read it.
 - **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
@@ -75,6 +76,7 @@ The issues still open that you can meet are those in 0.9.2 and the limits in 0.1
 - A reporter tag without the `tagreeveReporter` metadata still counts itself. Tagreeve cannot check the container. The web reporter keeps its own entry on purpose.
 - The gateway match is by path and body. A POST to `/events` from another sender with a digit `fb.pixel_id` and a string `event_name` reads as the gateway and is stubbed.
 - The server reporter results are from the rc.1 and rc.2 field tests, on one store. The e2e tests still use the stand-in container.
+- Three server reporter checks have no field result: that a template published by mistake sends nothing for a request without the marker header, that the `tags` counts match GTM Preview, and whether a report is lost at the end of a run.
 - A server report can arrive after the close wait, and a tag that finishes later is not reported. A server tag that sends no report looks the same as a template that is not installed. There is no server `expectedTags` input and no server `notFired` list. The report holds no consent state and no event data.
 
 ## 0.11.0-rc.2
