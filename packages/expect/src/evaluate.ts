@@ -1580,7 +1580,13 @@ function requestHost(url: string): string | undefined {
     // valueKinds reads a hyphen as a word break, so a phone split on dots behind a letter and a hyphen is seen only with hyphens read as dots.
     // The masked host is checked, not the raw one, so a safe suffix with an unrelated digit, such as example2.com, still prints.
     const dotted = valueKinds(masked.replaceAll('-', '.'));
-    return dotted.has('email') || dotted.has('phone') ? OTHER_NAME : masked;
+    if (dotted.has('email') || dotted.has('phone')) return OTHER_NAME;
+    // A label that reads as a value as a whole, such as 123456-555, is masked whole and takes the first group of a phone with it. Its hyphen pieces are read as dots here.
+    const labels = hostname.split('.');
+    if (!/\d/.test(masked) || !labels.some((label) => label.includes('-') && isValueSegment(label))) return masked;
+    const opened = labels.map((label) => (isValueSegment(label) && !label.includes('-') ? OTHER_NAME : label)).join('.');
+    const openedKinds = valueKinds(opened.replaceAll('-', '.'));
+    return openedKinds.has('email') || openedKinds.has('phone') ? OTHER_NAME : masked;
   } catch {
     return undefined;
   }
