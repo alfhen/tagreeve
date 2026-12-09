@@ -94,7 +94,7 @@ The server tag reporter shows which tags of the container ran and their status. 
 6. Run with `--server-container`. Tagreeve adds the header `x-tagreeve: 1` to each request it sends to the container. The template reports only when it sees that header. The header is not a secret and not authentication.
 7. Read the report. In `--json`, the server entry of the container is under the container ID plus `/server`, for example `GTM-PWTEST1/server`. Its `reports` must be greater than 0, and `notFired` is `null`. The summary has a `Tags GTM-PWTEST1/server` line.
 
-If you or your agent make these changes through the GTM API, a call can answer "request deadline exceeded" and still have worked. A timed-out create may have made the workspace, template or tag, and a timed-out delete may not have removed it. Before you retry a create, list the workspaces or templates to see whether it is there. After a delete, list them again to confirm it is gone. A blind retry can leave two workspaces or two templates.
+If you or your agent make these changes through the GTM API, a call can answer "request deadline exceeded" and still have worked. A timed-out create may have made the workspace, template or tag, and a timed-out delete may not have removed it. Before you retry a create, list the workspaces, templates or tags to see whether it is there. After a delete, list them again to confirm it is gone. A blind retry can leave two workspaces or two templates.
 
 The report's payload holds the event name, the client name, the container ID and version, and for each tag that ran its ID, status, execution time and name. It holds no event data and no consent state. See [Report which tags fired](./tag-reports.md#the-server-reporter) for what it cannot tell you.
 
