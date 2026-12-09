@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.11.2
+
+`npm i -g tagreeve` installs this release. 0.11.2 is a patch release after 0.11.1. It fixes #1767, the last known gap in the `possibleRealData` host masking, adds a note on GTM API timeouts to the server container guide, and records the field test of 0.11.0. It has no new command, option, check or record field. The record stays at schema version 5. A 0.11.1 record reads as before.
+
+### Fixes in 0.11.2
+
+- A `possibleRealData` finding no longer prints the rest of a phone when a host label that reads as a value holds the phone's first group, as in `123456-555.123.4567.example`. Such a host now prints whole as `(other)`, where 0.11.1 printed `(other).123.4567.example`. A host with no email or phone prints as before (#1767, #1769).
+- `docs/guide/server-container.md` says that a GTM API call can answer "request deadline exceeded" and still have worked. Before you retry a create, list the workspaces or templates. After a delete, list again to confirm it.
+
+### Field test of 0.11.0
+
+0.11.0 was field-tested on 9 Dec 2026, on the same real stores and real server container as rc.1 and rc.2.
+
+- **No regression.** Every rc.2 scenario ran again. The verdicts, rule results, baseline drift keys and consent matrix counts match rc.2. The few differences are changes on the site itself: rc.2, run again on the same day, shows the same ones.
+- **#1756 works in a real server container.** With server tags that send no names, `tag: { name: "*", side: server }` matched 25 entries in 19 reports on accept and 15 entries in 10 reports on reject, with no `tagNameUnknown` note. The reject run now exits 0, where rc.2 exited 1. A `mustNot` rule with `name: "*"` and the failure statuses still passes, with no note.
+- **#1757 works.** An `addToCart` timeout listed the button controls first, and the store's real add-to-cart button was in the list. rc.2 listed ten header links.
+- **#1755 was not exercised.** No real host on the site has a value-shaped label before its last two. The hosts that do appear print as in rc.2.
+- **The server reporter** gave the same reports and tags as in rc.2, and the reporter was not listed.
+- **A process note.** The GTM API often answered "request deadline exceeded" during setup and cleanup. A timed-out workspace create had worked, while a timed-out template create and two workspace removes had not. The guide note above comes from this.
+
+### Upgrading from 0.11.1
+
+- **The record stays at schema version 5.** No record field, command or option is added.
+- **Changed text.** A `possibleRealData` finding for a request to such a host ends with ` at (other)`, where 0.11.1 printed part of the host. A script that matches the host in that text changes.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.11.2
+
+The issues still open that you can meet are those under "Known in 0.11.0" below. #1765 and #1767 are fixed.
+
 ## 0.11.1
 
 `npm i -g tagreeve` installs this release. 0.11.1 is a patch release after 0.11.0. It fixes #1765, a gap in the `possibleRealData` host masking that 0.11.0 named. It has no new command, option, check or record field. The record stays at schema version 5. A 0.11.0 record reads as before.
