@@ -33,7 +33,7 @@ The section starts with a fixed line. It says that the report shows what was sen
 
 Under the line, a table shows the hit count of each vendor in each state. A vendor that sends in `reject` or `none` is the first thing to look at.
 
-The `withdraw` column counts the hits in the withdrawn epoch. A tag that the accept triggered can send just after the withdraw decision, because the cell waits only 1 s between the two. Such a hit shows as `withdraw 1 hit` and may not be a failure to honour the withdraw. No suite option changes the gap. To check a hit, run the same steps once with `tagreeve run`, with a longer `wait` between the accept and the click on `withdrawWith`, and see whether the hit is still in the withdrawn epoch.
+The `withdraw` column counts the hits in the withdrawn epoch, by browser hit time. A server container hit takes the time of the browser hit it links to, so a server hit sent after the withdraw that links to a browser hit sent before it is not counted as withdrawn. An unlinked server hit is not counted. A tag that the accept triggered can send just after the withdraw decision, because the cell waits only 1 s between the two. Such a hit shows as `withdraw 1 hit` and may not be a failure to honour the withdraw. No suite option changes the gap. To check a hit, run the same steps once with `tagreeve run`, with a longer `wait` between the accept and the click on `withdrawWith`, and see whether the hit is still in the withdrawn epoch.
 
 Then there is one column for each state:
 

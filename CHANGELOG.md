@@ -1,5 +1,85 @@
 # Changelog
 
+## 0.11.0
+
+`npm i -g tagreeve` installs this release. 0.11.0 adds everything in the 0.11.0 release candidates (below). It is 0.11.0-rc.2 plus three fixes, two of them from the rc.2 field test. It adds the server tag reporter, one command form, `tagreeve template server`, and one vendor key, `meta-gateway`. The record stays at schema version 5, and a 0.10 record reads as before. To upgrade from 0.10 or from 0.11.0-rc.2, read the next sections.
+
+### What 0.11.0 adds
+
+- `tagreeve template server` prints the server tag reporter template, a GTM template file you import into your own server container. It never installs or publishes anything. The template sends a report only when the request carries the `x-tagreeve` marker header, which the recorder adds to every request it sends to the local container. A template published to a real server container by mistake sends nothing for real visitors. The marker is not authentication: anyone can send the header, and it holds no secret (#1722, #1727, #1730).
+- The report goes to a reserved host, `collector.tagreeve.invalid`, that does not resolve. The recording proxy of `--server-container` answers it with 204 and records it as a `TagReport` with side `server` and the name of the client. A bad body becomes an `invalidReport` with no payload. The report holds the status of each server tag, and no event data and no consent state (#1722, #1729).
+- The reporter leaves out its own entry when its tag carries the Additional Tag Metadata `tagreeveReporter` with value `1`. The template parameter `selfKey` names the key, and `tagreeve template server --json` has `setup.tagMetadata` and a step that says where to add it. A reporter tag without the metadata counts itself (#1743, #1748).
+- The `tags` summary has one entry per container and side. A server entry has the key `<container>/server` and `notFired: null`, because the server reporter has no list of expected tags. Each entry has a `side` field. A `tag` rule with `side: server` that finds no server report says so with the note `noServerTagReports`. When the server container ran, its message names a config that serves the published version, not the workspace preview, as the likely cause (#1722, #1728, #1730, #1740, #1746).
+- Requests to Meta's Conversions API Gateway are decoded as their own vendor, `meta-gateway`, named "Meta Conversions API Gateway". A gateway request is a POST to `/events` on any host, with a JSON object body that has a top-level `fb.pixel_id` that is a string of 6 to 20 digits and a string `event_name`. In `stub` mode a matched request is answered locally. A body cut at the 64 KiB body cap does not match unless only white space follows the object, so the decoder does not stub it, though a tracker entry for its host can. An early send from a sandboxed `srcdoc` iframe while it loads is not seen, so it is not stubbed. `clickIdHandover` reads the gateway's click IDs, and the server link rules never use its event ID. A scenario accepts `vendor: meta-gateway` (#1739, #1751).
+- The guides `docs/guide/tag-reports.md` and `docs/guide/server-container.md` and design §8.3 describe the server reporter, how to install it, its field results and what it cannot tell you. `docs/cli.md` says how to space suite runs on a store that rate-limits cart requests, and what the 1 s gap of the `withdraw` cell means (#1722, #1732, #1744, #1752).
+- 0.11.0 was field-tested on a real store with a real server container, through rc.1 and rc.2. rc.1 found no regression against 0.10.3, and rc.2 none against rc.1.
+
+### Fixes in 0.11.0
+
+- A `tag` rule whose name pattern is made only of `*`, such as `*` or `**`, matches a tag entry with no name. So `tag: { name: "*" }` no longer fails with `tagNameUnknown` on a container whose tags send no names. Any other name pattern still needs a name, from Include tag name or `expectedTags`. A rule by `id` needs none (#1756, #1761).
+- An `addToCart` timeout lists the button controls first, then the other controls in page order, still at most ten. In rc.2 it listed the first ten controls in page order, which on a store page are often header links. `click` and `wait` timeouts keep page order (#1757, #1762).
+- A `possibleRealData` finding masks each of the host's last two labels that reads as a value. In rc.2, when the labels before the last two held an email or a phone, the last two printed as they were, so a value there could print. A host that still reads as an email or a phone after masking prints whole as `(other)` (#1755, #1763). A phone split on dots behind a letter and a hyphen in a host label is still not seen, so that host prints as it is (#1765).
+- A `possibleRealData` finding for a request names the request host, and the query parameter or body field that holds the value, as in `in hx at px.tracker.example.com`. In 0.10 a value in the query was only `in the URL`. A value in the URL path, or one that no parameter or field holds, is still reported as `in the URL` or `in the body`. A finding never prints a full URL or a path. A parameter name or a host label that reads as a value prints as `(other)` (#1742, #1749).
+- An `addToCart` step that times out lists the controls on the page, as `click` and `wait` do. During a handoff the plain Playwright text stays (#1741, #1749).
+- `suite --baseline` no longer compares a cell whose run did not finish (exit 2) with its baseline. Such a cell has no `baseline` field, prints no compare warning and is not listed under `Baseline drift`. Its `Errors` line ends with `, baseline not compared`. The bug is in 0.10.3 too (#1734, #1747).
+- With `--server-container`, the warning for a hosted `serverHosts` entry says that library loads and script, stylesheet, font and document loads from that host reach the network, and that the other requests go to the local container. Without the flag the warning is unchanged (#1740, #1746).
+- A gcd letter split with a second new tuple is no longer drift. A split like `p x1` becoming `q x1` plus `r x1` is a gcd-letter change plus a count change. `diff` and `run --baseline` no longer report it as drift, and the gcd note stays (#1599, #1726).
+- Vendor names come from one table in `@tagreeve/core`. The hash messages name each vendor in full, so "the Conversions API" now reads "Meta Conversions API" (#1485, #1724).
+- A push that an embedded frame makes and then navigates at once is kept with the document it was made in. It now counts as one unload gap, with the push as the evidence. A run on a busy machine that lost the `unloadGap` warning has it now (#1608, #1725).
+
+### Field test of rc.2
+
+0.11.0-rc.2 was field-tested on 8 Dec 2026, on the same real stores and real server container as rc.1.
+
+- **No regression.** Every rc.1 scenario ran again. Where an rc.1 record exists for the same command, the verdicts, rule results, baseline drift keys and consent matrix counts match. The only differences are the new `meta-gateway` vendor and two changes on the site itself.
+- **The rc.2 fixes work in the field.** A suite cell that did not finish has no `baseline` field, and its `Errors` line ends `, baseline not compared` (#1734). The server mode texts are the new ones (#1740). An `addToCart` timeout lists the page controls (#1741). `possibleRealData` findings name the host and the field, never a full URL or a path (#1742). The reporter leaves itself out (#1743).
+- **The gateway decoder.** `meta-gateway` matched the gateway requests, and its hit counts match the `meta` counts. The gateway host is no longer flagged `unknownDestination` (#1739).
+- **The docs.** The docs of #1737, #1738 and #1744 are present and accurate. Suite runs spaced as the docs say stayed under the store's rate limit on cart requests.
+- **The server reporter in a real server container,** run with a workspace preview config and the `tagreeveReporter` metadata on the reporter tag. An accept run gave 19 reports and a reject run 10, and the reporter was not listed. `Run.containerVersions` held `QUICK_PREVIEW`, as the docs say. Every report had at least one other tag, so an event where only the reporter ran was not seen.
+- **Not exercised:** the two gateway exceptions (a body over 64 KiB and an early `srcdoc` send) and checkout with payment.
+
+It found five rough edges. 0.11.0 fixes #1756 and #1757. #1758, #1759 and #1760 are for a later release. #1735 to #1738 stay open, and the doc workarounds for #1737 and #1738 were enough. These are the results of one field test on the same site as rc.1.
+
+### Upgrading from 0.10
+
+- **The record stays at schema version 5.** No field is added. A 0.10 record reads as before. `suite.json` stays at `suiteSchemaVersion: 3`.
+- **One new command form, `tagreeve template server [--json]`.** `tagreeve template web` is unchanged. `tagreeve template` with no name still exits 2.
+- **A `side` field on each `tags` entry.** In `--json` and in the summary, a web entry keeps its key and gets `side: "web"`. A server entry has the key `<container>/server`. A script that reads every key of `tags` as a container ID sees the new key on a run with server reports.
+- **A new result note, `noServerTagReports`.** A `tag` rule with `side: server` that finds no server report in the run cannot be evaluated and has this note.
+- **A new vendor key, `meta-gateway`.** On a site with the gateway, the summary, `--json` and the consent matrix get a `meta-gateway` entry. `meta` counts do not change. A baseline saved with 0.10 on such a site shows the gateway hits as added. In `stub` mode a matched gateway POST is now answered locally, where 0.10 let it reach the gateway. A gateway host that 0.10 flagged `unknownDestination` or `firstPartySubdomain` is no longer flagged, so a run that failed on it can pass. `clickIdHandover` can now warn on a gateway hit. A `--tracker-list` entry with the vendor `meta-gateway` is refused, because it is now a built-in decoder key.
+- **Hash messages use the full vendor names.** A message that read "the Conversions API" now reads "Meta Conversions API".
+- **A gcd split with a count change is not drift.** A `run --baseline` that reported drift and exited 1 for `p x1` becoming `q x1` plus `r x1` now has no drift and exits 0. It still prints the gcd note.
+- **The `unloadGap` flag can appear where it was lost.** A run that lost the warning on a busy machine now has it.
+- **A suite cell whose run did not finish is not compared with its baseline.** It has no `baseline` field in `suite.json` and is not under `Baseline drift`. Its exit code stays 2, and so does the suite's.
+- **A `tag` rule with a name pattern made only of `*` counts tags with no name.** In 0.10 it failed with `tagNameUnknown` on tags that send no names. It now gets a plain verdict. A `must` rule then passes when a tag entry matches its other keys, so a run whose only failure was that note can now exit 0. A `mustNot` rule still fails when an entry matches, now without the note.
+- **Changed texts.** With `--server-container`, the server mode warning reads `Warning: server mode. Of the requests to <hosts>, library loads and script, stylesheet, font and document loads reach the network. The other requests go to the local container.` A `possibleRealData` finding for a request ends with ` at <host>`, and a value in the query names its parameter where it said `the URL`. An `addToCart` timeout adds the list of page controls, buttons first. A script that matches these texts changes.
+- **The recorder adds the `x-tagreeve` header to every request it sends to the local container.** A server container run with `--server-container` sees it. A container with a template that reads request headers can read it.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Upgrading from 0.11.0-rc.2
+
+- **The record stays at schema version 5.** No record field, command or option is added. An rc.2 record reads as before.
+- **A `tag` rule with a name pattern made only of `*` counts tags with no name.** Where it failed with `tagNameUnknown` on tags that send no names, it now gets a plain verdict. A `must` rule then passes when a tag entry matches its other keys, so a run whose only failure was that note can now exit 0. A `mustNot` rule still fails when an entry matches, now without the note.
+- **Changed texts.** An `addToCart` timeout lists the button controls before the other controls. A `possibleRealData` finding prints `(other)` for a value-shaped label among the host's last two, and `(other)` for the whole host when it still reads as an email or a phone. A script that matches these texts changes.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.11.0
+
+The issues still open that you can meet are those in 0.9.2 and the limits in 0.10.0-rc.1 below. In addition:
+
+- #1735: `suite --baseline` prints drift counts, not the keys. `run --baseline` gives the keys.
+- #1736: `dataLayer` path warnings can flood the suite output.
+- #1737: a store can rate-limit cart requests, and later suite cells then fail. `docs/cli.md` says how to space the runs.
+- #1738: the `withdraw` cell waits a fixed 1 s after the accept, so a hit that the accept triggered can count in the withdrawn epoch. `docs/guide/consent-audit.md` says how to check it.
+- #1758: one value copied to many requests gives one `possibleRealData` finding per request, and the message lists only the first five.
+- #1760: the tracker list matches Microsoft UET on `bat.bing.com` at `/action/0` only, so other UET paths there, such as `/actionp/0`, are flagged `unknownDestination`. `--tracker-list` can add them.
+- #1765: a host label with a letter and a hyphen before a phone split on dots, such as `a-555.123.4567.example`, prints as it is in a `possibleRealData` finding.
+- A reporter tag without the `tagreeveReporter` metadata still counts itself. Tagreeve cannot check the container. The web reporter keeps its own entry on purpose.
+- The gateway match is by path and body. A POST to `/events` from another sender with a digit `fb.pixel_id` and a string `event_name` reads as the gateway and is stubbed.
+- The server reporter results are from the rc.1 and rc.2 field tests, on one store. The e2e tests still use the stand-in container.
+- Three server reporter checks have no field result: that a template published by mistake sends nothing for a request without the marker header, that the `tags` counts match GTM Preview, and whether a report is lost at the end of a run.
+- A server report can arrive after the close wait, and a tag that finishes later is not reported. A server tag that sends no report looks the same as a template that is not installed. There is no server `expectedTags` input and no server `notFired` list. The report holds no consent state and no event data.
+
 ## 0.11.0-rc.2
 
 `npm i -g tagreeve@next` installs this release candidate. 0.11.0-rc.2 fixes several findings of the rc.1 field test and decodes requests to Meta's Conversions API Gateway. It adds one vendor key, `meta-gateway`, and one parameter of the server reporter template, `selfKey`. It has no new command or option. The record stays at schema version 5. An rc.1 record reads as before. The rc.1 field test ran the server reporter in a real server container, and the four open checks listed under Known in 0.11.0-rc.1 passed.
