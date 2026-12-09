@@ -608,6 +608,19 @@ test('possibleRealData prints a host as (other) when a phone split on dots runs 
   expect(foreignDetail({ url: `https://127.0.0.1:4173/p?hx=${sha}` }).endsWith(' at 127.0.0.1')).toBe(true);
 });
 
+test('possibleRealData masks a phone split on dots behind a letter and a hyphen, and leaves hyphenated hosts with no phone alone', () => {
+  const sha = hashEmail('pw-other.user@example.test').hex;
+  for (const host of ['a-555.123.4567.example', 'px.a-555.123.4567.example']) {
+    const detail = foreignDetail({ url: `https://${host}/p?hx=${sha}` });
+    expect(detail.endsWith(' at (other)')).toBe(true);
+    for (const digits of ['555', '123', '4567']) expect(detail).not.toContain(digits);
+  }
+  const com = foreignDetail({ url: `https://a-555.123.4567.example.com/p?hx=${sha}` });
+  expect(com.endsWith(' at (other).example.com')).toBe(true);
+  for (const digits of ['555', '123', '4567']) expect(com).not.toContain(digits);
+  for (const host of ['region-1.cdn.example', 'px-2.example']) expect(foreignDetail({ url: `https://${host}/p?hx=${sha}` }).endsWith(` at ${host}`)).toBe(true);
+});
+
 test('possibleRealData still counts a query email and a longer foreign email in a plain-text body as two values', () => {
   const detail = foreignDetail({ method: 'POST', url: 'https://t.example.com/p?e=ann@shop.example', headers: { 'content-type': 'text/plain' }, postData: 'joann@shop.example' });
   expect(detail).toContain('carries 2 email value(s)');

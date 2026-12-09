@@ -1567,14 +1567,19 @@ function requestHost(url: string): string | undefined {
     const { hostname } = new URL(url);
     if (!hostname) return undefined;
     // A value split on dots has short labels, so the part before the registrable domain is checked whole too.
-    const kinds = valueKinds(hostname.split('.').slice(0, -2).join('.'));
+    const before = hostname.split('.').slice(0, -2).join('.');
+    const kinds = valueKinds(before);
+    const dottedBefore = valueKinds(before.replaceAll('-', '.'));
     const masked =
-      kinds.has('email') || kinds.has('phone')
+      kinds.has('email') || kinds.has('phone') || dottedBefore.has('email') || dottedBefore.has('phone')
         ? [OTHER_NAME, ...hostname.split('.').slice(-2).map((label) => (isValueSegment(label) ? OTHER_NAME : label))].join('.')
         : hostname.split('.').map((label) => (isValueSegment(label) ? OTHER_NAME : label)).join('.');
     // A value split on dots can run into the last two labels, which no label check sees.
     const left = valueKinds(masked);
-    return left.has('email') || left.has('phone') ? OTHER_NAME : masked;
+    if (left.has('email') || left.has('phone')) return OTHER_NAME;
+    // valueKinds reads a hyphen as a word break, so a phone split on dots behind a letter and a hyphen is seen only with hyphens read as dots.
+    const dotted = valueKinds(hostname.replaceAll('-', '.'));
+    return (dotted.has('email') || dotted.has('phone')) && /\d/.test(masked) ? OTHER_NAME : masked;
   } catch {
     return undefined;
   }
