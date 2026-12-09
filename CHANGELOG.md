@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.1
+
+`npm i -g tagreeve` installs this release. 0.11.1 is a patch release after 0.11.0. It fixes #1765, a gap in the `possibleRealData` host masking that 0.11.0 named. It has no new command, option, check or record field. The record stays at schema version 5. A 0.11.0 record reads as before.
+
+### Fixes in 0.11.1
+
+- A `possibleRealData` finding masks a phone split on dots behind a letter and a hyphen in a request host. The whole-host checks also read hyphens as dots, so `a-555.123.4567.example` and `px.a-555.123.4567.example` print as `(other)`, and `a-555.123.4567.example.com` as `(other).example.com`. In 0.11.0 these hosts printed as they were. A host with no email or phone, such as `region-1.cdn.example`, prints as before (#1765, #1766).
+
+### Upgrading from 0.11.0
+
+- **The record stays at schema version 5.** No record field, command or option is added.
+- **Changed text.** A `possibleRealData` finding for a request to such a host ends with ` at (other)` or ` at (other).<last two labels>`, where 0.11.0 printed the host. A script that matches the host in that text changes.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.11.1
+
+The issues still open that you can meet are those under "Known in 0.11.0" below. #1765 is fixed. In addition:
+
+- #1767: when a host label that reads as a value, such as `123456-555`, holds the first group of a phone split on dots, the label prints as `(other)` and the rest of the phone prints, as in `(other).123.4567.example`. 0.11.0 prints these hosts the same way.
+
 ## 0.11.0
 
 `npm i -g tagreeve` installs this release. 0.11.0 adds everything in the 0.11.0 release candidates (below). It is 0.11.0-rc.2 plus three fixes, two of them from the rc.2 field test. It adds the server tag reporter, one command form, `tagreeve template server`, and one vendor key, `meta-gateway`. The record stays at schema version 5, and a 0.10 record reads as before. To upgrade from 0.10 or from 0.11.0-rc.2, read the next sections.
