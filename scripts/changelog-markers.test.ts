@@ -157,6 +157,7 @@ describe('CHANGELOG.md', () => {
       const known = partOf('Known in 0.11.1');
       expect(known).not.toBe('');
       expect(known).not.toContain('- #1765');
+      expect(known).toContain('#1767');
     });
 
     it('passes the marker check', () => {

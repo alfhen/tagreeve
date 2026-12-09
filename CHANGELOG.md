@@ -16,7 +16,9 @@
 
 ### Known in 0.11.1
 
-The issues still open that you can meet are those under "Known in 0.11.0" below. #1765 is fixed.
+The issues still open that you can meet are those under "Known in 0.11.0" below. #1765 is fixed. In addition:
+
+- #1767: when a host label that reads as a value, such as `123456-555`, holds the first group of a phone split on dots, the label prints as `(other)` and the rest of the phone prints, as in `(other).123.4567.example`. 0.11.0 prints these hosts the same way.
 
 ## 0.11.0
 
