@@ -630,12 +630,12 @@ test('possibleRealData masks a phone split on dots behind a letter and a hyphen,
 
 test('possibleRealData prints no digit of a phone split on dots behind a value label and a hyphen', () => {
   const sha = hashEmail('pw-other.user@example.test').hex;
-  const printed = (host: string) => printedHost(foreignDetail({ url: `https://${host}/p?hx=${sha}` }));
+  const detailFor = (host: string) => foreignDetail({ url: `https://${host}/p?hx=${sha}` });
   const hex = 'ab12'.repeat(8);
   for (const host of ['123456-555.123.4567.example', 'px.123456-555.123.4567.example', `${hex}-555.123.4567.example`]) {
-    for (const digits of ['555', '123', '4567']) expect(printed(host)).not.toContain(digits);
+    for (const digits of ['555', '123', '4567']) expect(printedHost(detailFor(host))).not.toContain(digits);
   }
-  for (const host of ['ip-10-0-0-1.ec2.example', 's3-eu-west-1.example.com', `${hex}-px.cdn.example`]) expect(printed(host)).toBe(host);
+  for (const host of ['ip-10-0-0-1.ec2.example', 's3-eu-west-1.example.com', `${hex}-px.cdn.example`]) expect(printedHost(detailFor(host))).toBe(host);
 });
 
 test('possibleRealData still counts a query email and a longer foreign email in a plain-text body as two values', () => {
