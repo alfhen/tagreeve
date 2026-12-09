@@ -622,6 +622,10 @@ test('possibleRealData masks a phone split on dots behind a letter and a hyphen,
   expect(com.endsWith(' at (other).example.com')).toBe(true);
   for (const digits of ['555', '123', '4567']) expect(printedHost(com)).not.toContain(digits);
   for (const host of ['region-1.cdn.example', 'px-2.example']) expect(foreignDetail({ url: `https://${host}/p?hx=${sha}` }).endsWith(` at ${host}`)).toBe(true);
+  for (const host of ['555.123.4567.example2.com', 'a-555.123.4567.example2.com']) {
+    const detail = foreignDetail({ url: `https://${host}/p?hx=${sha}` });
+    expect(printedHost(detail)).toBe('(other).example2.com');
+  }
 });
 
 test('possibleRealData still counts a query email and a longer foreign email in a plain-text body as two values', () => {

@@ -1578,8 +1578,9 @@ function requestHost(url: string): string | undefined {
     const left = valueKinds(masked);
     if (left.has('email') || left.has('phone')) return OTHER_NAME;
     // valueKinds reads a hyphen as a word break, so a phone split on dots behind a letter and a hyphen is seen only with hyphens read as dots.
-    const dotted = valueKinds(hostname.replaceAll('-', '.'));
-    return (dotted.has('email') || dotted.has('phone')) && /\d/.test(masked) ? OTHER_NAME : masked;
+    // The masked host is checked, not the raw one, so a safe suffix with an unrelated digit, such as example2.com, still prints.
+    const dotted = valueKinds(masked.replaceAll('-', '.'));
+    return dotted.has('email') || dotted.has('phone') ? OTHER_NAME : masked;
   } catch {
     return undefined;
   }
