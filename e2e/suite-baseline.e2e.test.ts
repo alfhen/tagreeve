@@ -112,6 +112,7 @@ test('baseline save with one path names the file after the scenario and the stor
   const summaryLine = drift.stderr.split('\n').filter((l) => l.includes('dataLayer paths changed'));
   expect(summaryLine).toHaveLength(1);
   expect(summaryLine[0]).toContain('cart');
+  expect(summaryLine[0]).toMatch(/\b1 missing\b/);
   expect(summaryLine[0]).not.toContain('pw_absent_path');
   const { dir: driftDir, text, cells: driftCells } = await readManifest(join(work, 'drift'));
   const cart = driftCells.find((c) => c.scenario === 'cart' && c.labels.store === 'b')!;

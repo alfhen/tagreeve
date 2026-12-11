@@ -1023,7 +1023,7 @@ test('suite --baseline folds the per-path dataLayer warnings of a cell into one 
   expect(manifest.cells.map((x) => x.status)).toEqual(['pass', 'pass']);
   const summary = lines.filter((l) => l.startsWith('Warning: a published: dataLayer paths changed'));
   expect(summary).toHaveLength(1);
-  expect(summary[0]).toMatch(/2 missing, 1 new, 1 type changes/);
+  expect(summary[0]).toMatch(/2 missing, 1 new, 1 type change\b/);
   expect(summary[0]).not.toMatch(/moved|ecommerce|fake|value/);
   for (const text of ['dataLayer missing path', 'dataLayer new path', 'dataLayer type change']) expect(lines.some((l) => l.includes(text))).toBe(false);
   expect(lines.some((l) => l.startsWith('Warning: b published: dataLayer paths changed'))).toBe(false);

@@ -352,7 +352,7 @@ const PATH_WARNINGS = [
   ['dataLayer missing path ', 'missing'],
   ['dataLayer new path ', 'new'],
   ['dataLayer moved path ', 'moved'],
-  ['dataLayer type change ', 'type changes'],
+  ['dataLayer type change ', 'type change'],
 ] as const;
 
 /** Text mode folds the per-path dataLayer warnings of a cell into one line of counts. `--json` keeps every line. */
@@ -363,7 +363,7 @@ function foldPathWarnings(warnings: string[]): string[] {
     if (i >= 0) counts[i]!++;
     return i < 0;
   });
-  const parts = PATH_WARNINGS.flatMap(([, label], i) => (counts[i]! > 0 ? [`${counts[i]} ${label}`] : []));
+  const parts = PATH_WARNINGS.flatMap(([, label], i) => (counts[i]! > 0 ? [`${counts[i]} ${label}${label === 'type change' && counts[i] !== 1 ? 's' : ''}`] : []));
   return parts.length > 0 ? [...rest, `dataLayer paths changed: ${parts.join(', ')}. Run with --json for the paths.`] : rest;
 }
 
