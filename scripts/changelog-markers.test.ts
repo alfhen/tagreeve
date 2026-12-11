@@ -158,8 +158,8 @@ describe('CHANGELOG.md', () => {
 
     it('has a Known in 0.11.3 part', () => {
       const known = partOf('Known in 0.11.3');
-      expect(known).not.toBe('');
-      expect(known).not.toContain('- #1736');
+      expect(known).toContain('except #1736');
+      for (const issue of ['#1758', '#1760']) expect(known).toContain(issue);
     });
 
     it('passes the marker check', () => {

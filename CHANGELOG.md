@@ -2,7 +2,7 @@
 
 ## 0.11.3
 
-`npm i -g tagreeve` installs this release. 0.11.3 is a patch release after 0.11.2, with two changes from the 0.11.0-rc.2 field test. It has no new command, option, check or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.11.2 record reads as before.
+`npm i -g tagreeve` installs this release. 0.11.3 is a patch release after 0.11.2, with two changes from the 0.11.0 release candidate field tests. It has no new command, option, check or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.11.2 record reads as before.
 
 ### Fixes in 0.11.3
 
