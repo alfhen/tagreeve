@@ -203,6 +203,18 @@ scenarios:
     assertApi('addEventCallback').wasNotCalled();
     assertApi('sendHttpRequest').wasNotCalled();
     assertApi('gtmOnSuccess').wasCalled();
+- name: Leaves the reporter's own entry out of the report
+  code: |-
+    mock('getRequestHeader', '1');
+    mock('getEventData', 'purchase');
+    mock('getClientName', 'GA4 (App)');
+    mock('getContainerVersion', {containerId: 'GTM-PWTEST1', version: '3'});
+    mock('addEventCallback', (callback) => {
+      callback('GTM-PWTEST1', {tags: [{id: '12', status: 'success', executionTime: 1, name: 'Tagreeve reporter', tagreeveReporter: '1'}, {id: '14', status: 'success', executionTime: 1, name: 'Tagreeve reporter copy', tagreeveReporter: 1}, {id: '11', status: 'success', executionTime: 4, name: 'GA4 - Purchase'}]});
+    });
+    runCode({nameKey: 'name'});
+    assertApi('sendHttpRequest').wasCalledWith('https://collector.tagreeve.invalid/server-tag-report', {method: 'POST', timeout: 2000, headers: {'content-type': 'application/json'}}, '{"v":1,"container":"GTM-PWTEST1","event":"purchase","version":"3","client":"GA4 (App)","tags":[{"id":"11","status":"success","executionTime":4,"name":"GA4 - Purchase"}]}');
+    assertApi('gtmOnSuccess').wasCalled();
 
 
 ___NOTES___
