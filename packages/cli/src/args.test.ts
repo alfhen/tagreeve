@@ -330,9 +330,9 @@ test('--pause takes <n>ms, <n>s or <n>m up to 10m', () => {
 
 test('--pause refuses a bad value and a missing value', () => {
   for (const bad of ['11m', '600001ms', '30', 'abc', '-1s']) {
-    expect(() => parseCli([...suiteBase, '--pause', bad])).toThrow('--pause');
+    expect(() => parseCli([...suiteBase, '--pause', bad])).toThrow(/^(?!Unknown option).*--pause/s);
   }
-  expect(() => parseCli([...suiteBase, '--pause'])).toThrow('--pause');
+  expect(() => parseCli([...suiteBase, '--pause'])).toThrow(/^(?!Unknown option).*--pause/s);
 });
 
 test('--pause is not an option of run', () => {

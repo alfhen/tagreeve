@@ -1620,8 +1620,20 @@ test('--pause with the default sleep really waits', async () => {
 });
 
 test('suite.json does not record the pause', async () => {
-  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
-  await suiteCommand(args(dir, out, { pause: { ms: 1, text: '1ms' } }), capture().io, { run: async () => pass, sleep: async () => {} });
-  const [name] = await readdir(out);
-  expect(await readFile(join(out, name!, 'suite.json'), 'utf8')).not.toMatch(/pause/i);
+  const manifest = async (extra: Partial<SuiteArgs>) => {
+    const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+    const sleeps: number[] = [];
+    await suiteCommand(args(dir, out, extra), capture().io, { run: async () => pass, sleep: async (ms) => void sleeps.push(ms) });
+    const [name] = await readdir(out);
+    const rest = JSON.parse(await readFile(join(out, name!, 'suite.json'), 'utf8'));
+    delete rest.id;
+    delete rest.startedAt;
+    return { sleeps, rest };
+  };
+  const paused = await manifest({ pause: { ms: 30_000, text: '30s' } });
+  const plain = await manifest({});
+  expect(paused.sleeps).toEqual([30_000]);
+  expect(JSON.stringify(paused.rest)).not.toMatch(/pause/i);
+  expect(paused.rest.suiteSchemaVersion).toBe(3);
+  expect(paused.rest).toEqual(plain.rest);
 });
