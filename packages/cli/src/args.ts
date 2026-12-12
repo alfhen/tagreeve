@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { LABEL_PATTERN } from './out-dir.ts';
-import { CONSENT_STATES, isConsentState, parseViewportText, VIEWPORT_HINT, type ConsentState, type Viewport } from '@tagreeve/expect';
+import { CONSENT_STATES, parseDuration, isConsentState, parseViewportText, VIEWPORT_HINT, type ConsentState, type Viewport } from '@tagreeve/expect';
 
 export class UsageError extends Error {
   command: string | undefined;
@@ -95,6 +95,8 @@ export interface SuiteArgs {
   withHandoff: boolean;
   withTestPayment: boolean;
   allowTestPayment?: string;
+  /** From `--pause`: the wait before each cell that runs, except the first. `text` is as typed. */
+  pause?: { ms: number; text: string };
   viewport?: Viewport;
   autoconsentRules: string[];
   trackerList: string | undefined;
@@ -143,6 +145,7 @@ Options for suite:
   --consent <list>           Run every scenario once for each consent state in the comma-separated list of accept, reject, none, withdraw. Not with --baseline or a second --variant
   --with-handoff             Also run scenarios with handoff steps, last, headed
   --with-test-payment        Also run scenarios with a payment step. Needs --allow-test-payment
+  --pause <duration>         Wait this long before each cell that runs, except the first: <n>ms, <n>s or <n>m, up to 10m. For a store that rate-limits its cart
   --allow-test-payment <host> The host that may run test payments. It must equal the --site host and be in the test-payment-hosts.json allowlist
   --config <file>            The project config, instead of tagreeve/config.yml
   --baseline [<folder>]      Compare each cell with its baseline file in the folder (default: tagreeve/baselines) and fail on drift. Bare, put it last: a word after it is the folder
@@ -304,6 +307,14 @@ function parseConsent(text: string): ConsentState[] {
   return states;
 }
 
+const MAX_PAUSE_MS = 600_000;
+
+function parsePause(text: string): { ms: number; text: string } {
+  const ms = /^\d+(?:\.\d+)?(?:ms|s|m)$/.test(text) ? parseDuration(text) : undefined;
+  if (ms === undefined || ms > MAX_PAUSE_MS) throw new UsageError(`--pause takes <n>ms, <n>s or <n>m, from 0 to 10m, got "${text}"`, 'suite');
+  return { ms, text };
+}
+
 function parseVariants(entries: string[]): VariantArg[] {
   const variants: VariantArg[] = [];
   for (const entry of entries.length ? entries : [PUBLISHED_VARIANT]) {
@@ -341,6 +352,7 @@ const OPTIONS = {
   'with-handoff': { type: 'boolean' },
   'with-test-payment': { type: 'boolean' },
   'allow-test-payment': { type: 'string' },
+  pause: { type: 'string' },
   var: { type: 'string', multiple: true },
   json: { type: 'boolean' },
   html: { type: 'string' },
@@ -497,6 +509,7 @@ function parseCommand(argv: string[]): Command {
       if (values[flag] !== undefined) throw new UsageError(`--${flag} is not an option of suite`);
     }
     const variants = parseVariants(values.variant ?? []);
+    const pause = values.pause === undefined ? undefined : parsePause(values.pause);
     const consent = values.consent === undefined ? undefined : parseConsent(values.consent);
     if (consent) {
       if (baseline.value !== undefined || baseline.bare) throw new UsageError('--consent cannot be used with --baseline. A baseline file belongs to one scenario, store and variant.', 'suite');
@@ -517,6 +530,7 @@ function parseCommand(argv: string[]): Command {
       withHandoff: values['with-handoff'] ?? false,
       withTestPayment: values['with-test-payment'] ?? false,
       ...(values['allow-test-payment'] !== undefined && { allowTestPayment: values['allow-test-payment'] }),
+      ...(pause && { pause }),
       ...(viewport && { viewport }),
       autoconsentRules: values['autoconsent-rules'] ?? [],
       trackerList: values['tracker-list'],
@@ -528,7 +542,7 @@ function parseCommand(argv: string[]): Command {
       json: values.json ?? false,
     };
   }
-  for (const flag of ['variant', 'with-handoff', 'with-test-payment', 'stores', 'consent'] as const) {
+  for (const flag of ['variant', 'with-handoff', 'with-test-payment', 'stores', 'consent', 'pause'] as const) {
     if (values[flag] !== undefined) throw new UsageError(`--${flag} is not an option of run`);
   }
   return {

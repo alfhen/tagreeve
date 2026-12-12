@@ -319,3 +319,22 @@ test('a bare --baseline at the end, or before another option, means the default;
   expect(parseCli(['suite', ...site, '--baseline'])).not.toHaveProperty('baseline');
   expect(parseCli(['suite', 'dir', ...site, '--baseline', 'folder'])).toMatchObject({ dir: 'dir', baseline: 'folder' });
 });
+
+test('--pause takes <n>ms, <n>s or <n>m up to 10m', () => {
+  expect(parseCli([...suiteBase, '--pause', '30s'])).toMatchObject({ pause: { ms: 30_000, text: '30s' } });
+  expect(parseCli([...suiteBase, '--pause', '500ms'])).toMatchObject({ pause: { ms: 500 } });
+  expect(parseCli([...suiteBase, '--pause', '10m'])).toMatchObject({ pause: { ms: 600_000 } });
+  expect(parseCli([...suiteBase, '--pause', '0s'])).toMatchObject({ pause: { ms: 0 } });
+  expect(parseCli(suiteBase)).not.toHaveProperty('pause');
+});
+
+test('--pause refuses a bad value and a missing value', () => {
+  for (const bad of ['11m', '600001ms', '30', 'abc', '-1s']) {
+    expect(() => parseCli([...suiteBase, '--pause', bad])).toThrow('--pause');
+  }
+  expect(() => parseCli([...suiteBase, '--pause'])).toThrow('--pause');
+});
+
+test('--pause is not an option of run', () => {
+  expect(() => parseCli(['run', 's.yml', '--site', 'https://x.test', '--pause', '1s'])).toThrow('--pause is not an option of run');
+});

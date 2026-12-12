@@ -1567,3 +1567,61 @@ test('a consent suite keeps spaced event names apart and stores no value from a 
   expect(ga4.notInAccept.reject!.events).not.toContain('Start Trial');
   for (const v of ['4512 3456 78', '4512345678', 'd41d8cd9 8f00b204', 'd41d8cd98f00b204']) expect(text).not.toContain(v);
 });
+
+async function pausedSuite(files: Record<string, string>, extra: Partial<SuiteArgs>) {
+  const { dir, out } = await workDir(files);
+  const events: string[] = [];
+  const c = capture();
+  const code = await suiteCommand(args(dir, out, extra), c.io, {
+    run: async (spec) => {
+      events.push(`run:${spec.scenarioName}`);
+      return pass;
+    },
+    sleep: async (ms) => void events.push(`sleep:${ms}`),
+  });
+  return { code, events, c };
+}
+
+test('--pause waits before the second and third cell, with a stderr line each', async () => {
+  const r = await pausedSuite({ 'a.yml': VALID, 'b.yml': VALID, 'c.yml': VALID }, { pause: { ms: 30_000, text: '30s' } });
+  expect(r.code).toBe(0);
+  expect(r.events).toEqual(['run:a', 'sleep:30000', 'run:b', 'sleep:30000', 'run:c']);
+  expect(r.c.err()).toContain('Pausing 30s before b.\n');
+  expect(r.c.err()).toContain('Pausing 30s before c.\n');
+  expect(r.c.out()).not.toContain('Pausing');
+});
+
+test('--pause: a skipped handoff cell does not wait', async () => {
+  const r = await pausedSuite({ 'a.yml': VALID, 'b.yml': VALID, 'h.yml': HANDOFF }, { pause: { ms: 1000, text: '1s' } });
+  expect(r.events).toEqual(['run:a', 'sleep:1000', 'run:b']);
+});
+
+test('--pause: a skipped first cell leaves the first cell that runs without a wait', async () => {
+  const r = await pausedSuite({ 'a.yml': PAYMENT, 'b.yml': VALID, 'c.yml': VALID }, { pause: { ms: 1000, text: '1s' } });
+  expect(r.events).toEqual(['run:b', 'sleep:1000', 'run:c']);
+});
+
+test('without --pause nothing waits', async () => {
+  const r = await pausedSuite({ 'a.yml': VALID, 'b.yml': VALID }, {});
+  expect(r.events).toEqual(['run:a', 'run:b']);
+  expect(r.c.err()).not.toContain('Pausing');
+});
+
+test('--pause with the default sleep really waits', async () => {
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+  const times: number[] = [];
+  await suiteCommand(args(dir, out, { pause: { ms: 50, text: '50ms' } }), capture().io, {
+    run: async () => {
+      times.push(performance.now());
+      return pass;
+    },
+  });
+  expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(45);
+});
+
+test('suite.json does not record the pause', async () => {
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+  await suiteCommand(args(dir, out, { pause: { ms: 1, text: '1ms' } }), capture().io, { run: async () => pass, sleep: async () => {} });
+  const [name] = await readdir(out);
+  expect(await readFile(join(out, name!, 'suite.json'), 'utf8')).not.toMatch(/pause/i);
+});
