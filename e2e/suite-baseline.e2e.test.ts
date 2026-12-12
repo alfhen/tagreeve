@@ -95,16 +95,25 @@ test('baseline save with one path names the file after the scenario and the stor
   for (const c of cleanCells) expect(c.baseline).toMatchObject({ drift: false, added: 0, removed: 0 });
 
   const file = join(proj, 'tagreeve/baselines/cart.b.json');
-  const baseline = JSON.parse(await readFile(file, 'utf8')) as { keys: { key: { event: string } }[] };
+  const baseline = JSON.parse(await readFile(file, 'utf8')) as { keys: { key: { event: string } }[]; dataLayer: { paths: { path: string; types: string[] }[] }[] };
   const before = baseline.keys.length;
   baseline.keys = baseline.keys.filter((k) => k.key.event !== 'add_to_cart');
   expect(baseline.keys.length).toBe(before - 1);
+  expect(baseline.dataLayer.length).toBeGreaterThan(0);
+  baseline.dataLayer[0]!.paths.push({ path: 'pw_absent_path', types: ['string'] });
   await writeFile(file, JSON.stringify(baseline));
+  expect(await readFile(file, 'utf8')).toContain('pw_absent_path');
 
   const drift = await node(['suite', suiteDir, '--stores', storesFile, '--out', join(work, 'drift'), '--baseline']);
   expect(drift.code, drift.stderr).toBe(1);
   expect(drift.stdout).toMatch(/cart\s+b\s+FAIL \(baseline drift\)/);
   expect(drift.stdout).toMatch(/home\s+b\s+PASS/);
+  expect(drift.stderr).not.toContain('dataLayer missing path');
+  const summaryLine = drift.stderr.split('\n').filter((l) => l.includes('dataLayer paths changed'));
+  expect(summaryLine).toHaveLength(1);
+  expect(summaryLine[0]).toContain('cart');
+  expect(summaryLine[0]).toMatch(/\b1 missing\b/);
+  expect(summaryLine[0]).not.toContain('pw_absent_path');
   const { dir: driftDir, text, cells: driftCells } = await readManifest(join(work, 'drift'));
   const cart = driftCells.find((c) => c.scenario === 'cart' && c.labels.store === 'b')!;
   expect(cart).toMatchObject({ status: 'fail', exitCode: 1, baseline: { file: 'cart.b.json', drift: true, added: 1 } });

@@ -987,6 +987,69 @@ test('suite --baseline marks a drifting cell FAIL, exits 1 and records the count
   expect(cell('a')).toMatchObject({ status: 'pass', exitCode: 0, baseline: { file: 'a.json', drift: false } });
 });
 
+async function pushRecord(root: string, name: string, pushes: Record<string, unknown>[]) {
+  const path = await cellRecord(root, name, ['page_view']);
+  const runId = (JSON.parse((await readFile(path, 'utf8')).split('\n')[0]!) as { id: string }).id;
+  const lines = pushes.map((item, i) => ({
+    type: 'dataLayerEvent', id: newId('dataLayerEvent'), runId, stepId: null, t: i + 1, event: String(item.event), gtmUniqueEventId: null,
+    args: [item], isConsentCommand: false, frame: { main: true, n: 0 },
+  }));
+  await writeFile(path, (await readFile(path, 'utf8')) + lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  return path;
+}
+
+async function pathSuite(json: boolean, extraBaselinePush: Record<string, unknown>[] = []) {
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+  const folder = join(dir, '..', 'baselines');
+  const { readRun: read } = await import('@tagreeve/core');
+  const before = [{ event: 'purchase', value: 1, 'ecommerce.fake1': 'x', 'ecommerce.fake2': 'x' }, ...extraBaselinePush];
+  const now = [{ event: 'purchase', value: 'one', 'ecommerce.fake3': 'x' }];
+  const same = [{ event: 'purchase', value: 1 }];
+  await mkdir(folder, { recursive: true });
+  for (const [name, pushes] of [['a', before], ['b', same]] as const) {
+    const record = await pushRecord(await mkdtemp(join(tmpdir(), 'pw-base-rec-')), 'base', [...pushes]);
+    await writeFile(join(folder, `${name}.json`), JSON.stringify(buildBaseline(await read(record), false)));
+  }
+  const rec = recorder(async (spec) => ({ code: 0, summary: pass.summary, path: await pushRecord(spec.out, spec.scenarioName, spec.scenarioName === 'a' ? now : same) }));
+  const c = capture();
+  const code = await suiteCommand(args(dir, out, { baseline: folder, json }), c.io, rec);
+  const { manifest } = await readSuite(out);
+  return { code, manifest, lines: c.err().split('\n') };
+}
+
+test('suite --baseline folds the per-path dataLayer warnings of a cell into one line of counts in text mode', async () => {
+  const { code, manifest, lines } = await pathSuite(false);
+  expect(code).toBe(0);
+  expect(manifest.cells.map((x) => x.status)).toEqual(['pass', 'pass']);
+  const summary = lines.filter((l) => l.startsWith('Warning: a published: dataLayer paths changed'));
+  expect(summary).toHaveLength(1);
+  expect(summary[0]).toMatch(/2 missing, 1 new, 1 type change\b/);
+  expect(summary[0]).not.toMatch(/moved|ecommerce|fake|value/);
+  for (const text of ['dataLayer missing path', 'dataLayer new path', 'dataLayer type change']) expect(lines.some((l) => l.includes(text))).toBe(false);
+  expect(lines.some((l) => l.startsWith('Warning: b published: dataLayer paths changed'))).toBe(false);
+});
+
+test('suite --baseline --json keeps every per-path warning and the same baseline objects', async () => {
+  const text = await pathSuite(false);
+  const json = await pathSuite(true);
+  expect(json.lines.filter((l) => l.startsWith('Warning: a published: dataLayer missing path'))).toHaveLength(2);
+  expect(json.lines.filter((l) => l.startsWith('Warning: a published: dataLayer new path'))).toHaveLength(1);
+  expect(json.lines.filter((l) => l.startsWith('Warning: a published: dataLayer type change'))).toHaveLength(1);
+  expect(json.lines.some((l) => l.includes('dataLayer paths changed'))).toBe(false);
+  expect(json.manifest.suiteSchemaVersion).toBe(3);
+  expect(json.code).toBe(text.code);
+  for (const cell of json.manifest.cells) {
+    expect(Object.keys(cell.baseline!).sort()).toEqual(['added', 'countChanges', 'drift', 'file', 'removed']);
+    expect(cell.baseline).toEqual(text.manifest.cells.find((x) => x.scenario === cell.scenario)!.baseline);
+  }
+});
+
+test('suite --baseline in text mode keeps event warnings as their own lines next to the path summary', async () => {
+  const { lines } = await pathSuite(false, [{ event: 'view_item' }]);
+  expect(lines.filter((l) => l.startsWith('Warning: a published: dataLayer removed event view_item'))).toHaveLength(1);
+  expect(lines.filter((l) => l.startsWith('Warning: a published: dataLayer paths changed'))).toHaveLength(1);
+});
+
 async function readSuite(out: string): Promise<{ suiteDir: string; manifest: SuiteManifest }> {
   const suiteDir = join(out, (await readdir(out))[0]!);
   return { suiteDir, manifest: JSON.parse(await readFile(join(suiteDir, 'suite.json'), 'utf8')) as SuiteManifest };

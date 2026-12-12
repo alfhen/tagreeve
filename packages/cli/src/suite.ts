@@ -348,6 +348,25 @@ async function loadStores(path: string | undefined, io: Io): Promise<Store[] | u
   }
 }
 
+const PATH_WARNINGS = [
+  ['dataLayer missing path ', 'missing'],
+  ['dataLayer new path ', 'new'],
+  ['dataLayer moved path ', 'moved'],
+  ['dataLayer type change ', 'type change'],
+] as const;
+
+/** Text mode folds the per-path dataLayer warnings of a cell into one line of counts. `--json` keeps every line. */
+function foldPathWarnings(warnings: string[]): string[] {
+  const counts = PATH_WARNINGS.map(() => 0);
+  const rest = warnings.filter((w) => {
+    const i = PATH_WARNINGS.findIndex(([prefix]) => w.startsWith(prefix));
+    if (i >= 0) counts[i]!++;
+    return i < 0;
+  });
+  const parts = PATH_WARNINGS.flatMap(([, label], i) => (counts[i]! > 0 ? [`${counts[i]} ${label}${label === 'type change' && counts[i] !== 1 ? 's' : ''}`] : []));
+  return parts.length > 0 ? [...rest, `dataLayer paths changed: ${parts.join(', ')}. Run with --json for the paths.`] : rest;
+}
+
 export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { run: executeRun }): Promise<number> {
   if (args.allowTestPayment !== undefined && args.site === undefined && args.stores === undefined) {
     throw new UsageError('--allow-test-payment needs --site or --stores on the command line. A default file never supplies the host a test payment runs on.', 'suite');
@@ -546,7 +565,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         // A run that did not finish is not compared, as in `run --baseline`.
         if (expected && status !== 'error' && outcome.path) {
           const result = compareBaseline(expected, await readRun(outcome.path));
-          for (const warning of result.warnings) io.stderr(`Warning: ${cellName(cell)}: ${warning}\n`);
+          for (const warning of args.json ? result.warnings : foldPathWarnings(result.warnings)) io.stderr(`Warning: ${cellName(cell)}: ${warning}\n`);
           compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges };
           if (result.drift) {
             if (status === 'warn') failed = undefined;
