@@ -119,6 +119,44 @@ describe('server tag reporter template', () => {
     });
   });
 
+  describe('the TESTS section', () => {
+    const scenarios = template.sections['TESTS']!
+      .split('\n')
+      .reduce<{ name: string; lines: string[] }[]>((all, line) => {
+        const m = /^- name: (.*)$/.exec(line);
+        if (m) all.push({ name: m[1]!, lines: [] });
+        else if (all.length > 0) all.at(-1)!.lines.push(line);
+        return all;
+      }, []);
+
+    it('has the two original scenarios and a third one for the self filter', () => {
+      expect(scenarios.map((s) => s.name)).toEqual([
+        'Reports the tags of an event once and succeeds',
+        'Does nothing without the marker header',
+        "Leaves the reporter's own entry out of the report",
+      ]);
+    });
+
+    it('sends a string mark, a number mark and a plain entry, and expects the body the template sends', () => {
+      expect(scenarios).toHaveLength(3);
+      const code = scenarios[2]!.lines.join('\n');
+      const listText = /tags: (\[.*\])\}\);/.exec(code)![1]!;
+      const list = new Function(`return ${listText};`)() as Record<string, unknown>[];
+      expect(list).toHaveLength(3);
+      expect(list.filter((t) => t['tagreeveReporter'] === '1')).toHaveLength(1);
+      expect(list.filter((t) => t['tagreeveReporter'] === 1)).toHaveLength(1);
+      expect(list.filter((t) => !('tagreeveReporter' in t))).toHaveLength(1);
+      const call = /assertApi\('sendHttpRequest'\)\.wasCalledWith\(.*, '(\{.*\})'\);/.exec(code);
+      expect(call).not.toBeNull();
+      const r = run();
+      r.fireEvent('GTM-PWTEST1', { tags: list });
+      expect(r.requests).toHaveLength(1);
+      expect(r.requests[0]!.body).toBe(call![1]);
+      const sent = JSON.parse(call![1]!) as { tags: { id: string }[] };
+      expect(sent.tags.map((t) => t.id)).toEqual(['11']);
+    });
+  });
+
   it('runs no callback for a snippet that never signals completion', () => {
     const r = runSandbox(`require('addEventCallback')(function () { throw new Error('ran'); });`, template.permissions, host);
     expect(r.callbacks).toHaveLength(1);
