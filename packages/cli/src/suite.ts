@@ -94,8 +94,12 @@ export interface SuiteManifest {
   defaults?: DefaultUsed[];
 }
 
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
 export interface SuiteDeps {
   run: (spec: RunSpec, io: Io) => Promise<RunOutcome>;
+  /** The wait of `--pause`. Tests replace it. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 interface LoadedScenario {
@@ -530,6 +534,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
   const states: (ConsentState | undefined)[] = args.consent ?? [undefined];
   const combos = states.flatMap((state) => variants.map((variant) => ({ state, variant })));
 
+  let ranCells = 0;
   const ordered = [...scenarios.filter((s) => !s.handoff), ...scenarios.filter((s) => s.handoff)];
   for (const s of ordered) {
     const seed = args.seed ?? s.parsed.options.seed ?? Math.floor(Math.random() * 2 ** 31);
@@ -548,6 +553,11 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
           cells.push({ ...cell, status: 'skipped', exitCode: 0 });
           continue;
         }
+        if (args.pause && ranCells > 0) {
+          io.stderr(`Pausing ${args.pause.text} before ${cellName(cell)}.\n`);
+          await (deps.sleep ?? sleep)(args.pause.ms);
+        }
+        ranCells++;
         io.stderr(`Running ${s.name}${store ? ` on ${store.name}` : ''}${state ? ` with consent ${state}` : ''} (${variant})\n`);
         const outcome = await deps.run(
           {
