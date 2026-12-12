@@ -11,7 +11,7 @@ import { expect, test } from 'vitest';
 import { UsageError, type SuiteArgs } from './args.ts';
 import { main } from './main.ts';
 import { labelRecord, type RunOutcome, type RunSpec } from './run.ts';
-import { buildBaseline } from './baseline.ts';
+import { buildBaseline, compareBaseline, readBaseline } from './baseline.ts';
 import { cellText, formatSuiteTable, suiteCommand, suiteExitCode, type SuiteManifest } from './suite.ts';
 
 const VALID = 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n';
@@ -947,13 +947,13 @@ test('--allow-test-payment needs --site or --stores on the command line, also wh
 
 const BASELINE_STATE = { analytics: 'denied', ads: 'denied', adUserData: 'denied', adPersonalization: 'denied' } as const;
 
-async function cellRecord(root: string, name: string, events: string[]) {
+async function cellRecord(root: string, name: string, events: string[], ids: Record<string, Record<string, string>> = {}) {
   const runId = newId('run');
   const run = { type: 'run', id: runId, recordSchemaVersion: 4, scenario: name, site: 'https://shop.example.com', startedAt: 0, variant: 'published' };
   const epoch = { type: 'consentEpoch', id: newId('consentEpoch'), runId, startT: 0, endT: null, source: 'test', label: 'undecided', state: BASELINE_STATE };
   const hits = events.map((event, i) => ({
     type: 'hit', id: newId('hit'), runId, stepId: null, requestId: newId('request'), t: i, vendor: 'ga4', event,
-    consent: { ...BASELINE_STATE, raw: {} }, ids: {}, page: 'https://shop.example.com/', transport: 'GET', params: {},
+    consent: { ...BASELINE_STATE, raw: {} }, ids: ids[event] ?? {}, page: 'https://shop.example.com/', transport: 'GET', params: {},
   }));
   const path = join(root, `${name}-${events.join('-')}.jsonl`);
   await writeFile(path, [run, epoch, ...hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -985,6 +985,118 @@ test('suite --baseline marks a drifting cell FAIL, exits 1 and records the count
   const cell = (name: string) => manifest.cells.find((x) => x.scenario === name)!;
   expect(cell('b')).toMatchObject({ status: 'fail', exitCode: 1, baseline: { file: 'b.json', drift: true, added: 1, removed: 0, countChanges: 0 } });
   expect(cell('a')).toMatchObject({ status: 'pass', exitCode: 0, baseline: { file: 'a.json', drift: false } });
+});
+
+async function runDriftSuite(baselines: Record<string, string[]>, records: Record<string, string[]>, extra: Partial<SuiteArgs> = {}, ids: Record<string, Record<string, string>> = {}, outcome: RunOutcome = pass) {
+  const { dir, out } = await workDir(Object.fromEntries(Object.keys(records).map((n) => [`${n}.yml`, VALID])));
+  const folder = join(dir, '..', 'baselines');
+  for (const [name, events] of Object.entries(baselines)) await saveBaseline(folder, `${name}.json`, events);
+  const rec = recorder(async (spec) => ({ ...outcome, path: await cellRecord(spec.out, spec.scenarioName, records[spec.scenarioName]!, ids) }));
+  const c = capture();
+  const code = await suiteCommand(args(dir, out, { baseline: folder, ...extra }), c.io, rec);
+  return { code, c, folder, out, ...(await readSuite(out)) };
+}
+
+const cellOf = (manifest: SuiteManifest, name: string) => manifest.cells.find((x) => x.scenario === name)!;
+
+test('suite --baseline puts the change lines in the cell and prints them under its count line, with no ID value', async () => {
+  const { code, c, folder, suiteDir, manifest } = await runDriftSuite({ b: ['page_view', 'begin_checkout'] }, { b: ['page_view', 'add_to_cart'] }, {}, { add_to_cart: { cid: 'PWVALUE0001' } });
+  const record = join(suiteDir, cellOf(manifest, 'b').record!);
+  expect(await readFile(record, 'utf8')).toContain('PWVALUE0001');
+  expect(code).toBe(1);
+  expect(manifest.suiteSchemaVersion).toBe(3);
+  const expected = compareBaseline(await readBaseline(join(folder, 'b.json')), await readRun(record)).changes;
+  const changes = cellOf(manifest, 'b').baseline!.changes!;
+  expect(changes).toEqual(expected);
+  expect(changes).toHaveLength(2);
+  expect(changes.find((l) => l.startsWith('added ga4 add_to_cart'))).toContain('cid');
+  expect(changes.find((l) => l.startsWith('removed ga4 begin_checkout'))).toBeDefined();
+  const lines = c.out().split('\n');
+  const at = lines.indexOf('  b published: b.json: 1 added, 1 removed, 0 count changes');
+  expect(at).toBeGreaterThan(-1);
+  expect(lines.slice(at + 1, at + 3).sort()).toEqual(changes.map((l) => `    ${l}`).sort());
+  expect(c.out()).not.toContain('PWVALUE0001');
+  expect(await readFile(join(suiteDir, 'suite.json'), 'utf8')).not.toContain('PWVALUE0001');
+});
+
+test('suite --baseline shows the first 20 change lines and "and <n> more", while suite.json and --json hold all', async () => {
+  const many = (n: number) => ['page_view', ...Array.from({ length: n }, (_, i) => `event_${String(i).padStart(2, '0')}`)];
+  const { c, manifest } = await runDriftSuite({ a: ['page_view'], b: ['page_view'] }, { a: many(25), b: many(20) });
+  const a = cellOf(manifest, 'a').baseline!.changes!;
+  const b = cellOf(manifest, 'b').baseline!.changes!;
+  expect(a).toHaveLength(25);
+  expect(b).toHaveLength(20);
+  const lines = c.out().split('\n');
+  const countA = lines.findIndex((l) => l.startsWith('  a published: a.json: 25 added'));
+  expect(lines.slice(countA + 1, countA + 22)).toEqual([...a.slice(0, 20).map((l) => `    ${l}`), '    and 5 more']);
+  const countB = lines.findIndex((l) => l.startsWith('  b published: b.json: 20 added'));
+  expect(lines.slice(countB + 1, countB + 21)).toEqual(b.map((l) => `    ${l}`));
+  expect(lines.slice(countB + 1).some((l, i) => i < 21 && l.includes('more'))).toBe(false);
+  const json = await runDriftSuite({ a: ['page_view'] }, { a: many(25) }, { json: true });
+  expect((JSON.parse(json.c.out()) as SuiteManifest).cells[0]!.baseline!.changes).toHaveLength(25);
+});
+
+test('suite --baseline: a cell that exited 2 or ran without a baseline has no baseline field and no change line', async () => {
+  const unfinished = await runDriftSuite({ a: ['page_view'], b: ['page_view'] }, { a: ['page_view', 'add_to_cart'], b: ['page_view', 'add_to_cart'] }, {}, {}, { code: 2 });
+  expect(await readFile(join(unfinished.folder, 'b.json'), 'utf8')).not.toContain('add_to_cart');
+  expect(await readFile(join(unfinished.suiteDir, cellOf(unfinished.manifest, 'b').record!), 'utf8')).toContain('add_to_cart');
+  expect(cellOf(unfinished.manifest, 'b')).not.toHaveProperty('baseline');
+  expect(unfinished.c.out()).not.toMatch(/^\s*(added|removed) ga4/m);
+  const { dir, out } = await workDir({ 'a.yml': VALID });
+  const rec = recorder(async (spec) => ({ ...pass, path: await cellRecord(spec.out, spec.scenarioName, ['page_view', 'add_to_cart']) }));
+  const c = capture();
+  await suiteCommand(args(dir, out), c.io, rec);
+  expect((await readSuite(out)).manifest.cells[0]).not.toHaveProperty('baseline');
+  expect(c.out()).not.toMatch(/^\s*(added|removed) ga4/m);
+  const compared = await runDriftSuite({ a: ['page_view'] }, { a: ['page_view', 'add_to_cart'] });
+  expect(cellOf(compared.manifest, 'a').baseline!.changes).toHaveLength(1);
+});
+
+test('suite --baseline with a --by-page baseline lists the masked page path and no host', async () => {
+  const demo = (name: string) => fileURLToPath(new URL(`../../../site/demo/${name}.jsonl`, import.meta.url));
+  const { dir, out } = await workDir({ 'a.yml': VALID });
+  const folder = join(dir, '..', 'baselines');
+  await mkdir(folder, { recursive: true });
+  const baseline = buildBaseline(await readRun(demo('reject')), true);
+  expect(baseline.byPage).toBe(true);
+  await writeFile(join(folder, 'a.json'), JSON.stringify(baseline));
+  let copied = '';
+  const rec = recorder(async (spec) => {
+    copied = join(spec.out, 'a-demo.jsonl');
+    await copyFile(demo('accept'), copied);
+    return { ...pass, path: copied };
+  });
+  await suiteCommand(args(dir, out, { baseline: folder }), capture().io, rec);
+  const { manifest } = await readSuite(out);
+  const changes = manifest.cells[0]!.baseline!.changes!;
+  expect(changes).toEqual(compareBaseline(baseline, await readRun(copied)).changes);
+  expect(changes.length).toBeGreaterThan(0);
+  expect(changes.some((l) => l.includes(', page /'))).toBe(true);
+  expect(changes.some((l) => l.includes('://'))).toBe(false);
+});
+
+test('suite --baseline: every compared cell has changes, and only a drifted cell prints them', async () => {
+  const { c, folder, suiteDir, manifest } = await runDriftSuite(
+    { a: ['page_view'], b: ['page_view', 'begin_checkout'], c: ['page_view'] },
+    { a: ['page_view', 'page_view'], b: ['page_view', 'page_view'], c: ['page_view'] },
+  );
+  expect(cellOf(manifest, 'a').baseline).toMatchObject({ drift: false, countChanges: 1 });
+  expect(compareBaseline(await readBaseline(join(folder, 'c.json')), await readRun(join(suiteDir, cellOf(manifest, 'c').record!))).changes).toEqual([]);
+  expect(cellOf(manifest, 'c').baseline).toMatchObject({ file: 'c.json', drift: false, added: 0, removed: 0, countChanges: 0 });
+  expect(cellOf(manifest, 'c').baseline!.changes).toEqual([]);
+  const aChanges = cellOf(manifest, 'a').baseline!.changes!;
+  expect(aChanges).toHaveLength(1);
+  expect(aChanges[0]).toMatch(/^count ga4 page_view/);
+  const bChanges = cellOf(manifest, 'b').baseline!.changes!;
+  expect(bChanges.some((l) => l.startsWith('count ga4 page_view'))).toBe(true);
+  expect(bChanges.some((l) => l.startsWith('removed ga4 begin_checkout'))).toBe(true);
+  const out = c.out();
+  expect(out).not.toContain('a published: a.json');
+  expect(out).not.toContain('c published: c.json');
+  const lines = out.split('\n');
+  const at = lines.findIndex((l) => l.startsWith('  b published: b.json'));
+  expect(lines.slice(at + 1, at + 3).sort()).toEqual(bChanges.map((l) => `    ${l}`).sort());
+  expect(lines.filter((l) => l.includes('count ga4'))).toHaveLength(1);
 });
 
 async function pushRecord(root: string, name: string, pushes: Record<string, unknown>[]) {
@@ -1039,7 +1151,7 @@ test('suite --baseline --json keeps every per-path warning and the same baseline
   expect(json.manifest.suiteSchemaVersion).toBe(3);
   expect(json.code).toBe(text.code);
   for (const cell of json.manifest.cells) {
-    expect(Object.keys(cell.baseline!).sort()).toEqual(['added', 'countChanges', 'drift', 'file', 'removed']);
+    expect(Object.keys(cell.baseline!).sort()).toEqual(['added', 'changes', 'countChanges', 'drift', 'file', 'removed']);
     expect(cell.baseline).toEqual(text.manifest.cells.find((x) => x.scenario === cell.scenario)!.baseline);
   }
 });
