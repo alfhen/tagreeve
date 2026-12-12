@@ -9,6 +9,7 @@ import {
   type Flag,
   type Hit,
   type Request,
+  type Run,
   type Step,
   VENDOR_NAMES,
 } from '@tagreeve/core';
@@ -1336,4 +1337,108 @@ describe('meta-gateway body.only', () => {
     expect(r.pass).toBe(false);
     expect(r.message).toContain('website_context.location');
   });
+});
+
+describe('possibleRealData groups', () => {
+  const sha = hashEmail('pw-other.user@example.test').hex;
+  const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
+  const run = { type: 'run', id: runId, site: 'https://www.shop.example', identity } as unknown as Run;
+  const message = (records: unknown[], yaml = 'start: /', withIdentity = true) =>
+    find(evaluate(records as never, parseScenario(yaml), withIdentity ? { identity } : {})).message;
+  const at = (url: string, over: Partial<Request> = {}) => request({ url, ...over });
+
+  test('counts the findings and groups them by field and host', () => {
+    const records = [1, 2, 3].flatMap(() => [at(`https://a.tracker.example/p?hx=${sha}`), at(`https://b.tracker.example/p?hx=${sha}`)]);
+    const text = message(records);
+    expect(text).toContain('found 6: ');
+    expect(text).toContain('hx at a.tracker.example x3');
+    expect(text).toContain('hx at b.tracker.example x3');
+    expect(text).not.toContain(sha);
+  });
+
+  test('sorts by count, then text, shows five groups and counts the rest', () => {
+    const records = ['z', 'z', 'a', 'b', 'c', 'd', 'e', 'f'].map((h) => at(`https://${h}.tracker.example/p?hx=${sha}`));
+    const text = message(records);
+    const order = ['z2', 'a1', 'b1', 'c1', 'd1'].map((g) => text!.indexOf(`hx at ${g[0]}.tracker.example x${g[1]}`));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(text).not.toContain('e.tracker');
+    expect(text).toContain('found 8: ');
+    expect(text).toContain('; and 2 more groups.');
+  });
+
+  test('a finding with two places counts once in each group', () => {
+    const other = hashEmail('pw-third.user@example.test').hex;
+    const text = message([at(`https://px.tracker.example/c/p?hx=${sha}`, { method: 'POST', postData: `hy=${other}` })]);
+    expect(text).toContain('found 1: ');
+    expect(text).toContain('hx at px.tracker.example x1');
+    expect(text).toContain('hy at px.tracker.example x1');
+  });
+
+  test('marks a first party URL group and adds the landing URL sentence', () => {
+    for (const host of ['sgtm.shop.example', 'shop.example']) {
+      const text = message([run, at(`https://${host}/c/${sha}/p`)]);
+      expect(text).toContain(`the URL at ${host} x1 (first party)`);
+      expect(text).toMatch(/\(first party\).*landing URL/);
+    }
+    const listed = message([run, at(`https://tracker.example/c/${sha}/p`)], 'start: /\noptions:\n  firstPartyHosts: [tracker.example]');
+    expect(listed).toContain('the URL at tracker.example x1 (first party)');
+  });
+
+  test('does not mark a third party host, or a query parameter, as first party', () => {
+    for (const url of [`https://tracker.example/c/${sha}/p`, `https://sgtm.shop.example/c?hx=${sha}`]) {
+      const text = message([run, at(url)]);
+      expect(text).not.toContain('(first party)');
+      expect(text).not.toMatch(/landing URL/i);
+    }
+  });
+
+  test('decides first party on the raw host, not the masked one', () => {
+    const text = message([run, at(`https://12345678.shop.example/c/${sha}/p`)]);
+    expect(text).toContain('the URL at (other).shop.example x1 (first party)');
+    expect(text).not.toContain('12345678');
+  });
+
+  const stored = (i: number, firstParty: boolean): Flag => ({
+    type: 'flag',
+    id: `flg_PWMIX${i}` as Flag['id'],
+    runId,
+    kind: 'possibleRealData',
+    recordIds: [`req_PWMIX${i}`],
+    detail: `request req_PWMIX${i} carries 1 hash value(s) that are not from the run identity, in the URL at sgtm.shop.example`,
+    realData: { host: 'sgtm.shop.example', places: ['the URL'], firstParty },
+  });
+
+  test('a group is first party only when all its findings are', () => {
+    const mixed = message([stored(0, true), stored(1, false)], 'start: /', false);
+    expect(mixed).toContain('the URL at sgtm.shop.example x2');
+    expect(mixed).not.toContain('(first party)');
+    expect(mixed).not.toMatch(/landing URL/i);
+    const both = message([stored(0, true), stored(1, true)], 'start: /', false);
+    expect(both).toContain('the URL at sgtm.shop.example x2 (first party)');
+  });
+
+  test('flags without realData are their own groups, shown with their detail', () => {
+    const old = (i: number): Flag => ({ type: 'flag', id: `flg_PWOLD${i}` as Flag['id'], runId, kind: 'possibleRealData', recordIds: [`req_PWOLD${i}`], detail: `request req_PWOLD${i} carries 1 hash value(s) that are not from the run identity, in hx at old${i}.tracker.example` });
+    const olds = [0, 1, 2, 3, 4, 5, 6].map(old);
+    const result = find(evaluate(olds as never, parseScenario('start: /')));
+    expect(result.pass).toBe(false);
+    expect(result.message).toContain('found 7: ');
+    expect(result.message).toContain('in hx at old0.tracker.example');
+    expect(result.message).toContain('and 2 more groups');
+    expect(result.evidence).toEqual(olds.flatMap((f) => [f.id, ...f.recordIds]));
+    const fresh = { ...stored(0, false), realData: { host: 'new.tracker.example', places: ['hx'], firstParty: false } };
+    const next = message([old(0), fresh, { ...fresh, id: 'flg_PWMIX9' }], 'start: /', false);
+    expect(next).toContain('hx at new.tracker.example x2');
+    expect(next).toContain('in hx at old0.tracker.example');
+  });
+});
+
+test('findForeignData reports host, places and first party, and first party only with options', () => {
+  const sha = hashEmail('pw-other.user@example.test').hex;
+  const r = request({ url: `https://www.shop.example/c/${sha}/p` });
+  const [bare] = findForeignData([r], [], identity);
+  expect(bare).toMatchObject({ host: 'www.shop.example', places: ['the URL'], firstParty: false });
+  const [scoped] = findForeignData([r], [], identity, [], { siteHost: 'www.shop.example' });
+  expect(scoped!.firstParty).toBe(true);
 });

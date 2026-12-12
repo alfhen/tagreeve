@@ -1,6 +1,6 @@
 import { hostMatches } from '@tagreeve/core';
 import { trackerList } from '@tagreeve/decoders';
-import { getPublicSuffix } from 'tldts';
+import { getDomain, getPublicSuffix } from 'tldts';
 
 export { hostMatches };
 
@@ -43,6 +43,13 @@ function bareDomain(pattern: string): string {
 
 function sameOrBelow(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
+}
+
+/** First party by design 5.3: the site host, a listed host, or a host of the site's registrable domain. Hosts without one (IPs, localhost) match only exactly. */
+export function isFirstPartyHost(host: string, siteHost: string, firstPartyHosts: readonly string[] = []): boolean {
+  if (host === siteHost || hostMatches(host, firstPartyHosts)) return true;
+  const domain = getDomain(siteHost, { allowPrivateDomains: true });
+  return domain !== null && getDomain(host, { allowPrivateDomains: true }) === domain;
 }
 
 export function isLoopbackPattern(pattern: string): boolean {

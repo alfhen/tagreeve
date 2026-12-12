@@ -1,7 +1,6 @@
 import { canaryPool, fieldHashes, isServerHostUrl, MAX_POST_DATA, newId, readings, type Canary, type CanaryPool, type Checkpoint, type CheckpointCookie, type CookieHop, type Flag, type FlagRoute, type Hit, type HitHop, type Id, type Identity, type Request, type RouteHop, type RouteKind } from '@tagreeve/core';
 import { bodyEntries, guardFieldName, OTHER_NAME, PAGE_FIELDS } from '@tagreeve/decoders';
-import { hostMatches } from '@tagreeve/expect';
-import { getDomain } from 'tldts';
+import { isFirstPartyHost } from '@tagreeve/expect';
 
 export interface CanaryRouteInput {
   runId: Id<'run'>;
@@ -55,9 +54,7 @@ function decodeOrSame(text: string): string {
 }
 
 export function isFirstParty(host: string, siteHost: string, firstPartyHosts: readonly string[]): boolean {
-  if (host === siteHost || hostMatches(host, firstPartyHosts)) return true;
-  const domain = getDomain(siteHost, { allowPrivateDomains: true });
-  return domain !== null && getDomain(host, { allowPrivateDomains: true }) === domain;
+  return isFirstPartyHost(host, siteHost, firstPartyHosts);
 }
 
 function isBinaryBody(req: Request): boolean {

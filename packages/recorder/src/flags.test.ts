@@ -1,4 +1,5 @@
 import { newId, type DataLayerEvent, type Hit, type Request, type Response } from '@tagreeve/core';
+import { createIdentity, hashEmail } from '@tagreeve/core';
 import { platformHostFor } from '@tagreeve/decoders';
 import { describe, expect, test } from 'vitest';
 import { buildFlags, buildUnloadGapFlags, isFirstPartySubdomain, isUnknownDestination, type FrameRef } from './flags.ts';
@@ -489,5 +490,33 @@ describe('requests from the server container', () => {
     const flags = buildFlags(input([call]));
     expect(flags.map((f) => f.kind)).toEqual(['unknownDestination']);
     expect(flags[0]!.detail).toContain('from the server container:');
+  });
+});
+
+describe('possibleRealData realData', () => {
+  const sha = hashEmail('pw-other.user@example.test').hex;
+  const query = ['ha', 'hb', 'hc', 'hd', 'he', 'hf'].map((k, i) => `${k}=${hashEmail(`pw-other${i}@example.test`).hex}`).join('&');
+  const get = (url: string): Request => ({ type: 'request', id: newId('request'), runId: newId('run'), stepId: null, t: 0, method: 'GET', url, resourceType: 'fetch', frameUrl: null, initiator: null, headers: {}, postData: null, outcome: 'stubbed' });
+  const real = (requests: Request[], extra: Partial<Parameters<typeof buildFlags>[0]> = {}) =>
+    buildFlags({ runId: newId('run'), networkMode: 'stub', siteUrl: 'https://www.shop.example', requests, hits: [], identity: createIdentity(1), routedRequestIds: new Set(), ...extra }).filter((f) => f.kind === 'possibleRealData');
+
+  test('keeps every place and the masked host, and marks first party by host', () => {
+    const flags = real([get(`https://px.tracker.example/p?${query}`), get(`https://sgtm.shop.example/p?${query}`)]);
+    const byHost = (host: string) => flags.find((f) => f.detail.endsWith(` at ${host}`))!;
+    expect(byHost('px.tracker.example').detail).toContain('in ha, hb, hc, hd, he and 1 more at');
+    expect(byHost('px.tracker.example').realData).toEqual({ host: 'px.tracker.example', places: ['ha', 'hb', 'hc', 'hd', 'he', 'hf'], firstParty: false });
+    expect(byHost('sgtm.shop.example').realData?.firstParty).toBe(true);
+  });
+
+  test('a host in firstPartyHosts is first party', () => {
+    const [flag] = real([get(`https://www.other.example/c/${sha}/p`)], { firstPartyHosts: ['*.other.example'] });
+    expect(flag!.realData).toEqual({ host: 'www.other.example', places: ['the URL'], firstParty: true });
+  });
+
+  test('a push flag has no realData', () => {
+    const event = { type: 'dataLayerEvent', id: 'dle_P1', runId: newId('run'), stepId: 'stp_S1', t: 1, event: 'purchase', gtmUniqueEventId: null, args: [{ event: 'purchase', contact: 'fake.person@example.test' }], isConsentCommand: false } as unknown as DataLayerEvent;
+    const flags = buildFlags({ runId: newId('run'), networkMode: 'stub', siteUrl: 'https://www.shop.example', requests: [], hits: [], identity: createIdentity(1), dataLayerEvents: [event], routedRequestIds: new Set() });
+    expect(flags.map((f) => f.kind)).toEqual(['possibleRealDataPush']);
+    expect('realData' in flags[0]!).toBe(false);
   });
 });
