@@ -17,8 +17,9 @@ From `docs/goals.md`:
 
 - **Compare two runs, or a run against a saved baseline, per vendor and per event.** K120 shows which keys drifted in each suite cell, without a rerun.
 - **Be safe by default: fake identities, … every unknown destination flagged.** G120 makes a `possibleRealData` finding say where a value went, still with no value printed.
-- **Record what a site sends to each tracking vendor, for a scripted visitor, at each consent state.** W120 lets the `withdraw` cell wait long enough that a tag the accept triggered is not counted as sent after the withdraw. P120 lets a suite finish on a store that rate-limits its cart.
-- **Expose all of this to agents through the CLI, with stable, structured `--json` results.** K120 adds the key lines to `suite.json`, and G120 adds a structured field to the flag so the grouping does not parse text.
+- **Record what a site sends to each tracking vendor, for a scripted visitor, at each consent state.** W120 lets the `withdraw` cell wait long enough that a tag the accept triggered is not counted as sent after the withdraw.
+- **Expose all of this to agents through the CLI, with stable, structured `--json` results.** K120 adds the key lines to `suite.json`. G120 adds a structured field to the flag in the record, so the grouping does not parse text. The `--json` summary keeps flags as `{ kind, detail }`. P120 lets a suite run, such as one in a CI job, finish on a store that rate-limits its cart.
+- **Keep the core platform-neutral.** None of the four is platform-specific. K120-5 runs on the fixture's plain GTM shop (`/plain/*`), and the field check of rc.1 covers one plain GTM setup besides any Shopify store.
 
 Non-goals this release comes close to:
 
@@ -42,10 +43,10 @@ No entry widens the product or touches a non-goal.
 
 Checked against `main` at `79ddd25`.
 
-- **K120.** `compareBaseline` in `packages/cli/src/baseline.ts` returns `changes: describeDiff(diff)`: one line per added key or tuple, removed key or tuple, and count change. A line names the vendor, event, epoch, page path (with `--by-page`), the consent fields and the ID names. It holds no value. `run --baseline` prints these lines through `applyBaseline`. In `packages/cli/src/suite.ts` the cell loop keeps only `drift`, `added`, `removed` and `countChanges` in `CellBaseline`, and `formatSuiteTable` prints one count line per drifted cell under "Baseline drift". The suite HTML report (`packages/cli/src/report/suite.ts`) prints the same counts in the cell title. `suite.json` is `suiteSchemaVersion: 3`. 0.8.0-rc.1 added the optional `consentMatrix` to version 3 without a bump.
-- **G120.** `findForeignData` in `packages/expect/src/evaluate.ts` builds one `ForeignData` per request with a text `detail` (request ID, step, kinds, places and host). The places are `the URL`, `the body` or a guarded field name (`guardFieldName`). The host is `requestHost`, which masks value-like labels. The recorder (`packages/recorder/src/flags.ts`) stores each finding as a `possibleRealData` flag with `detail` only. The check in `evaluate` joins the details of the flags and of its own scan, shows `MAX_LISTED` of them and adds `and <n> more`. `Flag` in `packages/core/src/records.ts` has one optional field, `route`, added within version 5 in 0.8.0-rc.1.
-- **P120.** The suite cell loop in `packages/cli/src/suite.ts` runs each cell right after the last one. `parseDuration` in `packages/expect/src/scenario.ts` reads `4s`, `500ms`, `2m` or a number of milliseconds. Suite flags are parsed in `packages/cli/src/args.ts`.
-- **W120.** `withConsent` in `packages/expect/src/consent-matrix.ts` inserts `wait` with the fixed value `1000` before the `withdrawWith` click. `withdrawWith` is a scenario option (`OPTION_KEYS` and the option parser in `packages/expect/src/scenario.ts`). Duration options use `durationAt`, which gives one message for every duration key.
+- **K120.** `compareBaseline` in `packages/cli/src/baseline.ts` returns `changes: describeDiff(diff)`: one line per added key or tuple, removed key or tuple, and count change. A line names the vendor, event, epoch, page path (with `--by-page`), the consent fields and the ID names. It holds no value. `applyBaseline` attaches these lines to the run summary, and `formatSummary` in `packages/cli/src/summary.ts` prints them. In `packages/cli/src/suite.ts` the cell loop keeps only `drift`, `added`, `removed` and `countChanges` in `CellBaseline`, and `formatSuiteTable` prints one count line per drifted cell under "Baseline drift". The suite HTML report (`packages/cli/src/report/suite.ts`) prints the same counts in the cell title. `suite.json` is `suiteSchemaVersion: 3`. `tagreeve report` reads an old `suite.json` through `isManifest` and `isBaselineField` in `packages/cli/src/report/suite.ts`. Design §15.3 and the docs say `suite.json` holds names and counts and no path. With a baseline saved by `baseline save --by-page`, the change lines hold the masked page path, as the baseline file itself does. 0.8.0-rc.1 added the optional `consentMatrix` to version 3 without a bump.
+- **G120.** `findForeignData` in `packages/expect/src/evaluate.ts` builds one `ForeignData` per request with a text `detail` (request ID, step, kinds, places and host). The places are `the URL`, `the body` or a guarded field name (`guardFieldName`). The host is `requestHost`, which masks value-like labels. The recorder (`packages/recorder/src/flags.ts`) stores each finding as a `possibleRealData` flag with `detail` only. A push finding uses the place `the push`. The check in `evaluate` joins the details of the flags and of its own scan, shows `MAX_LISTED` of them and adds `; and <n> more`. The recorder decides first party by the rule of design §5.3 (the registrable domain of `--site` plus `options.firstPartyHosts`): `isFirstPartyHost` in `flags.ts` and `isFirstParty` in `canary-routes.ts`. The evaluate context holds neither the site nor `firstPartyHosts`. `Flag` in `packages/core/src/records.ts` has one optional field, `route`, added within version 5 in 0.8.0-rc.1.
+- **P120.** The suite cell loop in `packages/cli/src/suite.ts` runs each cell right after the last one. `parseDuration` in `packages/expect/src/scenario.ts` reads `4s`, `500ms`, `2m` or a number of milliseconds. A bare number is read as milliseconds. Suite flags are parsed in `packages/cli/src/args.ts`. `SuiteDeps` in `suite.ts` already lets a test replace `run`.
+- **W120.** `withConsent` in `packages/expect/src/consent-matrix.ts` inserts `wait` with the fixed value `1000` before the `withdrawWith` click. `withdrawWith` is a scenario option (`OPTION_KEYS` and the option parser in `packages/expect/src/scenario.ts`). Duration options go through the generic duration branch of the option parser, with `durationAt`, which has no range check. The one range-limited duration, `optionalTimeout`, adds its own message, `must be from 100ms to 30s`.
 
 ## Decisions
 
@@ -53,10 +54,10 @@ Taken by the plan author on the maintainer's instruction to go with the recommen
 
 1. **Scope.** #1735, #1737, #1738 and #1758. #1760 stays in Backlog.
 2. **Versions.** The record stays at schema version 5, with one new optional field (Decision 4). `suite.json` stays at version 3, with one new optional field (Decision 3). `baselineSchemaVersion` and `configSchemaVersion` stay 1.
-3. **K120: the lines `run --baseline` prints.** `CellBaseline` gains `changes: string[]`, the `changes` of `compareBaseline`, on every compared cell. The text output prints them, indented, under the cell's count line in "Baseline drift", at most 20 lines per cell, then `and <n> more`. `--json` and the HTML report list all of them. The HTML report puts them in a list under the drift box. Count-change lines are listed too, as `run --baseline` does.
-4. **G120: a structured field, then groups.** `Flag` gains an optional `realData: { host?: string; places: string[] }` on a `possibleRealData` flag: the masked host and the places the finding names, the same strings as in `detail`. `ForeignData` gets the same two fields. The check groups the findings by place and host. A finding with several places counts once in each of its groups. A group reads `<place> at <host> x<count>` (no ` at` when there is no host), and groups are sorted by count, then by text. The message shows the number of findings, then `MAX_LISTED` groups and `and <n> more groups`. A group whose host is the run's site host and whose place is `the URL` ends with `(first party)`, and the message then ends with one sentence: a value in a first-party URL may come from the landing URL. A flag without `realData` (a record from 0.11) is its own group, shown with its `detail`. No value is printed. The flag `detail`, the finding count, the evidence and the exit code do not change.
-5. **P120: `--pause <duration>`, no retry.** A suite flag. It takes the `parseDuration` forms, from `0` to `10m`. The suite waits that long before each cell that runs, except the first. Skipped cells do not wait. `suite.json` does not record it. No retry on a 429: a retry would hide the store's answer, and the addToCart message already names the 429.
-6. **W120: `options.withdrawWait`.** A scenario duration option, from `0` to `60s`, default `1s`. The `withdraw` cell waits that long between `consent: accept` and the `withdrawWith` click. It has no effect outside a `withdraw` cell. A value out of range fails the scenario check with the duration message. No mark on hits: the gap is the user's choice.
+3. **K120: the lines `run --baseline` prints.** `CellBaseline` gains an optional `changes?: string[]`, the `changes` of `compareBaseline`, set on every compared cell. A `suite.json` from 0.11 has none and still reads. The text output prints them, indented, under the cell's count line in "Baseline drift", at most 20 lines per cell, then `and <n> more`. The HTML report lists all of them under the drift box. Both show drifted cells only, so the count-only lines of a cell without drift are in `suite.json` and `--json` only. Count-change lines are listed too, as `run --baseline` does. A line holds names, never a value. With a `--by-page` baseline it holds the masked page path, the same text the baseline file and `run --json` hold. That changes the rule that `suite.json` holds no path: the docs and design say so, and the release notes list it.
+4. **G120: a structured field, then groups.** `Flag` gains an optional `realData: { host?: string; places: string[]; firstParty: boolean }` on a `possibleRealData` flag: the masked host, every place the finding names (all of them, before the cap of five in `detail`), and whether the request host is first party. A `possibleRealDataPush` flag gets no `realData`. `ForeignData` gets the same fields. First party follows design §5.3: the registrable domain of `--site` plus `options.firstPartyHosts`. The helper moves to `@tagreeve/expect`, which already depends on `tldts`, and the recorder and `evaluate` both use it. `findForeignData` computes it on the raw URL, not the masked host, and gets the site and `firstPartyHosts` from its caller. The check groups the findings by place and host. A finding with several places counts once in each of its groups. A group reads `<place> at <host> x<count>` (no ` at` when there is no host), and groups are sorted by count, then by text. The message shows the number of findings, then `MAX_LISTED` groups and `and <n> more groups`. A group whose findings are first party and whose place is `the URL` ends with `(first party)`, and the message then ends with one sentence: a value in a first-party URL may come from the landing URL. A flag without `realData` (a record from 0.11) is its own group, shown with its `detail`. No value is printed. The flag `detail`, the finding count, the evidence and the exit code do not change.
+5. **P120: `--pause <duration>`, no retry.** A suite flag. It takes `<n>ms`, `<n>s` or `<n>m`, from `0` to `10m`. A bare number is refused, so `--pause 30` is not read as 30 ms. The suite waits that long before each cell that runs, except the first, and prints `Pausing <duration> before <cell>.` to stderr. Skipped cells do not wait. `suite.json` does not record it. No retry on a 429: a retry would hide the store's answer, and the addToCart message already names the 429.
+6. **W120: `options.withdrawWait`.** A scenario duration option, from `0` to `60s`, default `1s`. The `withdraw` cell waits that long between `consent: accept` and the `withdrawWith` click. It has no effect outside a `withdraw` cell. A value that is not a duration fails with the duration message. A duration out of range fails with `must be from 0 to 60s`, as `optionalTimeout` does for its range. No mark on hits: the gap is the user's choice.
 7. **Docs owners.** Each entry edits the doc lines of its own change, named on its Touches line. RC120 writes `docs/design.md` (§15.12 and the sections the entries change) and the release docs.
 8. **CHANGELOG.** No entry edits `CHANGELOG.md`. Each PR body ends with `CHANGELOG: <one line>`, and RC120 writes the section.
 9. **Closing keywords.** K120 closes #1735, G120 #1758, P120 #1737, W120 #1738. The plan PR has no closing keyword.
@@ -94,11 +95,11 @@ More for 0.12.0:
 
 ### Wave 1
 
-**K120 The suite lists the drifted keys of each cell (#1735).** Round cap 3. Touches: `CellBaseline`, the compare lines of the cell loop and the "Baseline drift" block of `formatSuiteTable` in `packages/cli/src/suite.ts`; `packages/cli/src/suite.test.ts`; the drifted cell part of `packages/cli/src/report/suite.ts` and `packages/cli/src/report/suite.test.ts`; `e2e/suite-baseline-keys.e2e.test.ts` (new); in `docs/cli.md` the suite `--baseline` row and the `suite.json` paragraph.
+**K120 The suite lists the drifted keys of each cell (#1735).** Round cap 3. Touches: `CellBaseline` and its doc comment, the compare lines of the cell loop and the "Baseline drift" block of `formatSuiteTable` in `packages/cli/src/suite.ts`; `packages/cli/src/suite.test.ts`; `isBaselineField` and the drifted cell part of `packages/cli/src/report/suite.ts`, and new cases in `packages/cli/src/report/suite.test.ts` (the existing 0.11-shaped fixture near line 562 stays unedited); `e2e/suite-baseline-keys.e2e.test.ts` (new), on the plain GTM shop; in `docs/cli.md` the suite `--baseline` row, the `suite.json` paragraph and the sentence of the suite paragraph that says `suite.json` holds no path.
 Closes #1735
 - Follows Decision 3. A compared cell has `baseline.changes`, the same lines `run --baseline` prints for the same record and baseline.
 - The text output prints the lines under the cell's count line, at most 20, then `and <n> more`. `--json` and the HTML report hold every line.
-Invariants: `suiteSchemaVersion` stays 3. A cell that is not compared has no `baseline` field. No value is printed. `run --baseline` is unchanged.
+Invariants: `suiteSchemaVersion` stays 3. A 0.11 `suite.json` still renders. A cell that is not compared has no `baseline` field. No value is printed. `run --baseline` is unchanged.
 Evals:
 
 | Id | Kind | What must be true | How to check |
@@ -107,29 +108,30 @@ Evals:
 | K120-2 | behaviour | With 25 change lines, the text output shows 20 and `and 5 more`, and `--json` holds 25. | The same file. |
 | K120-3 | behaviour | The suite HTML report lists each change line of a drifted cell, escaped. | `pnpm exec vitest run --project unit packages/cli/src/report/suite.test.ts`. |
 | K120-4 | error path | A cell with no baseline, and a cell whose run exits 2, have no `baseline` field and print no change line. | `packages/cli/src/suite.test.ts`. |
-| K120-5 | behaviour | A suite run on the fixture with a baseline missing one key prints that key's line under "Baseline drift" and writes it to `suite.json`. | `e2e/suite-baseline-keys.e2e.test.ts`. It fails on `main`. |
+| K120-6 | error path | `tagreeve report` on a `suite.json` whose drifted cell has no `changes` renders the count box with no list. One with `changes: 5` exits 2 with `is not a suite manifest`. | `packages/cli/src/report/suite.test.ts`. |
+| K120-5 | behaviour | A suite run on the fixture's plain GTM shop with a baseline missing one key prints that key's line under "Baseline drift" and writes it to `suite.json`. | `e2e/suite-baseline-keys.e2e.test.ts`. It fails on `main`. |
 
 Acceptance: K120-1 and K120-5 pass and fail on `main`.
 
-**G120 possibleRealData groups its findings by field and host (#1758).** Round cap 4. Touches: `Flag` in `packages/core/src/records.ts` (the optional `realData` field and its doc comment); the `possibleRealData` flag line in `packages/recorder/src/flags.ts` and its test; `ForeignData`, the end of `findForeignData` and the `possibleRealData` check in `packages/expect/src/evaluate.ts` (not the other checks); the `findForeignData` and `possibleRealData` cases of `packages/expect/src/evaluate.test.ts`; existing tests, e2e files and `site/demo/` records that state the old check message; the `possibleRealData` lines of `docs/cli.md`.
+**G120 possibleRealData groups its findings by field and host (#1758).** Round cap 4. Touches: `Flag` in `packages/core/src/records.ts` (the optional `realData` field, its doc comment and a `0.12.0 adds, within version 5, ...` line in the version comment); the first-party helper, moved to a new `packages/expect/src/first-party.ts` with its test and one export in `packages/expect/src/index.ts`; `isFirstPartyHost` in `packages/recorder/src/flags.ts`, the `possibleRealData` flag line there and its test; `isFirstParty` in `packages/recorder/src/canary-routes.ts` (it calls the moved helper); `ForeignData`, the signature and end of `findForeignData`, the evaluate context type and the line that builds it, and the `possibleRealData` check in `packages/expect/src/evaluate.ts` (not the other checks); the `findForeignData` and `possibleRealData` cases of `packages/expect/src/evaluate.test.ts`; existing tests, e2e files and `site/demo/` records that state the old check message; the `possibleRealData` lines of `docs/cli.md`.
 Closes #1758
 - Follows Decision 4. Findings group by place and host with a count. A finding with several places counts in each group.
-- The first-party mark and its one sentence appear only for `the URL` on the run's site host.
+- The first-party mark and its one sentence appear only for `the URL` on a first-party host, by the rule of design §5.3.
 - A 0.11 record, whose flags have no `realData`, still evaluates, with one group per flag.
-Invariants: No value, full URL or path is printed. The flag `detail`, the finding count, the evidence and the exit code are unchanged. `possibleRealDataPush` is unchanged. A host keeps the masking of `requestHost`.
+Invariants: No value, full URL or path is printed. The flag `detail`, the finding count, the evidence and the exit code are unchanged. `possibleRealDataPush` is unchanged. Every other first-party decision of the recorder is unchanged. A host keeps the masking of `requestHost`.
 Evals:
 
 | Id | Kind | What must be true | How to check |
 | --- | --- | --- | --- |
 | G120-1 | behaviour | One planted fake hash in a query parameter of six fixture requests, three to one host and three to another, gives a message with two groups, each `x3`, and no hash. | `pnpm exec vitest run --project unit packages/expect/src/evaluate.test.ts`. The case fails on `main`. |
 | G120-2 | behaviour | A `possibleRealData` flag written by the recorder has `realData.host` and `realData.places` equal to the host and places in its `detail`. | `packages/recorder/src/flags.test.ts`. |
-| G120-3 | behaviour | A finding in `the URL` of a request to the run's site host is marked `(first party)`, and the message ends with the landing URL sentence. A finding on another host is not marked. | `packages/expect/src/evaluate.test.ts`. |
+| G120-3 | behaviour | With site `https://www.shop.example`, a finding in `the URL` of a request to `shop.example` or `sgtm.shop.example` is marked `(first party)`, and the message ends with the landing URL sentence. A finding on `tracker.example` is not marked. | `packages/expect/src/evaluate.test.ts`. |
 | G120-4 | error path | A flag without `realData` is shown with its `detail` as its own group, and the check result is the same as on `main`. | The same file. |
 | G120-5 | regression | The finding count, evidence and pass or fail of every existing `possibleRealData` case are unchanged. | The same file, evidence assertions unedited. |
 
 Acceptance: G120-1 passes and fails on `main`.
 
-**W120 A scenario option for the withdraw gap (#1738).** Round cap 3. Touches: `OPTION_KEYS`, the `withdrawWith` branch of the option parser and the `ScenarioOptions` type in `packages/expect/src/scenario.ts`, and `packages/expect/src/scenario.test.ts`; `withConsent` in `packages/expect/src/consent-matrix.ts` and its test; in `docs/cli.md` the `withdraw` cell paragraph and the options table row; the `withdraw` paragraphs of `docs/guide/consent-audit.md`.
+**W120 A scenario option for the withdraw gap (#1738).** Round cap 3. Touches: `OPTION_KEYS`, the generic duration branch of the option parser (with a range check for `withdrawWait`) and the `ScenarioOptions` type in `packages/expect/src/scenario.ts`, and `packages/expect/src/scenario.test.ts`; `withConsent` in `packages/expect/src/consent-matrix.ts` and its test; in `docs/cli.md` the `withdraw` cell paragraph and the options table row; the `withdraw` paragraphs of `docs/guide/consent-audit.md`.
 Closes #1738
 - Follows Decision 6. `options.withdrawWait` takes a duration from `0` to `60s`. The `withdraw` cell's `wait` step uses it, and `1s` without it.
 - The docs say what the gap is for: a tag the accept triggered can send after the withdraw, and a longer gap keeps it out of the withdrawn epoch.
@@ -139,16 +141,16 @@ Evals:
 | Id | Kind | What must be true | How to check |
 | --- | --- | --- | --- |
 | W120-1 | behaviour | `withConsent` for `withdraw` with `withdrawWait: 3s` inserts a `wait` of 3000 ms. Without it, 1000 ms. | `pnpm exec vitest run --project unit packages/expect/src/consent-matrix.test.ts`. The case fails on `main`. |
-| W120-2 | error path | `withdrawWait: 2h` and `withdrawWait: abc` fail the scenario parse with the duration message at `options.withdrawWait`. | `packages/expect/src/scenario.test.ts`. |
+| W120-2 | error path | `withdrawWait: abc` fails the scenario parse with the duration message at `options.withdrawWait`. `withdrawWait: 61s` fails with `must be from 0 to 60s`. | `packages/expect/src/scenario.test.ts`. |
 | W120-3 | regression | The `accept`, `reject` and `none` cells are unchanged with the option set. | `packages/expect/src/consent-matrix.test.ts`. |
 
 Acceptance: W120-1 passes and fails on `main`.
 
 ### Wave 2
 
-**P120 A pause between suite cells (#1737).** Round cap 3. Touches: the suite flag parsing and usage text in `packages/cli/src/args.ts` and `args.test.ts`; the cell loop of `packages/cli/src/suite.ts` (the wait before a cell runs, not the compare lines) and `packages/cli/src/suite.test.ts`; the suite options table and the rate-limit sentences of the suite paragraph in `docs/cli.md`.
+**P120 A pause between suite cells (#1737).** Round cap 3. Touches: the suite flag parsing and usage text in `packages/cli/src/args.ts` and `args.test.ts`; a `sleep` member of `SuiteDeps` and the cell loop of `packages/cli/src/suite.ts` (the wait before a cell runs, not the compare lines) and `packages/cli/src/suite.test.ts`; the suite options table and the rate-limit sentences of the suite paragraph in `docs/cli.md`.
 Closes #1737
-- Follows Decision 5. `--pause <duration>` waits before each cell that runs, except the first. The wait goes through a clock the test can replace, so no test sleeps.
+- Follows Decision 5. `--pause <duration>` waits before each cell that runs, except the first. The wait goes through `SuiteDeps.sleep`, so no test sleeps. Each wait prints one stderr line.
 - The docs say to use `--pause` for a store that rate-limits cart requests, and keep the advice to rerun a failed cell later.
 Invariants: Without `--pause` the suite runs as on `main`. `suite.json` is unchanged.
 Evals:
@@ -157,13 +159,13 @@ Evals:
 | --- | --- | --- | --- |
 | P120-1 | behaviour | A suite of three running cells with `--pause 30s` waits 30 000 ms twice: before the second and the third cell. | `pnpm exec vitest run --project unit packages/cli/src/suite.test.ts` with a fake clock. The case fails on `main`. |
 | P120-2 | behaviour | A skipped handoff cell does not wait. | The same file. |
-| P120-3 | error path | `--pause 11m`, `--pause abc` and `--pause` with no value exit 2 with a usage message that names `--pause`, before any browser starts. | `pnpm exec vitest run --project unit packages/cli/src/args.test.ts`. |
+| P120-3 | error path | `--pause 11m`, `--pause 30`, `--pause abc` and `--pause` with no value exit 2 with a usage message that names `--pause`, before any browser starts. | `pnpm exec vitest run --project unit packages/cli/src/args.test.ts`. |
 
 Acceptance: P120-1 passes and fails on `main`.
 
 ## Release
 
-**RC120 Release prep for 0.12.0-rc.1.** Written as its own entry after every entry above has merged. It runs `scripts/bump-version.sh 0.12.0-rc.1`, writes the `## 0.12.0-rc.1` section of `CHANGELOG.md` from the PR lines with an Upgrading part, updates the README status and an "In 0.12.0-rc.1" block, and writes `docs/design.md`: the version line, §15 item 12, a new §15.12, and the sections the entries change (the suite baseline text, §13 for `possibleRealData`, the consent matrix text and the record field list for `Flag.realData`). It re-records `site/demo/` if `pnpm docs:test` shows a change. `package.json` is gated, so the maintainer merges it, and CI publishes it under `next`.
+**RC120 Release prep for 0.12.0-rc.1.** Written as its own entry after every entry above has merged. It runs `scripts/bump-version.sh 0.12.0-rc.1`, writes the `## 0.12.0-rc.1` section of `CHANGELOG.md` from the PR lines with an Upgrading part, updates the README status and an "In 0.12.0-rc.1" block, and writes `docs/design.md`: the version line, §15 item 12, a new §15.12, and the sections the entries change: §12 (the `suite.json` cell `baseline` field and the `--pause` suite flag), §15.3 (the `suite.json` no-path rule and its `--by-page` exception), §13 for `possibleRealData`, the §11 paragraph on `withdrawWith` (the gap is `withdrawWait`), and `Flag.realData` in the §15.12 record note, since §4 lists no flag fields. It re-records `site/demo/` if `pnpm docs:test` shows a change. `package.json` is gated, so the maintainer merges it, and CI publishes it under `next`.
 
 Touches: `package.json`, `README.md`, the version line of `docs/cli.md`, `docs/design.md`, the `## 0.12.0-rc.1` section of `CHANGELOG.md`, `scripts/changelog-markers.test.ts`, `site/demo/`.
 
@@ -171,11 +173,13 @@ Acceptance: `pnpm exec vitest run --project unit scripts/bump-version.test.ts sc
 
 **R120 Release prep for 0.12.0.** After the field test of rc.1 and any fixes it needs. The same files, for `0.12.0`, with the field test results in general words.
 
+Acceptance: the same as RC120.
+
 ## After the PRs
 
 After CI publishes each version, run `node scripts/check-npm-dist-tag.ts <version>` and the install check in `AGENTS.md`.
 
-A short field check of rc.1, supervised by the maintainer:
+A short field check of rc.1, supervised by the maintainer, on one plain GTM setup besides any Shopify store. If no plain GTM site is at hand, the field notes say that the fixture's plain GTM shop was the only plain case:
 
 - **K120.** A `suite --baseline` run with drift lists the keys under each drifted cell.
 - **G120.** A planted landing URL value gives a short grouped message that shows each host it reached.
@@ -189,6 +193,8 @@ Upgrade notes (the release notes list these):
 - **The `possibleRealData` message changes.** A script that matches its text changes. The finding count and exit code do not.
 - **`suite.json` cells and `possibleRealData` flags get a new optional field.** A reader that rejects unknown keys changes.
 - **The suite text output is longer on drift.** It prints up to 20 key lines per drifted cell.
+- **`suite.json` can hold a masked page path.** With a `--by-page` baseline, the change lines name the page path, as the baseline file does. Before 0.12.0 `suite.json` held no path.
+- **`suite --pause` refuses a bare number.** Give a unit.
 
 Risks:
 
