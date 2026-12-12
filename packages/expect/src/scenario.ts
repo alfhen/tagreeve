@@ -154,6 +154,8 @@ export interface ScenarioOptions {
   viewport?: Viewport;
   /** The selector `suite --consent` clicks to open the site's cookie settings in the `withdraw` cell. */
   withdrawWith?: string;
+  /** Milliseconds the `withdraw` cell waits between the accept and the `withdrawWith` click, from 0 to 60s. Default: 1s. */
+  withdrawWait?: number;
   /** Put six fake click IDs on the start URL. A start URL that already holds one is refused. */
   canaries?: boolean;
   /** The Consent Mode setup the scenario expects, judged by `consentModeOrder`. For scenarios only, not for the project config. */
@@ -226,7 +228,7 @@ const NETWORKS = ['stub', 'server'];
 const CONSENT_ANSWERS = ['accept', 'reject', 'none', 'withdraw'];
 const STEP_KINDS = ['visit', 'click', 'fill', 'select', 'consent', 'wait', 'addToCart', 'evaluate', 'checkpoint', 'handoff', 'payment'];
 const TOP_KEYS = ['start', 'vars', 'identity', 'steps', 'expect', 'options'];
-const OPTION_KEYS = ['network', 'seed', 'consentTimeout', 'graceWindow', 'optionalTimeout', 'allowUnknownDestination', 'firstPartyHosts', 'identifierRouteAllow', 'platformHosts', 'cartRequest', 'unloadGapIgnore', 'dataLayerNames', 'builtins', 'identifierFields', 'serverHosts', 'viewport', 'withdrawWith', 'canaries', 'consentMode'];
+const OPTION_KEYS = ['network', 'seed', 'consentTimeout', 'graceWindow', 'optionalTimeout', 'allowUnknownDestination', 'firstPartyHosts', 'identifierRouteAllow', 'platformHosts', 'cartRequest', 'unloadGapIgnore', 'dataLayerNames', 'builtins', 'identifierFields', 'serverHosts', 'viewport', 'withdrawWith', 'withdrawWait', 'canaries', 'consentMode'];
 export const MAX_DATALAYER_NAMES = 8;
 export const DATALAYER_NAME_PATTERN = /^[A-Za-z_$][\w$]{0,63}$/;
 export const NEVER_TRAPPED_NAMES: readonly string[] = ['location', 'Shopify', '__proto__', 'constructor', 'prototype'];
@@ -418,6 +420,9 @@ export function parseOptions(raw: unknown, path: Path, fail: (path: Path, messag
         else if (k === 'optionalTimeout') {
           if (ms < 100 || ms > 30000) fail(p, 'must be from 100ms to 30s');
           else options.optionalTimeout = ms;
+        } else if (k === 'withdrawWait') {
+          if (ms < 0 || ms > 60000) fail(p, 'must be from 0 to 60s');
+          else options.withdrawWait = ms;
         } else options.graceWindow = ms;
       }
     }

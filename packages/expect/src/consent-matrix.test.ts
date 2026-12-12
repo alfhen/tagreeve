@@ -26,6 +26,30 @@ describe('withConsent', () => {
     expect(steps.map((x) => [x.kind, x.value])).toEqual([['consent', 'reject'], ['visit', '/b'], ['consent', 'reject']]);
   });
 
+  test('withdrawWait sets the wait of the withdraw cell only', () => {
+    const base = 'start: /\noptions:\n  withdrawWith: .pw-settings\n';
+    const tail = 'steps:\n  - consent: accept\n  - visit: /b\n';
+    const plain = parseScenario(base + tail);
+    const waited = parseScenario(base + '  withdrawWait: 3s\n' + tail);
+    expect(withConsent(waited, 'withdraw').steps.map((x) => [x.kind, x.value])).toEqual([
+      ['consent', 'accept'],
+      ['wait', 3000],
+      ['click', '.pw-settings'],
+      ['consent', 'withdraw'],
+      ['visit', '/b'],
+    ]);
+    expect(withConsent(plain, 'withdraw').steps.map((x) => [x.kind, x.value])[1]).toEqual(['wait', 1000]);
+    for (const c of ['accept', 'reject', 'none'] as const) {
+      expect(withConsent(waited, c).steps.map((x) => [x.kind, x.value])).toEqual([['consent', c], ['visit', '/b']]);
+      expect(withConsent(waited, c).steps.map((x) => [x.kind, x.value, x.label])).toEqual(withConsent(plain, c).steps.map((x) => [x.kind, x.value, x.label]));
+    }
+  });
+
+  test('withdrawWait 0 waits 0', () => {
+    const s = parseScenario('start: /\noptions:\n  withdrawWith: .x\n  withdrawWait: 0\nsteps:\n  - consent: accept\n');
+    expect(withConsent(s, 'withdraw').steps[1]).toMatchObject({ kind: 'wait', value: 0 });
+  });
+
   test('withdraw answers accept, waits, clicks and withdraws', () => {
     const s = parseScenario(BODY);
     const by_hand = parseScenario(`start: /
