@@ -60,14 +60,14 @@ test('id lookups ignore prototype names', () => {
   expect(rule('expect:\n  must:\n    - { ids.hashes.toString: absent }', h).pass).toBe(true);
 });
 
-test('possibleRealData lists the first five findings and counts the rest', () => {
+test('possibleRealData counts the findings and groups them by place and host', () => {
   const pairs = Array.from({ length: 7 }, (_, i) => hit({}, { postData: b64(`user${i}@example.org`) }));
   const records = pairs.flatMap((p) => [p.hit, p.req]);
   const check = builtin(evaluate(records, parseScenario('start: /'), { identity }), 'possibleRealData');
   expect(check.pass).toBe(false);
   expect(check.message).toContain('found 7:');
-  expect(check.message).toContain('; and 2 more.');
-  expect(String(check.message).match(/request req_/g)?.length).toBe(5);
+  expect(check.message).toContain('the body at 127.0.0.1 x7');
+  expect(check.message).not.toContain('more groups');
 });
 
 test('scenario parse rejects bad ids.hashes names and prototype var names', () => {

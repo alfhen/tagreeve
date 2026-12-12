@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isSpecificServerHost } from './hosts.ts';
+import { isFirstPartyHost, isSpecificServerHost } from './hosts.ts';
 
 describe('isSpecificServerHost', () => {
   test.each(['*.police.uk', '*.uk.com', '*.fly.dev', '*.onrender.com', '*.s3.amazonaws.com', '*.foo.kawasaki.jp', '*.kawasaki.jp', '*.compute.amazonaws.com'])('rejects %s, a public suffix the old rule missed', (pattern) => {
@@ -45,5 +45,26 @@ describe('isSpecificServerHost', () => {
 
   test('still rejects vendor hosts', () => {
     expect(isSpecificServerHost('*.google-analytics.com')).toBe(false);
+  });
+});
+
+describe('isFirstPartyHost', () => {
+  test.each([
+    ['www.shop.example', 'www.shop.example', true],
+    ['sgtm.shop.example', 'www.shop.example', true],
+    ['shop.example', 'www.shop.example', true],
+    ['tracker.example', 'www.shop.example', false],
+    ['shop.example.tracker.example', 'www.shop.example', false],
+    ['localhost', 'localhost', true],
+    ['127.0.0.1', 'localhost', false],
+    ['anything.example', '', false],
+  ])('%s on site %s is %s', (host, site, expected) => {
+    expect(isFirstPartyHost(host, site)).toBe(expected);
+  });
+
+  test('a listed host or wildcard is first party', () => {
+    expect(isFirstPartyHost('tracker.example', 'www.shop.example', ['tracker.example'])).toBe(true);
+    expect(isFirstPartyHost('a.cdn.example', 'www.shop.example', ['*.cdn.example'])).toBe(true);
+    expect(isFirstPartyHost('a.cdn.example', 'www.shop.example', ['cdn.example'])).toBe(false);
   });
 });

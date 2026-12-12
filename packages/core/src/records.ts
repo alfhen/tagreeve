@@ -35,6 +35,7 @@ export interface CaptureCoverage {
  * 0.6.1 adds, within version 5, the flag kind `possibleRealDataPush` and the `HitLinkMiss.clientId` value `concurrentRequest`.
  * 0.9.0 adds, within version 5, the optional `Request.frame.page`.
  * 0.11.0 adds, within version 5, the note `noServerTagReports`.
+ * 0.12.0 adds, within version 5, the optional field `Flag.realData`.
  * A new flag kind or a new optional field that an older reader of the same version reads correctly does not bump
  * the version. A new required field, or a changed meaning, does.
  * A record with no version is version 0.
@@ -467,6 +468,17 @@ export interface Flag {
   detail: string;
   /** Set on an `identifierRoute` flag. */
   route?: FlagRoute;
+  /** Set on a `possibleRealData` flag. Where the finding sits, so a check can group it without parsing `detail`. Holds no value. */
+  realData?: FlagRealData;
+}
+
+export interface FlagRealData {
+  /** The request host, with value-like labels masked. Absent when the request has no host. */
+  host?: string;
+  /** Every place the finding names: `the URL`, `the body` or a field name. `detail` shows at most five. */
+  places: string[];
+  /** The raw request host is first party by design 5.3. */
+  firstParty: boolean;
 }
 
 /** A report that arrived at the collector origin and passed schema validation. */

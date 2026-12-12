@@ -42,7 +42,7 @@ import { doubleSend } from './double-send.ts';
 import { idHandover } from './id-handover.ts';
 import { clickIdHandover } from './click-id-handover.ts';
 import { serverContainerRejected, type ServerContainerRejected } from './server-container-rejected.ts';
-import { hostMatches } from './hosts.ts';
+import { hostMatches, isFirstPartyHost } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
 import { evaluateTagRule, expectedTagsOf, type ExpectedTags } from './tags.ts';
 import { consentFields, countHolds, type Count, describeCount, type ConsentField, type Filter, type Rule, type Scenario, type BuiltinName } from './scenario.ts';
@@ -59,6 +59,37 @@ export const DEFAULT_GRACE_MS = 50;
 
 const MAX_LISTED = 5;
 const MAX_NAMES = 12;
+
+interface RealDataFinding {
+  detail: string;
+  /** Absent on a flag from a 0.11 record. */
+  data?: { host?: string; places: readonly string[]; firstParty: boolean };
+}
+
+/** Groups findings by place and host. A finding with several places counts once in each. A finding without `data` is its own group. */
+function groupRealData(findings: readonly RealDataFinding[]): Array<{ text: string; count: number; firstParty: boolean }> {
+  const groups = new Map<string, { count: number; firstParty: boolean; place?: string }>();
+  for (const { detail, data } of findings) {
+    if (!data) {
+      groups.set(`\0${groups.size}:${detail}`, { count: 1, firstParty: false });
+      continue;
+    }
+    for (const place of data.places) {
+      const key = data.host ? `${place} at ${data.host}` : place;
+      const g = groups.get(key) ?? { count: 0, firstParty: true, place };
+      g.count += 1;
+      g.firstParty &&= data.firstParty;
+      groups.set(key, g);
+    }
+  }
+  return [...groups]
+    .map(([key, g]) => {
+      const legacy = key.startsWith('\0');
+      const marked = !legacy && g.firstParty && g.place === 'the URL';
+      return { text: legacy ? key.slice(key.indexOf(':') + 1) : `${key} x${g.count}${marked ? ' (first party)' : ''}`, count: g.count, firstParty: marked };
+    })
+    .sort((a, b) => b.count - a.count || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0));
+}
 
 type Input = TagreeveRecord | EvalEpoch;
 
@@ -81,6 +112,9 @@ interface Context {
   networkMode?: Run['networkMode'];
   grace: number;
   identity?: Identity;
+  /** The host of the run record's site, and the scenario's `firstPartyHosts`. They decide which findings are first party. */
+  siteHost?: string;
+  firstPartyHosts: readonly string[];
   serverContainerRan?: boolean;
   /** Hits that count as inside every epoch, time and consent selector of a rule. */
   anywhere?: ReadonlySet<string>;
@@ -115,6 +149,8 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
     networkMode: runRecord?.networkMode,
     grace: options.graceWindowMs ?? scenario.options.graceWindow ?? DEFAULT_GRACE_MS,
     identity: options.identity ?? identityOf(runRecord),
+    siteHost: siteHostOf(runRecord),
+    firstPartyHosts: scenario.options.firstPartyHosts ?? [],
     serverContainerRan: containerRan,
   };
 
@@ -1240,11 +1276,19 @@ function builtInChecks(
   const real = flags.filter((f) => f.kind === 'possibleRealData');
   // Flags from the recorder come from the raw records. Scanning again only adds requests the recorder did not flag.
   const flagged = new Set(real.flatMap((f) => f.recordIds));
-  const leaks = ctx.identity ? findForeignData(ctx.requests.values(), ctx.hits, ctx.identity).filter((l) => !flagged.has(l.requestId)) : [];
+  const scope = { siteHost: ctx.siteHost, firstPartyHosts: ctx.firstPartyHosts };
+  const leaks = ctx.identity ? findForeignData(ctx.requests.values(), ctx.hits, ctx.identity, [], scope).filter((l) => !flagged.has(l.requestId)) : [];
   const evidence = [...real.flatMap((f) => [f.id, ...f.recordIds]), ...leaks.flatMap((l) => l.evidence)];
-  const problems = [...real.map((f) => f.detail), ...leaks.map((l) => l.detail)];
-  const shown = problems.slice(0, MAX_LISTED).join('; ');
-  const more = problems.length > MAX_LISTED ? `; and ${problems.length - MAX_LISTED} more` : '';
+  const findings: RealDataFinding[] = [
+    ...real.map((f) => ({ detail: f.detail, data: f.realData })),
+    ...leaks.map((l) => ({ detail: l.detail, data: { host: l.host, places: l.places, firstParty: l.firstParty } })),
+  ];
+  const groups = groupRealData(findings);
+  const shownGroups = groups.slice(0, MAX_LISTED);
+  const shown = shownGroups.map((g) => g.text).join('; ');
+  const more = groups.length > MAX_LISTED ? `; and ${groups.length - MAX_LISTED} more groups` : '';
+  const landing = shownGroups.some((g) => g.firstParty) ? ' A value in a first-party URL may come from the landing URL.' : '';
+  const problems = findings;
   if (!ctx.identity && real.length === 0) {
     add(
       'possibleRealData',
@@ -1259,7 +1303,7 @@ function builtInChecks(
       evidence,
       problems.length === 0
         ? 'Expected no data that is not from the run identity, found none.'
-        : `Expected no data that is not from the run identity, found ${problems.length}: ${shown}${more}.`,
+        : `Expected no data that is not from the run identity, found ${problems.length}: ${shown}${more}.${landing}`,
     );
   }
 
@@ -1438,6 +1482,14 @@ function earlyIdentifiersCheck(
   }
 }
 
+function siteHostOf(run: Run | undefined): string | undefined {
+  try {
+    return run?.site ? new URL(run.site).hostname || undefined : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function identityOf(run: Run | undefined): Identity | undefined {
   const id = run?.identity;
   if (!id) return undefined;
@@ -1559,6 +1611,17 @@ function queryOf(url: string): string {
   if (start < 0) return '';
   const end = url.indexOf('#', start);
   return url.slice(start + 1, end < 0 ? undefined : end);
+}
+
+// First party is decided on the raw host: the masked one may read (other).
+function rawHostIsFirstParty(url: string, { siteHost, firstPartyHosts = [] }: ForeignDataOptions): boolean {
+  if (siteHost === undefined && firstPartyHosts.length === 0) return false;
+  try {
+    const { hostname } = new URL(url);
+    return hostname !== '' && isFirstPartyHost(hostname, siteHost ?? '', firstPartyHosts);
+  } catch {
+    return false;
+  }
 }
 
 // The host a finding names. A label that reads as a value prints as (other).
@@ -1784,11 +1847,22 @@ export interface ForeignData {
   detail: string;
   /** The request, its hits and its step. */
   evidence: string[];
+  /** The request host with value-like labels masked. Absent for a push or a request without a host. */
+  host?: string;
+  /** Every place the finding names, before the cap `detail` applies. */
+  places: string[];
+  /** The raw request host is first party. Always false without `options`. */
+  firstParty: boolean;
+}
+
+export interface ForeignDataOptions {
+  siteHost?: string;
+  firstPartyHosts?: readonly string[];
 }
 
 /** Finds email, phone and hash values in requests and hits that are not the identity's own. Takes raw records. */
-export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[], identity: Identity, dataLayerEvents: readonly DataLayerEvent[] = []): ForeignData[] {
-  const byRequest = new Map<string, { texts: ScanText[]; hitIds: string[]; stepId: string | null; push?: true; host?: string }>();
+export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[], identity: Identity, dataLayerEvents: readonly DataLayerEvent[] = [], options: ForeignDataOptions = {}): ForeignData[] {
+  const byRequest = new Map<string, { texts: ScanText[]; hitIds: string[]; stepId: string | null; push?: true; host?: string; firstParty?: boolean }>();
   const slot = (key: string, stepId: string | null) => {
     let entry = byRequest.get(key);
     if (!entry) byRequest.set(key, (entry = { texts: [], hitIds: [], stepId }));
@@ -1807,6 +1881,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     const url = scannedUrl(request, persisted.url, hitRequests.has(request.id));
     const entry = slot(request.id, request.stepId);
     entry.host = requestHost(request.url);
+    entry.firstParty = rawHostIsFirstParty(request.url, options);
     const texts = entry.texts;
     for (const text of [url, ...pathSegments(url)]) texts.push({ text, where: 'the URL' });
     texts.push(...leafTexts(queryOf(url)).map((t) => ({ ...t, url: true as const })));
@@ -1855,6 +1930,9 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
       requestId,
       detail: `${entry.push ? 'dataLayer push' : 'request'} ${requestId}${step} carries ${found.size} ${kinds} value(s) that are not from the run identity, in ${in_}${entry.host ? ` at ${entry.host}` : ''}`,
       evidence: [requestId, ...entry.hitIds, ...(entry.stepId ? [entry.stepId] : [])],
+      ...(entry.host === undefined || entry.push ? {} : { host: entry.host }),
+      places: shown,
+      firstParty: !entry.push && entry.firstParty === true,
     });
   }
   return out;

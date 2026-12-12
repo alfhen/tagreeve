@@ -1,7 +1,6 @@
 import { globToRegExp, newId, type DataLayerEvent, type Flag, type Hit, type Id, type Identity, type NetworkMode, type Request, type Response } from '@tagreeve/core';
 import { decoders, ga4EventName, guardFieldName, isCollectionEndpoint, isValueSegment, OTHER_NAME, isSandboxPageUrl, platformHostFor, trackerList, type TrackerEntry } from '@tagreeve/decoders';
-import { findForeignData, hostMatches } from '@tagreeve/expect';
-import { getDomain } from 'tldts';
+import { findForeignData, isFirstPartyHost } from '@tagreeve/expect';
 import { isKnownVendorCollection } from './stub.ts';
 
 const ALWAYS_DATA = new Set(['fetch', 'xhr', 'ping', 'beacon']);
@@ -21,11 +20,8 @@ export interface FirstPartyScope {
   firstPartyHosts?: readonly string[];
 }
 
-/** First party: the registrable domain of the site, or a listed host. Hosts without one (IPs, localhost) match only exactly. */
-function isFirstPartyHost(host: string, { siteHost, firstPartyHosts = [] }: FirstPartyScope): boolean {
-  if (host === siteHost || hostMatches(host, firstPartyHosts)) return true;
-  const domain = getDomain(siteHost, { allowPrivateDomains: true });
-  return domain !== null && getDomain(host, { allowPrivateDomains: true }) === domain;
+function inScope(host: string, { siteHost, firstPartyHosts = [] }: FirstPartyScope): boolean {
+  return isFirstPartyHost(host, siteHost, firstPartyHosts);
 }
 
 /** A request that no decoder claims and that can carry data. Returns its host, or undefined. */
@@ -41,17 +37,17 @@ function undecodedDataHost(req: Request, trackers: readonly TrackerEntry[]): str
 /** True for a request to a non-first-party host that no decoder claims and that can carry data. */
 export function isUnknownDestination(req: Request, scope: FirstPartyScope | string, trackers: readonly TrackerEntry[] = trackerList): boolean {
   const host = undecodedDataHost(req, trackers);
-  return host !== undefined && !isFirstPartyHost(host, typeof scope === 'string' ? { siteHost: scope } : scope);
+  return host !== undefined && !inScope(host, typeof scope === 'string' ? { siteHost: scope } : scope);
 }
 
 /** True for such a request to a first-party host other than the exact site host. */
 export function isFirstPartySubdomain(req: Request, scope: FirstPartyScope, trackers: readonly TrackerEntry[] = trackerList): boolean {
   const host = undecodedDataHost(req, trackers);
-  return host !== undefined && host !== scope.siteHost && isFirstPartyHost(host, scope);
+  return host !== undefined && host !== scope.siteHost && inScope(host, scope);
 }
 
-function flag(runId: Id<'run'>, kind: string, recordIds: string[], detail: string): Flag {
-  return { type: 'flag', id: newId('flag'), runId, kind, recordIds, detail };
+function flag(runId: Id<'run'>, kind: string, recordIds: string[], detail: string, realData?: Flag['realData']): Flag {
+  return { type: 'flag', id: newId('flag'), runId, kind, recordIds, detail, ...(realData ? { realData } : {}) };
 }
 
 export interface FlagInput {
@@ -114,8 +110,13 @@ export function buildFlags({ runId, networkMode, siteUrl, firstPartyHosts, track
     }
   }
   if (identity) {
-    for (const leak of findForeignData(requests, hits, identity, dataLayerEvents)) {
-      flags.push(flag(runId, leak.source === 'push' ? 'possibleRealDataPush' : 'possibleRealData', leak.evidence, leak.detail));
+    for (const leak of findForeignData(requests, hits, identity, dataLayerEvents, scope)) {
+      if (leak.source === 'push') {
+        flags.push(flag(runId, 'possibleRealDataPush', leak.evidence, leak.detail));
+        continue;
+      }
+      const realData = { ...(leak.host === undefined ? {} : { host: leak.host }), places: leak.places, firstParty: leak.firstParty };
+      flags.push(flag(runId, 'possibleRealData', leak.evidence, leak.detail, realData));
     }
   }
   return flags;

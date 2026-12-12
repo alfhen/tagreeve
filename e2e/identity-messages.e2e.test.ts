@@ -9,7 +9,7 @@ test('possibleRealData names the hit parameter that carries a foreign hash, and 
   expect(flag?.detail).toMatch(/carries 1 hash value\(s\) that are not from the run identity, in user_data\.postal_code at 127\.0\.0\.1$/);
   const builtin = r.records!.results.find((x) => x.expectation === 'builtin: possibleRealData');
   expect(builtin?.pass).toBe(false);
-  expect(builtin?.message).toContain('in user_data.postal_code');
+  expect(builtin?.message).toContain('user_data.postal_code at 127.0.0.1 x1');
   const rule = r.records!.results.find((x) => x.expectation.includes('hashesMatch'));
   expect(rule?.message).toContain('Not matching: user_data.postal_code');
   const messages = [flag?.detail, builtin?.message, rule?.message].join('\n');
