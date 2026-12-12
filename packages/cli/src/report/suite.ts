@@ -188,7 +188,14 @@ function isLabels(value: unknown): boolean {
 function isBaselineField(value: unknown): boolean {
   if (value === undefined) return true;
   const b = value as Record<string, unknown> | null;
-  return typeof b === 'object' && b !== null && typeof b.file === 'string' && typeof b.drift === 'boolean' && [b.added, b.removed, b.countChanges].every((n) => typeof n === 'number');
+  return (
+    typeof b === 'object' &&
+    b !== null &&
+    typeof b.file === 'string' &&
+    typeof b.drift === 'boolean' &&
+    [b.added, b.removed, b.countChanges].every((n) => typeof n === 'number') &&
+    (b.changes === undefined || (Array.isArray(b.changes) && b.changes.every((l) => typeof l === 'string')))
+  );
 }
 
 function isMatrixEntry(value: unknown): boolean {
@@ -433,7 +440,7 @@ ${consentRuns(model)}`, title);
       const cells = s.cells
         .map((c) => {
           const where = c.store === undefined ? `${s.name} (${c.variant})` : `${s.name} on ${c.store}, ${c.variant}`;
-          const title = `<h3>${escapeHtml(where)}: ${escapeHtml(c.status.toUpperCase())}</h3>${c.baseline?.drift ? `<p class="warn-box">Baseline drift from ${escapeHtml(c.baseline.file)}: ${c.baseline.added} added, ${c.baseline.removed} removed, ${c.baseline.countChanges} count changes.</p>` : ''}`;
+          const title = `<h3>${escapeHtml(where)}: ${escapeHtml(c.status.toUpperCase())}</h3>${c.baseline?.drift ? `<p class="warn-box">Baseline drift from ${escapeHtml(c.baseline.file)}: ${c.baseline.added} added, ${c.baseline.removed} removed, ${c.baseline.countChanges} count changes.</p>${c.baseline.changes?.length ? `<ul>${c.baseline.changes.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}` : ''}`;
           if (!c.model) return `${title}<p class="empty">${c.status === 'skipped' ? 'Skipped.' : 'No record to show.'}</p>`;
           return `${title}${definitionList(runHeader(c.model.header))}${runSections(c.model, 'h4')}`;
         })

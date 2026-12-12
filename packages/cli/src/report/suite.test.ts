@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { main } from '../main.ts';
 import type { SuiteManifest } from '../suite.ts';
 import { buildReportModel } from './model.ts';
-import { CSP, renderReport } from './render.ts';
+import { CSP, escapeHtml, renderReport } from './render.ts';
 import { buildSuiteModel, loadSuite, recordKey, renderSuiteReport, type SuiteRecords } from './suite.ts';
 
 const EMAIL = 'pw-fixture@example.com';
@@ -566,4 +566,70 @@ test('a cell with baseline drift reads FAIL (baseline drift) with names and coun
   const html = renderSuiteReport(buildSuiteModel(drifted, loaded));
   expect(html).toContain('FAIL (baseline drift)');
   expect(html).toContain('Baseline drift from checkout.json: 2 added, 1 removed, 0 count changes.');
+});
+
+function driftManifest(cells: SuiteManifest['cells']): SuiteManifest {
+  return { ...manifest, suiteSchemaVersion: 3, variants: ['published', 'workspace'], cells, exitCode: 1 };
+}
+
+test('the suite page lists every change line of a drifted cell, escaped, under its drift box', () => {
+  const changes = Array.from({ length: 25 }, (_, i) => `added ga4 event_${String(i).padStart(2, '0')} [epoch undecided]: analytics=denied; ids: none`);
+  changes[3] = 'added ga4 <b>&" [epoch undecided]: analytics=denied; ids: none';
+  expect(changes).toHaveLength(25);
+  expect(changes.some((l) => l.includes('<b>'))).toBe(true);
+  const m = driftManifest([
+    { scenario: 'checkout', variant: 'published', labels: {}, status: 'fail', exitCode: 1, baseline: { file: 'checkout.json', drift: true, added: 25, removed: 0, countChanges: 0, changes } },
+    { scenario: 'checkout', variant: 'workspace', labels: {}, status: 'pass', exitCode: 0 },
+  ]);
+  const html = renderSuiteReport(buildSuiteModel(m, new Map()));
+  for (const line of changes) expect(html).toContain(escapeHtml(line));
+  expect(html).not.toContain('<b>');
+  const box = html.indexOf('Baseline drift from checkout.json');
+  const first = html.indexOf(escapeHtml(changes[0]!));
+  const last = html.indexOf(escapeHtml(changes[24]!));
+  const next = html.indexOf('<h3', box);
+  expect(box).toBeGreaterThanOrEqual(0);
+  expect(next).toBeGreaterThan(box);
+  expect(html.slice(next)).toContain('checkout (workspace)');
+  expect(box).toBeLessThan(first);
+  expect(first).toBeLessThanOrEqual(last);
+  expect(last).toBeLessThan(next);
+});
+
+test('report reads a suite.json without changes, lists the lines, and refuses changes that are not a list of strings', async () => {
+  const line = 'added ga4 page_view [epoch undecided]: analytics=denied; ids: none';
+  const run = async (changes: unknown) => {
+    const d = await mkdtemp(join(tmpdir(), 'pw-suite-changes-'));
+    const baseline = { file: 'checkout.json', drift: true, added: 1, removed: 0, countChanges: 0, ...(changes !== undefined && { changes }) };
+    await writeFile(join(d, 'suite.json'), JSON.stringify(driftManifest([{ scenario: 'checkout', variant: 'published', labels: {}, status: 'fail', exitCode: 1, baseline } as SuiteManifest['cells'][number]])));
+    const out = join(d, 'out.html');
+    const capture = io();
+    const code = await main(['report', d, '--html', out], capture.io);
+    return { code, err: capture.err.join(''), html: code === 0 ? await readFile(out, 'utf8') : '', written: JSON.parse(await readFile(join(d, 'suite.json'), 'utf8')) as SuiteManifest };
+  };
+  const absent = await run(undefined);
+  expect(absent.written.cells[0]!.baseline).not.toHaveProperty('changes');
+  expect(absent.code).toBe(0);
+  expect(absent.html).toContain('Baseline drift from checkout.json: 1 added, 0 removed, 0 count changes.');
+  expect(absent.html).not.toContain('added ga4');
+  const listed = await run([line]);
+  expect(listed.code).toBe(0);
+  expect(listed.html).toContain(line);
+  const bad = await run(5);
+  expect(bad.written.cells[0]!.baseline!.changes).toBe(5);
+  expect(bad.code).toBe(2);
+  expect(bad.err).toContain('is not a suite manifest');
+  expect((await run([1])).code).toBe(2);
+});
+
+test('the suite page lists the change lines of a drifted cell only', () => {
+  const line = 'count ga4 page_view [epoch undecided]: analytics=denied; ids: none: 1 -> 2 (not drift)';
+  const baseline = (drift: boolean) => ({ file: 'checkout.json', drift, added: 0, removed: 0, countChanges: 1, changes: [line] });
+  const m = driftManifest([
+    { scenario: 'checkout', variant: 'published', labels: {}, status: 'fail', exitCode: 1, baseline: baseline(true) },
+    { scenario: 'checkout', variant: 'workspace', labels: {}, status: 'pass', exitCode: 0, baseline: baseline(false) },
+  ]);
+  const html = renderSuiteReport(buildSuiteModel(m, new Map()));
+  expect(html.split(escapeHtml(line))).toHaveLength(2);
+  expect(html.indexOf(escapeHtml(line))).toBeLessThan(html.indexOf('<h3', html.indexOf('Baseline drift from')));
 });

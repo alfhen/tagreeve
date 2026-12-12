@@ -27,7 +27,7 @@ export interface SuiteCell {
   record?: string;
   /** Set on a `--consent` cell that ran without the scenario's rules: how many it left out. */
   rulesSkipped?: number;
-  /** Set with `--baseline` on a cell that finished and wrote a record. Names and counts only. */
+  /** Set with `--baseline` on a cell that finished and wrote a record. Names and counts, and the change lines. */
   baseline?: CellBaseline;
 }
 
@@ -38,7 +38,15 @@ export interface CellBaseline {
   added: number;
   removed: number;
   countChanges: number;
+  /**
+   * The `changes` of `compareBaseline`, as `run --baseline` prints them. Names, never a value. With a
+   * `--by-page` baseline a line holds the masked page path. Absent in a 0.11 `suite.json`.
+   */
+  changes?: string[];
 }
+
+/** Change lines the text output shows for one drifted cell. `suite.json`, `--json` and the report hold all. */
+const MAX_CHANGE_LINES = 20;
 
 export interface SuiteStore {
   name: string;
@@ -215,7 +223,14 @@ export function formatSuiteTable(manifest: SuiteManifest, dir: string, notCompar
   if (records.length) out.push('', 'Records', ...records.map((c) => `  ${cellName(c)}: ${join(dir, c.record!)}`));
   const drifted = manifest.cells.filter((c) => c.baseline?.drift);
   if (drifted.length) {
-    out.push('', 'Baseline drift', ...drifted.map((c) => `  ${cellName(c)}: ${c.baseline!.file}: ${c.baseline!.added} added, ${c.baseline!.removed} removed, ${c.baseline!.countChanges} count changes`));
+    out.push('', 'Baseline drift');
+    for (const c of drifted) {
+      const b = c.baseline!;
+      out.push(`  ${cellName(c)}: ${b.file}: ${b.added} added, ${b.removed} removed, ${b.countChanges} count changes`);
+      const changes = b.changes ?? [];
+      out.push(...changes.slice(0, MAX_CHANGE_LINES).map((l) => `    ${l}`));
+      if (changes.length > MAX_CHANGE_LINES) out.push(`    and ${changes.length - MAX_CHANGE_LINES} more`);
+    }
   }
   const unfinished = manifest.cells.filter((c) => c.exitCode === 2);
   if (unfinished.length) {
@@ -566,7 +581,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         if (expected && status !== 'error' && outcome.path) {
           const result = compareBaseline(expected, await readRun(outcome.path));
           for (const warning of args.json ? result.warnings : foldPathWarnings(result.warnings)) io.stderr(`Warning: ${cellName(cell)}: ${warning}\n`);
-          compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges };
+          compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges, changes: result.changes };
           if (result.drift) {
             if (status === 'warn') failed = undefined;
             status = 'fail';
