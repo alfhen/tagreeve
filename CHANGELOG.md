@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.3
+
+`npm i -g tagreeve` installs this release. 0.11.3 is a patch release after 0.11.2, with two changes from the 0.11.0 release candidate field tests. It has no new command, option, check or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.11.2 record reads as before.
+
+### Fixes in 0.11.3
+
+- In text mode, `suite --baseline` prints one line per cell for its `dataLayer` path changes, with a count of each kind, such as `Warning: <cell>: dataLayer paths changed: 2 missing, 1 new, 1 type change. Run with --json for the paths.` It used to print one line per path, which on a busy store hid the result table. `--json` still prints every per-path line. Other baseline warnings, such as a new or removed `dataLayer` event, still print one line each. `run --baseline` does not change (#1736, #1772).
+- The server tag reporter template has a third `___TESTS___` scenario. It checks that the entry marked `tagreeveReporter` is left out of the report. Someone who edits the template in GTM's template editor now has a test for the self filter. The template's code and permissions do not change (#1759, #1771).
+
+### Upgrading from 0.11.2
+
+- **The record stays at schema version 5.** No record field, command or option is added. `suite.json` does not change.
+- **Changed text.** In text mode, `suite --baseline` prints the `dataLayer paths changed` line in place of the `dataLayer missing path`, `new path`, `moved path` and `type change` lines. A script that reads those lines from the text output should run with `--json`, which keeps them.
+- **The template text changes.** `tagreeve template server` prints the new test scenario. A reporter you already imported works as before. Import the new text only if you want the test.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.11.3
+
+The issues still open that you can meet are those under "Known in 0.11.0" below, except #1736. #1765 and #1767 are fixed in 0.11.1 and 0.11.2. #1758 needs a design change and is left for a later release. #1760 is not built, because no Microsoft doc names the other UET paths; add them with `--tracker-list`.
+
 ## 0.11.2
 
 `npm i -g tagreeve` installs this release. 0.11.2 is a patch release after 0.11.1. It fixes #1767, the last known gap in the `possibleRealData` host masking, adds a note on GTM API timeouts to the server container guide, and records the field test of 0.11.0. It has no new command, option, check or record field. The record stays at schema version 5. A 0.11.1 record reads as before.

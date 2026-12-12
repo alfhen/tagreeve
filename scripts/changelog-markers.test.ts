@@ -124,6 +124,53 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.11.3', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const patch = sectionOf('0.11.3');
+    const partOf = (heading: string) => {
+      const start = patch.indexOf(`### ${heading}\n`);
+      const end = patch.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : patch.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.11.3 section above 0.11.2 with the final install line', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.11.3\n')).toBeLessThan(text.indexOf('## 0.11.2\n'));
+      expect(patch).toContain('`npm i -g tagreeve`');
+      expect(patch).not.toContain('@next');
+      expect(patch).toContain('schema version 5');
+    });
+
+    it('names #1736 and #1759 in Fixes in 0.11.3', () => {
+      const fixes = partOf('Fixes in 0.11.3');
+      for (const issue of ['#1736', '#1759']) expect(fixes).toContain(issue);
+    });
+
+    it('has an Upgrading from 0.11.2 part with the changed text and the server image note', () => {
+      const up = partOf('Upgrading from 0.11.2');
+      expect(up).toContain('dataLayer paths changed');
+      expect(up).toContain('`tagreeve server-container build`');
+    });
+
+    it('has a Known in 0.11.3 part', () => {
+      const known = partOf('Known in 0.11.3');
+      expect(known).toContain('except #1736');
+      for (const issue of ['#1758', '#1760']) expect(known).toContain(issue);
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.11.3')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.11.3', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.11.3')!))).toBe(false);
+    });
+  });
+
   describe('0.11.2', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);
