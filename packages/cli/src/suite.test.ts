@@ -1586,8 +1586,8 @@ test('--pause waits before the second and third cell, with a stderr line each', 
   const r = await pausedSuite({ 'a.yml': VALID, 'b.yml': VALID, 'c.yml': VALID }, { pause: { ms: 30_000, text: '30s' } });
   expect(r.code).toBe(0);
   expect(r.events).toEqual(['run:a', 'sleep:30000', 'run:b', 'sleep:30000', 'run:c']);
-  expect(r.c.err()).toContain('Pausing 30s before b.\n');
-  expect(r.c.err()).toContain('Pausing 30s before c.\n');
+  expect(r.c.err()).toContain('Pausing 30s before b published.\n');
+  expect(r.c.err()).toContain('Pausing 30s before c published.\n');
   expect(r.c.out()).not.toContain('Pausing');
 });
 

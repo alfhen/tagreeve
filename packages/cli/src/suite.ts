@@ -554,7 +554,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
           continue;
         }
         if (args.pause && ranCells > 0) {
-          io.stderr(`Pausing ${args.pause.text} before ${s.name}${store ? ` on ${store.name}` : ''}${state ? ` with consent ${state}` : ''}.\n`);
+          io.stderr(`Pausing ${args.pause.text} before ${cellName(cell)}.\n`);
           await (deps.sleep ?? sleep)(args.pause.ms);
         }
         ranCells++;
