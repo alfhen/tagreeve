@@ -124,6 +124,57 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.12.0-rc.1', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const rc = sectionOf('0.12.0-rc.1');
+    const partOf = (heading: string) => {
+      const start = rc.indexOf(`### ${heading}\n`);
+      const end = rc.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : rc.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.12.0-rc.1 section above 0.11.3 with the @next install line', () => {
+      expect(rc).not.toBe('');
+      expect(text.indexOf('## 0.12.0-rc.1\n')).toBeLessThan(text.indexOf('## 0.11.3\n'));
+      expect(rc).toContain('`npm i -g tagreeve@next`');
+      expect(rc).toContain('schema version 5');
+    });
+
+    it('names the four issues of the release in What 0.12.0-rc.1 adds', () => {
+      const adds = partOf('What 0.12.0-rc.1 adds');
+      for (const issue of ['#1735', '#1737', '#1738', '#1758']) expect(adds).toContain(issue);
+      for (const name of ['baseline.changes', 'realData', '--pause', 'withdrawWait']) expect(adds).toContain(name);
+    });
+
+    it('has an Upgrading from 0.11 part with every flagged upgrade note and the server image note', () => {
+      const up = partOf('Upgrading from 0.11');
+      expect(up).toContain('`possibleRealData` message changes');
+      expect(up).toContain('new optional field');
+      expect(up).toContain('up to 20 key lines');
+      expect(up).toContain('masked page path');
+      expect(up).toContain('refuses a bare number');
+      expect(up).toContain('`tagreeve server-container build`');
+    });
+
+    it('has a Known in 0.12.0-rc.1 part', () => {
+      const known = partOf('Known in 0.12.0-rc.1');
+      expect(known).toContain('not field-tested');
+      expect(known).toContain('#1760');
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.12.0-rc.1')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.12.0-rc.1', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.12.0-rc.1')!))).toBe(false);
+    });
+  });
+
   describe('0.11.3', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);

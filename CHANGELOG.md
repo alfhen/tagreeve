@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.12.0-rc.1
+
+`npm i -g tagreeve@next` installs this release candidate. 0.12.0-rc.1 builds four items that the 0.11 field tests left open: #1735, #1737, #1738 and #1758. It adds one suite flag, `--pause`, one scenario option, `withdrawWait`, and two optional fields: `baseline.changes` on a `suite.json` cell and `realData` on a `possibleRealData` flag. It has no new command or check. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.11 record and a 0.11 `suite.json` read as before. The four changes are tested against the fixture site only. The rc.1 field test will run each of them.
+
+### What 0.12.0-rc.1 adds
+
+- `suite --baseline` lists the drifted keys of each cell. A compared cell in `suite.json` has `baseline.changes`, the change lines `run --baseline` prints for the same record and baseline: one line for each added or removed key or tuple and for each count change. A line holds names, never a value. Every compared cell has them, also a cell without drift, which can hold `count ... (not drift)` lines. The text output prints the lines of each drifted cell under its count line in "Baseline drift", at most 20, then `and <n> more`. `--json` and `suite.json` hold every line, and the HTML report lists every line under the drift box of a drifted cell. With a baseline saved by `baseline save --by-page`, a line names the masked page path, as the baseline file does (#1735, #1776).
+- `possibleRealData` groups its findings by place and host. The message gives the number of findings, then groups that read `<place> at <host> x<count>`, such as `hx at px.tracker.example x3`, with no ` at` when there is no host. A finding with several places counts once in each of its groups. Groups are sorted by count, then by text, and the message shows five groups, then `and <n> more groups`. So one value copied to many requests gives one group per field and host, not one line per request. A group in `the URL` whose findings are all on a first-party host, by the rule of design §5.3 (the registrable domain of the site, plus `options.firstPartyHosts`), ends with `(first party)`. When a shown group has the mark, the message ends with one sentence: a value in a first-party URL may come from the landing URL. No value, full URL or path is printed. The flag `detail`, the finding count, the evidence and the exit code do not change (#1758, #1777).
+- A `possibleRealData` flag in the record has a new optional field, `realData: { host?, places, firstParty }`: the masked request host, every place the finding names, and whether the request host is first party. The `detail` still lists five places and a count of the rest. The check reads `realData`, so it does not parse the text. A `possibleRealDataPush` flag has no `realData`. A flag from a 0.11 record has none, and the check shows it as its own group, with its detail (#1758, #1777).
+- `suite --pause <duration>` waits between suite cells, for a store that rate-limits its cart requests. It takes `<n>ms`, `<n>s` or `<n>m`, from `0s` to `10m`. A bare number is refused, so `--pause 30` is not read as 30 ms. The suite waits before each cell that runs, except the first, also between the variant and consent cells of one scenario, and prints `Pausing <duration> before <cell>.` to stderr for each wait. Skipped cells do not wait. `suite.json` does not record the pause. There is no retry on a 429, because a retry would hide the store's answer (#1737, #1778).
+- The scenario option `withdrawWait` sets the gap in the `withdraw` cell of `suite --consent` between `consent: accept` and the click on `withdrawWith`. It takes a duration from `0` to `60s`, and the default is `1s`, the fixed gap of 0.11. A tag that the accept triggered can send just after the withdraw, and the matrix then counts its hit in the withdrawn epoch. A longer gap keeps such a hit out. The option has no effect in the other cells. A value that is not a duration fails the scenario with the duration message, and one out of range with `must be from 0 to 60s`. It is a scenario option only, not a key of `tagreeve/config.yml` (#1738, #1775).
+
+### Upgrading from 0.11
+
+- **The record stays at schema version 5, and `suite.json` at `suiteSchemaVersion: 3`.** `baselineSchemaVersion` and `configSchemaVersion` stay 1. A 0.11 record, a 0.11 `suite.json` and a baseline saved by 0.11 read as before.
+- **The `possibleRealData` message changes.** It counts findings, then lists groups, `<place> at <host> x<count>`, where it listed the detail of each finding. `; and <n> more` is now `; and <n> more groups`, and a first-party group adds `(first party)` and a closing sentence. A script that matches the message text changes. The finding count, the evidence, the flag `detail` and the exit code do not.
+- **`suite.json` cells and `possibleRealData` flags get a new optional field.** A compared cell has `baseline.changes`, a list of strings. A `possibleRealData` flag has `realData`. A reader that rejects unknown keys changes.
+- **The suite text output is longer on drift.** Under each drifted cell's count line in "Baseline drift" it prints up to 20 key lines, then `and <n> more`. A script that reads that block from the text output should run with `--json`.
+- **`suite.json` can hold a masked page path.** With a baseline saved by `baseline save --by-page`, the lines in `baseline.changes` name the masked page path, as the baseline file does. Before 0.12.0 `suite.json` held no path. It still holds no host, query value or ID value.
+- **`suite --pause` refuses a bare number.** Give a unit: `--pause 30s`, not `--pause 30`. Without `--pause` the suite runs as before.
+- **`withdrawWait` is a new scenario option.** A scenario that does not set it waits `1s` in the `withdraw` cell, as before.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Known in 0.12.0-rc.1
+
+The issues still open that you can meet are those under "Known in 0.11.0" below, except #1735, #1736, #1737, #1738, #1758 and #1765, which are fixed. #1760 is not built, because no Microsoft doc names the other UET paths; add them with `--tracker-list`. In addition:
+
+- The four changes are not field-tested yet. The rc.1 field test runs each one on a real store, and on one plain GTM setup where one is at hand.
+- A finding with many places adds one group for each place. The message still shows five groups.
+- The `(first party)` mark and the landing URL sentence come only for a group in `the URL`. A first-party group that is not among the five shown adds no sentence.
+- `--pause` waits up to 10 minutes before each cell, so a long pause makes a suite slow. It does not retry a cell that failed on a 429.
+- `withdrawWait` changes when the cell withdraws, not what counts as a failure to honour the withdraw. A hit in the withdrawn epoch whose tag the accept triggered has no mark.
+
 ## 0.11.3
 
 `npm i -g tagreeve` installs this release. 0.11.3 is a patch release after 0.11.2, with two changes from the 0.11.0 release candidate field tests. It has no new command, option, check or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.11.2 record reads as before.
