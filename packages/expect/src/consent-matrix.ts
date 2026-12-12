@@ -28,7 +28,7 @@ export function withConsent(scenario: Scenario, state: ConsentState): Scenario {
     state === 'withdraw' && withdrawWith !== undefined
       ? [
           { kind: 'consent', value: 'accept', label: first.label, line: first.line },
-          { kind: 'wait', value: 1000, label: '', line: first.line },
+          { kind: 'wait', value: scenario.options.withdrawWait ?? 1000, label: '', line: first.line },
           { kind: 'click', value: withdrawWith, label: '', line: first.line },
           { kind: 'consent', value: 'withdraw', label: '', line: first.line },
         ]

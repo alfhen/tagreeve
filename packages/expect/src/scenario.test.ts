@@ -628,3 +628,13 @@ describe('identifierRouteAllow', () => {
     expect(errorOf(`start: /\noptions:\n  identifierRouteAllow: ${value}\n`)).toMatch(/identifierRouteAllow: must be a list of hosts, each a host such as/);
   });
 });
+
+test('options.withdrawWait is a duration from 0 to 60s', () => {
+  const at = (v: string) => parseScenario(`start: /\noptions:\n  withdrawWait: ${v}\n`).options;
+  expect(at('4s')).toEqual({ withdrawWait: 4000 });
+  expect(at('0')).toEqual({ withdrawWait: 0 });
+  expect(at('60s')).toEqual({ withdrawWait: 60000 });
+  expect(() => at('61s')).toThrow(/options\.withdrawWait: must be from 0 to 60s/);
+  expect(() => at('60001ms')).toThrow(/must be from 0 to 60s/);
+  expect(() => at('abc')).toThrow(/options\.withdrawWait: must be a duration/);
+});
