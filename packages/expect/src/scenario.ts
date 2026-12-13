@@ -414,8 +414,7 @@ export function parseOptions(raw: unknown, path: Path, fail: (path: Path, messag
         if (isHostList(v)) options.identifierRouteAllow = v;
         else fail(p, `must be a list of hosts${HOST_HINT}`);
       } else if (k === 'withdrawWait') {
-        const m = typeof v === 'string' ? /^(\d+(?:\.\d+)?)(ms|s|m)$/.exec(v.trim()) : null;
-        const ms = m ? Number(m[1]) * (m[2] === 'm' ? 60_000 : m[2] === 's' ? 1000 : 1) : undefined;
+        const ms = typeof v === 'string' && /^\d+(?:\.\d+)?(?:ms|s|m)$/.test(v.trim()) ? parseDuration(v) : undefined;
         if (ms === undefined || ms > 60000) fail(p, 'must be <n>ms, <n>s or <n>m, from 0s to 60s');
         else options.withdrawWait = ms;
       } else {

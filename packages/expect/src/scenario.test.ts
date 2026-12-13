@@ -653,6 +653,7 @@ describe('options.withdrawWait needs a unit', () => {
     expect(parseScenario(text(v)).options).toEqual({ withdrawWait: ms });
   });
   test('other duration options still read a bare number as milliseconds', () => {
-    expect(parseScenario('start: /\noptions:\n  consentTimeout: 3000\n  graceWindow: 500\n').options).toEqual({ consentTimeout: 3000, graceWindow: 500 });
+    expect(parseScenario('start: /\noptions:\n  consentTimeout: 3000\n  graceWindow: 500\n  optionalTimeout: 200\n').options).toEqual({ consentTimeout: 3000, graceWindow: 500, optionalTimeout: 200 });
+    expect(parseScenario('start: /\nsteps:\n  - wait: 500\n').steps.map((s) => [s.kind, s.value])).toEqual([['wait', 500]]);
   });
 });
