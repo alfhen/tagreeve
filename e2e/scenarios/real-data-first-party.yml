@@ -1,0 +1,4 @@
+start: /real-data-first-party
+steps:
+  - wait: 3s
+options: { seed: 1, allowUnknownDestination: true }

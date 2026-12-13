@@ -262,6 +262,7 @@ Two plain pages that load `assets/banner.js`. They need no network.
 
 | Page | Switches | What it sends or does | Consent step |
 | --- | --- | --- | --- |
+| `/real-data-first-party` | none | Loads neither `site.js` nor `banner.js`. After 0.5 s it POSTs the JSON body `{"page_url":"<fake 64 hex hash>"}` to `/real-data-first-party/collect` on the shop and loads an image at `thirdPartyUrl/real-data-first-party/pixel.gif?hx=<same hash>`. The hash is not the run identity's. | None. |
 | `/click-id-handover` | `?mode=same` | Loads neither `site.js` nor `banner.js`, and has no banner. Sends one GA4 `page_view` image hit for tag `G-PWTEST0001` with a fake `gclid`, and embeds `/click-id-handover-frame`, which sends the same hit with a different fake `gclid`. `mode=same` gives the frame the value of the page. | None. |
 | `/click-id-handover-frame` | `?gclid=<value>` | The frame of `/click-id-handover`. Sends a GA4 `page_view` hit with the `gclid` of its own query. | None. |
 | `/click-id-relay` | none | Reads `gclid` from the URL and writes it to the first-party cookie `_pw_click`. Sets `_pw_other=TEST-NOCANARY-0001`, which is not a canary. Sends a GA4 `page_view` for `G-PWTEST0001` whose `dl` is the page URL, once, after the consent answer (accept or reject). | Accept or reject. |
