@@ -311,7 +311,7 @@ const MAX_PAUSE_MS = 600_000;
 
 function parsePause(text: string): { ms: number; text: string } {
   const ms = /^\d+(?:\.\d+)?(?:ms|s|m)$/.test(text) ? parseDuration(text) : undefined;
-  if (ms === undefined || ms > MAX_PAUSE_MS) throw new UsageError(`--pause takes <n>ms, <n>s or <n>m, from 0 to 10m, got "${text}"`, 'suite');
+  if (ms === undefined || ms > MAX_PAUSE_MS) throw new UsageError(`--pause takes <n>ms, <n>s or <n>m, from 0s to 10m, got "${text}"`, 'suite');
   return { ms, text };
 }
 
@@ -402,11 +402,26 @@ function markBareBaseline(argv: string[]): string[] {
   return argv.map((token, i) => (token === '--baseline' && (end < 0 || i < end) && (i === argv.length - 1 || argv[i + 1]!.startsWith('-')) ? `--baseline=${BARE_BASELINE}` : token));
 }
 
+/** parseArgs refuses `--pause -1s` as ambiguous. Join a negative number so parsePause gives the range message. Words after `--` are positional. */
+function joinNegativePause(argv: string[]): string[] {
+  const end = argv.indexOf('--');
+  const out: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!;
+    const next = argv[i + 1];
+    if (token === '--pause' && (end < 0 || i < end) && next !== undefined && /^-\d/.test(next)) {
+      out.push(`--pause=${next}`);
+      i++;
+    } else out.push(token);
+  }
+  return out;
+}
+
 function parseCommand(argv: string[]): Command {
   let parsed;
   try {
     parsed = parseArgs({
-      args: markBareBaseline(argv),
+      args: joinNegativePause(markBareBaseline(argv)),
       allowPositionals: true,
       options: OPTIONS,
     });
