@@ -106,6 +106,8 @@ Built-in checks run on every run. You do not write them:
 - `possibleRealData` fails if the record holds an email address, a phone number or a hash that does not belong to the fake identity. A hash is a fixed code made from a value, such as an email address. The message groups the findings by place and host, such as `hx at px.tracker.example x3`, and never prints a value. A group marked `(first party)` is on your own site's domain, so the value may come from the landing URL. See the [CLI page](../cli.md) for the rules.
 - `possibleRealDataPush` is a flag, not a check. A `dataLayer` push that holds an email, a phone number or a hash that is not from the fake identity gets it. It is a warning and never fails a run: the `possibleRealData` check does not count it and the exit code does not change.
 
+The HTML report shows a built-in check's status, note and evidence, but not its message. Read the message in the text summary or with `--json`.
+
 The [CLI page](../cli.md) lists the options that change these checks. One of them, `options.builtins`, sets a check to `warn`. The summary then shows `WARN` for it and the exit code stays 0.
 
 ## Identifier routes

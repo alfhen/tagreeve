@@ -1385,12 +1385,53 @@ describe('possibleRealData groups', () => {
     expect(listed).toContain('the URL at tracker.example x1 (first party)');
   });
 
-  test('does not mark a third party host, or a query parameter, as first party', () => {
-    for (const url of [`https://tracker.example/c/${sha}/p`, `https://sgtm.shop.example/c?hx=${sha}`]) {
-      const text = message([run, at(url)]);
-      expect(text).not.toContain('(first party)');
-      expect(text).not.toMatch(/landing URL/i);
-    }
+  test('does not mark a third party host as first party', () => {
+    const text = message([run, at(`https://tracker.example/c/${sha}/p`)]);
+    expect(text).not.toContain('(first party)');
+    expect(text).not.toMatch(/landing URL/i);
+  });
+
+  test('marks a first party query parameter and body field, and not the same on a third party host', () => {
+    const text = message([
+      run,
+      at(`https://shop.example/c?page_url=${sha}`),
+      at('https://shop.example/c', { method: 'POST', postData: JSON.stringify({ page_url: sha }), headers: { 'content-type': 'application/json' } } as never),
+    ]);
+    expect(text).toContain('page_url at shop.example x2 (first party)');
+    expect(text).toContain('. A value sent to a first-party host may come from the landing URL.');
+    expect(text?.endsWith('. A value sent to a first-party host may come from the landing URL.')).toBe(true);
+    expect(text).not.toContain('A value in a first-party URL');
+    expect(text).not.toContain(sha);
+  });
+
+  test('a single GET is marked on a first party host and not on a third party host', () => {
+    const first = message([run, at(`https://shop.example/c?page_url=${sha}`)]);
+    expect(first).toContain('page_url at shop.example x1 (first party)');
+    expect(first).toMatch(/landing URL/);
+    const third = message([run, at(`https://tracker.example/c?page_url=${sha}`)]);
+    expect(third).toContain('page_url at tracker.example x1');
+    expect(third).not.toContain('(first party)');
+    expect(third).not.toMatch(/landing URL/i);
+  });
+
+  test('says one more group in the singular', () => {
+    const hosts = (list: string[]) => message(list.map((h) => at(`https://${h}.tracker.example/p?hx=${sha}`)));
+    const six = hosts(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(six).toContain('; and 1 more group.');
+    expect(six).not.toContain('more groups');
+    expect(hosts(['a', 'b', 'c', 'd', 'e', 'f', 'g'])).toContain('; and 2 more groups.');
+  });
+
+  test('a message whose only marked group is hidden has no landing sentence', () => {
+    const records = ['a', 'b', 'c', 'd', 'e'].flatMap((h) => [at(`https://${h}.tracker.example/p?hx=${sha}`), at(`https://${h}.tracker.example/p?hx=${sha}`)]);
+    const shop = at(`https://shop.example/c?page_url=${sha}`);
+    expect(records.length + 1).toBe(11);
+    const text = message([run, ...records, shop]);
+    expect(text).toContain('found 11: ');
+    expect(text).toContain('; and 1 more group');
+    expect(text).not.toContain('page_url at shop.example');
+    expect(text).not.toContain('(first party)');
+    expect(text).not.toMatch(/landing URL/i);
   });
 
   test('decides first party on the raw host, not the masked one', () => {
@@ -1418,6 +1459,28 @@ describe('possibleRealData groups', () => {
     expect(both).toContain('the URL at sgtm.shop.example x2 (first party)');
   });
 
+  const field = (i: number, firstParty: boolean): Flag => ({ ...stored(i, firstParty), realData: { host: 'sgtm.shop.example', places: ['page_url'], firstParty } });
+
+  test('a named field group marks first party only when all its findings are', () => {
+    const both = message([field(0, true), field(1, true)], 'start: /', false);
+    expect(both).toContain('page_url at sgtm.shop.example x2 (first party)');
+    const mixedFlags = [field(0, true), field(1, false)];
+    expect(mixedFlags.filter((f) => f.realData!.firstParty)).toHaveLength(1);
+    expect(mixedFlags.filter((f) => !f.realData!.firstParty)).toHaveLength(1);
+    const mixed = message(mixedFlags, 'start: /', false);
+    expect(mixed).toContain('page_url at sgtm.shop.example x2');
+    expect(mixed).not.toContain('(first party)');
+    expect(mixed).not.toMatch(/landing URL/i);
+  });
+
+  test('the landing sentence appears once for several marked groups', () => {
+    const url = stored(0, true);
+    const text = message([url, field(1, true)], 'start: /', false);
+    expect(text).toContain('the URL at sgtm.shop.example x1 (first party)');
+    expect(text).toContain('page_url at sgtm.shop.example x1 (first party)');
+    expect(text?.split('may come from the landing URL').length).toBe(2);
+  });
+
   test('flags without realData are their own groups, shown with their detail', () => {
     const old = (i: number): Flag => ({ type: 'flag', id: `flg_PWOLD${i}` as Flag['id'], runId, kind: 'possibleRealData', recordIds: [`req_PWOLD${i}`], detail: `request req_PWOLD${i} carries 1 hash value(s) that are not from the run identity, in hx at old${i}.tracker.example` });
     const olds = [0, 1, 2, 3, 4, 5, 6].map(old);
@@ -1427,6 +1490,9 @@ describe('possibleRealData groups', () => {
     expect(result.message).toContain('in hx at old0.tracker.example');
     expect(result.message).toContain('and 2 more groups');
     expect(result.evidence).toEqual(olds.flatMap((f) => [f.id, ...f.recordIds]));
+    expect(olds.every((f) => !('realData' in f))).toBe(true);
+    expect(result.message).not.toContain('(first party)');
+    expect(result.message).not.toMatch(/landing URL/i);
     const fresh = { ...stored(0, false), realData: { host: 'new.tracker.example', places: ['hx'], firstParty: false } };
     const next = message([old(0), fresh, { ...fresh, id: 'flg_PWMIX9' }], 'start: /', false);
     expect(next).toContain('hx at new.tracker.example x2');
