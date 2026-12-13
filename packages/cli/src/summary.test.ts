@@ -856,6 +856,26 @@ describe('a not-judged note under a passing result', () => {
   });
 });
 
+test('the text summary prints a frame move as one line and counts the lines it shows, while the summary keeps both', () => {
+  const removed = 'dataLayer removed event add_to_cart [epoch undecided, frame embedded, kind object]';
+  const added = 'dataLayer new event add_to_cart [epoch undecided, frame main, kind object]';
+  const summarize = (warnings: string[]) => {
+    const s: Summary = { ...base, results: [] };
+    applyBaseline(s, { ...noDrift, warnings });
+    return { s, text: formatSummary(s) };
+  };
+  const { s, text } = summarize([removed, added]);
+  expect(text).toContain('  Warning: dataLayer moved event add_to_cart from frame embedded to main [epoch undecided]');
+  expect(text).not.toMatch(/removed event add_to_cart|new event add_to_cart/);
+  expect(text).toContain('Result: pass with 1 warning\n');
+  expect(JSON.parse(JSON.stringify(s)).baseline.warnings).toEqual([removed, added]);
+
+  const ambiguous = [removed, added, 'dataLayer new event add_to_cart [epoch undecided, frame unknown, kind object]'];
+  const both = summarize(ambiguous).text;
+  for (const line of ambiguous) expect(both).toContain(`  Warning: ${line}`);
+  expect(both).toContain('Result: pass with 3 warnings');
+});
+
 test('redactFlagDetail returns a vendorHostBlocked detail unchanged', () => {
   const several = 'bat.bing.com (microsoft-uet): 3 requests failed: 2 with net::ERR_CONNECTION_REFUSED, 1 with net::ERR_NAME_NOT_RESOLVED. A DNS or ad-block filter on this machine may block it.';
   const one = 'blocked.localhost (fixture-vendor): 1 request failed with net::ERR_CONNECTION_REFUSED. A DNS or ad-block filter on this machine may block it.';

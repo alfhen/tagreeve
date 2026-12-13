@@ -1,6 +1,7 @@
 import { guardFieldName, maskValuePath, OTHER_NAME, platformHostFor } from '@tagreeve/decoders';
 import { canaryPool, type FlagKind, type HitLinkMiss, type Result, type ResultNote, type RunRecords, type ServerContainerErrorClass, type Severity } from '@tagreeve/core';
 import { expectedTagsOf, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, hasNotJudgedNote, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
+import { foldFrameMoves } from './diff.ts';
 import { formatDefaultsLine, type DefaultUsed } from './defaults.ts';
 import { NOTE_TEXT } from './report/model.ts';
 
@@ -388,11 +389,11 @@ export function formatSummary(summary: Summary): string {
   if (summary.baseline) {
     const b = summary.baseline;
     lines.push(`Baseline: ${b.drift ? 'drift' : 'no drift'} (${b.added} added, ${b.removed} removed, ${b.countChanges} count changes)`);
-    for (const w of b.warnings) lines.push(`  Warning: ${w}`);
+    for (const w of foldFrameMoves(b.warnings)) lines.push(`  Warning: ${w}`);
     for (const c of b.changes) lines.push(`  ${c}`);
   }
   const failed = summary.results.filter((r) => !passesGate(r)).length;
-  const warned = summary.results.filter((r) => !r.pass && passesGate(r)).length + (summary.baseline?.warnings.length ?? 0);
+  const warned = summary.results.filter((r) => !r.pass && passesGate(r)).length + (summary.baseline ? foldFrameMoves(summary.baseline.warnings).length : 0);
   const warnings = warned > 0 ? ` with ${warned} warning${warned === 1 ? '' : 's'}` : '';
   if (failed === 0 && summary.baseline?.drift) lines.push(`Result: fail (baseline drift)${warnings}`);
   else lines.push(failed === 0 ? `Result: pass${warnings}` :`Result: fail (${failed} of ${summary.results.length})${warnings}`);

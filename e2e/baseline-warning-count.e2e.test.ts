@@ -18,7 +18,7 @@ function save(runPath: string, out: string): Promise<number> {
   });
 }
 
-test('the Result line counts the results at warn plus the baseline warnings', async () => {
+test('the Result line counts the results at warn plus the baseline warning lines it shows', async () => {
   const a = await run('datalayer-build-a');
   expect(a.code).toBe(0);
   const baselinePath = join(outDir, 'warning-count-baseline.json');
@@ -30,7 +30,8 @@ test('the Result line counts the results at warn plus the baseline warnings', as
   const baselineWarnings = summary.baseline!.warnings;
   expect(baselineWarnings.some((w) => w.startsWith('dataLayer'))).toBe(true);
   const resultWarnings = summary.results.filter((r) => !r.pass && r.severity === 'warn').length;
-  const count = resultWarnings + baselineWarnings.length;
+  // The add_to_cart frame move is two lines in --json and one line in text.
+  const count = resultWarnings + baselineWarnings.length - 1;
 
   const text = await runCli(['run', scenario('datalayer-build-b'), '--site', site.url, '--out', outDir, '--baseline', baselinePath]);
   expect(text.code).toBe(0);

@@ -7,6 +7,7 @@ import { GtmOverrideError, hasHandoff, hasPayment, normalizeHost, parseTestGtmOr
 import { UsageError, type Network, type SuiteArgs } from './args.ts';
 import { baselineFileName, BaselineError, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
 import { DEFAULT_BASELINES, DEFAULT_STORES, defaultScenarioDir, defaultStores, resolveAutoconsentRules, resolveTrackerList, formatDefaultsLine, type DefaultUsed } from './defaults.ts';
+import { foldFrameMoves, parseFrameMove } from './diff.ts';
 import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
@@ -374,15 +375,23 @@ const PATH_WARNINGS = [
   ['dataLayer type change ', 'type change'],
 ] as const;
 
-/** Text mode folds the per-path dataLayer warnings of a cell into one line of counts. `--json` keeps every line. */
+/** Text mode folds the per-path and frame-move dataLayer warnings of a cell into lines of counts. `--json` keeps every line. */
 function foldPathWarnings(warnings: string[]): string[] {
   const counts = PATH_WARNINGS.map(() => 0);
-  const rest = warnings.filter((w) => {
+  const frames = new Map<string, number>();
+  const rest = foldFrameMoves(warnings).filter((w) => {
+    const move = parseFrameMove(w);
+    if (move) {
+      const pair = `${move.from} to ${move.to}`;
+      frames.set(pair, (frames.get(pair) ?? 0) + 1);
+      return false;
+    }
     const i = PATH_WARNINGS.findIndex(([prefix]) => w.startsWith(prefix));
     if (i >= 0) counts[i]!++;
     return i < 0;
   });
   const parts = PATH_WARNINGS.flatMap(([, label], i) => (counts[i]! > 0 ? [`${counts[i]} ${label}${label === 'type change' && counts[i] !== 1 ? 's' : ''}`] : []));
+  if (frames.size > 0) rest.push(`dataLayer events moved frame: ${[...frames].map(([pair, n]) => `${n} from ${pair}`).join(', ')}. Run with --json for the events.`);
   return parts.length > 0 ? [...rest, `dataLayer paths changed: ${parts.join(', ')}. Run with --json for the paths.`] : rest;
 }
 
