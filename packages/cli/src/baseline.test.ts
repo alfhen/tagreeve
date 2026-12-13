@@ -688,3 +688,30 @@ test('a --by-page baseline key keeps the raw non-URL page, query included', () =
   expect(withPage('/products/1?gclid=TEST-x')).toBe('/products/1?gclid=TEST-x');
   expect(withPage('products/1?gclid=TEST-x')).toBe('products/1?gclid=TEST-x');
 });
+
+test('baseline save warns about a vendorHostBlocked flag, writes the file and exits 0', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const record = join(root, 'run.jsonl');
+  const output = join(root, 'out', 'b.json');
+  const records = makeRun(['page_view']);
+  const detail = 'blocked.localhost (fixture-vendor): 1 request failed with net::ERR_CONNECTION_REFUSED. A DNS or ad-block filter on this machine may block it.';
+  const flag = { type: 'flag', id: newId('flag'), runId: records.run.id, kind: 'vendorHostBlocked', recordIds: [newId('request')], detail };
+  await writeFile(record, [records.run, ...records.consentEpochs, ...records.hits, flag].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const stderr: string[] = [];
+  const code = await baselineCommand({ command: 'baseline', input: record, output, byPage: false }, { stdout: () => undefined, stderr: (t) => void stderr.push(t) });
+  expect(code).toBe(0);
+  expect((await readFile(output, 'utf8')).length).toBeGreaterThan(0);
+  const text = stderr.join('');
+  expect(text).toContain(`Warning: ${detail}\n`);
+  expect(text).toMatch(/baseline saves those hits as missing/);
+});
+
+test('baseline save of a record without the flag prints no warning', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const record = join(root, 'run.jsonl');
+  const records = makeRun(['page_view']);
+  await writeFile(record, [records.run, ...records.consentEpochs, ...records.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const stderr: string[] = [];
+  await baselineCommand({ command: 'baseline', input: record, output: join(root, 'b.json'), byPage: false }, { stdout: () => undefined, stderr: (t) => void stderr.push(t) });
+  expect(stderr.join('')).toBe('');
+});

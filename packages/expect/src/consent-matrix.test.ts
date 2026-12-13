@@ -46,7 +46,7 @@ describe('withConsent', () => {
   });
 
   test('withdrawWait 0 waits 0', () => {
-    const s = parseScenario('start: /\noptions:\n  withdrawWith: .x\n  withdrawWait: 0\nsteps:\n  - consent: accept\n');
+    const s = parseScenario('start: /\noptions:\n  withdrawWith: .x\n  withdrawWait: 0s\nsteps:\n  - consent: accept\n');
     expect(withConsent(s, 'withdraw').steps[1]).toMatchObject({ kind: 'wait', value: 0 });
   });
 

@@ -68,7 +68,7 @@ interface RealDataFinding {
 
 /** Groups findings by place and host. A finding with several places counts once in each. A finding without `data` is its own group. */
 function groupRealData(findings: readonly RealDataFinding[]): Array<{ text: string; count: number; firstParty: boolean }> {
-  const groups = new Map<string, { count: number; firstParty: boolean; place?: string }>();
+  const groups = new Map<string, { count: number; firstParty: boolean }>();
   for (const { detail, data } of findings) {
     if (!data) {
       groups.set(`\0${groups.size}:${detail}`, { count: 1, firstParty: false });
@@ -76,7 +76,7 @@ function groupRealData(findings: readonly RealDataFinding[]): Array<{ text: stri
     }
     for (const place of data.places) {
       const key = data.host ? `${place} at ${data.host}` : place;
-      const g = groups.get(key) ?? { count: 0, firstParty: true, place };
+      const g = groups.get(key) ?? { count: 0, firstParty: true };
       g.count += 1;
       g.firstParty &&= data.firstParty;
       groups.set(key, g);
@@ -85,7 +85,7 @@ function groupRealData(findings: readonly RealDataFinding[]): Array<{ text: stri
   return [...groups]
     .map(([key, g]) => {
       const legacy = key.startsWith('\0');
-      const marked = !legacy && g.firstParty && g.place === 'the URL';
+      const marked = !legacy && g.firstParty;
       return { text: legacy ? key.slice(key.indexOf(':') + 1) : `${key} x${g.count}${marked ? ' (first party)' : ''}`, count: g.count, firstParty: marked };
     })
     .sort((a, b) => b.count - a.count || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0));
@@ -1286,8 +1286,8 @@ function builtInChecks(
   const groups = groupRealData(findings);
   const shownGroups = groups.slice(0, MAX_LISTED);
   const shown = shownGroups.map((g) => g.text).join('; ');
-  const more = groups.length > MAX_LISTED ? `; and ${groups.length - MAX_LISTED} more groups` : '';
-  const landing = shownGroups.some((g) => g.firstParty) ? ' A value in a first-party URL may come from the landing URL.' : '';
+  const more = groups.length > MAX_LISTED ? `; and ${groups.length - MAX_LISTED} more group${groups.length - MAX_LISTED === 1 ? '' : 's'}` : '';
+  const landing = shownGroups.some((g) => g.firstParty) ? ' A value sent to a first-party host may come from the landing URL.' : '';
   const problems = findings;
   if (!ctx.identity && real.length === 0) {
     add(

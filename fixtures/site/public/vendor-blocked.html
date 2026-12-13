@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vendor host blocked</title>
+</head>
+<body>
+<h1>Vendor host blocked</h1>
+<p>Loads a script from <code>http://blocked.localhost:&lt;port&gt;/lib.js?v=1</code>, with the port from the page query. A test closes that loopback port first, so the load fails with <code>net::ERR_CONNECTION_REFUSED</code> and sends no data.</p>
+<script>
+(function () {
+  var port = new URLSearchParams(location.search).get('port') || '1';
+  var el = document.createElement('script');
+  el.src = 'http://blocked.localhost:' + port + '/lib.js?v=1';
+  el.onerror = function () {};
+  document.head.appendChild(el);
+})();
+</script>
+</body>
+</html>

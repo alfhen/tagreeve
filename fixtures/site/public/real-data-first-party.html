@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Real data, first party</title>
+<script src="/fixture-config.js"></script>
+</head>
+<body>
+<h1>Real data, first party</h1>
+<p>Sends a made-up hash that is not the run identity's: in a JSON body field to the shop itself, and in the query of an image from a third-party host.</p>
+<script>
+(function () {
+  var cfg = window.__PW_FIXTURE;
+  var hash = '5b1c7e9a3d5f7b9d1e3a5c7f9b1d3e5a7c9f1b3d5e7a9c1f3b5d7e9a1c3f5b7d';
+  setTimeout(function () {
+    fetch('/real-data-first-party/collect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page_url: hash }) });
+    new Image().src = cfg.thirdPartyUrl + '/real-data-first-party/pixel.gif?hx=' + hash;
+  }, 500);
+})();
+</script>
+</body>
+</html>

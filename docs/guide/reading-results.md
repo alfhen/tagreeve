@@ -106,6 +106,8 @@ Built-in checks run on every run. You do not write them:
 - `possibleRealData` fails if the record holds an email address, a phone number or a hash that does not belong to the fake identity. A hash is a fixed code made from a value, such as an email address. The message groups the findings by place and host, such as `hx at px.tracker.example x3`, and never prints a value. A group marked `(first party)` is on your own site's domain, so the value may come from the landing URL. See the [CLI page](../cli.md) for the rules.
 - `possibleRealDataPush` is a flag, not a check. A `dataLayer` push that holds an email, a phone number or a hash that is not from the fake identity gets it. It is a warning and never fails a run: the `possibleRealData` check does not count it and the exit code does not change.
 
+The HTML report shows a built-in check's status, note and evidence, but not its message. Read the message in the text summary or with `--json`.
+
 The [CLI page](../cli.md) lists the options that change these checks. One of them, `options.builtins`, sets a check to `warn`. The summary then shows `WARN` for it and the exit code stays 0.
 
 ## Identifier routes
@@ -158,3 +160,15 @@ Here is what the lines mean:
 - `count 2 -> 3` means run A had two hits in this group and run B had three. Tagreeve pairs the hits in time order, so with different counts it may pair the wrong hits. Check such a group by hand.
 
 The diff groups hits by epoch, vendor and event. A changed hit is a paired hit whose consent values differ, or where an ID is present in one run and missing in the other. The command exits 0 even when the runs differ. The exit code of each `run` tells you whether its expectations passed. Options like `--by-page` are in the [CLI page](../cli.md).
+
+## A vendor's hits are missing on one machine
+
+The text summary lists a `vendorHostBlocked` flag under `Flags` when the browser could not reach a vendor host. The detail names the host, the vendor, and the error codes. For example, `net::ERR_CONNECTION_REFUSED` or `net::ERR_NAME_NOT_RESOLVED`.
+
+- If one vendor's hits are missing on one machine only, look for a `vendorHostBlocked` flag first.
+- A DNS filter on that machine may block the host.
+- A hosts file entry may send the host to a dead address.
+- An ad blocker may refuse the request.
+- Tagreeve reads only the error code, so it cannot say which of these it is.
+- A blocked `www.googletagmanager.com` stops the whole container, so every tag in it goes missing, not one vendor.
+- Run again on a machine without the filter, or allow the host, before you save a baseline. `baseline save` warns about the flag, because the baseline would save those hits as missing and a later run would show them as drift.

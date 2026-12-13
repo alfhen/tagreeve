@@ -24,6 +24,7 @@ const publicDir = new URL('../public/', import.meta.url);
 
 const pages: Record<string, string> = {
   '/': 'index.html',
+  '/real-data-first-party': 'real-data-first-party.html',
   '/products/fake-tee': 'product.html',
   '/collections/all': 'collection.html',
   '/cart': 'cart.html',
@@ -127,6 +128,7 @@ const pages: Record<string, string> = {
   '/plain/product': 'plain/product.html',
   '/plain/checkout': 'plain/checkout.html',
   '/plain/thank-you': 'plain/thank-you.html',
+  '/vendor-blocked': 'vendor-blocked.html',
 };
 
 const containerPixelPath = '/web-pixels@0.0.0-fixture/sandbox/container/';

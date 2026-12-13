@@ -231,7 +231,7 @@ const URL_PARTS = /^(?:(?:([a-z][a-z0-9+.-]*:)?\/\/)([^/?#]*))?([^?#]*)(?:\?([^#
 // The URL runs to the end of the detail, so a space inside it does not end it.
 const RECEIVED_PAGE = /^(\S+ received )(.+)( as the page)$/s;
 // A kind not listed here is masked by default, so a new kind cannot leak a URL at the end of its detail.
-const PROSE_KINDS = new Set(['possibleRealData', 'possibleRealDataPush', 'unloadGap', 'netLogUnreadable', 'serverContainerFailed', 'dataLayerReassigned', 'dataLayerNotHooked', 'dataLayerIncomplete', 'identifierRoute', 'canarySearch']);
+const PROSE_KINDS = new Set(['possibleRealData', 'possibleRealDataPush', 'unloadGap', 'netLogUnreadable', 'serverContainerFailed', 'dataLayerReassigned', 'dataLayerNotHooked', 'dataLayerIncomplete', 'identifierRoute', 'canarySearch', 'vendorHostBlocked']);
 const URL_AT_END = /^(.*?(?:\b[A-Z]+ |: ))((?:[a-z][a-z0-9+.-]*:)?\/\/.*|\/.*)$/s;
 
 // A raw name is checked, so a decoded `&`, `=`, `?` or space cannot break the shape. A bare item may be a value.

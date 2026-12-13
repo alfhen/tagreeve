@@ -591,6 +591,9 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
           },
           io,
         );
+        for (const f of outcome.summary?.flags ?? []) {
+          if (f.kind === 'vendorHostBlocked') io.stderr(`Warning: ${cellName(cell)}: ${f.detail}\n`);
+        }
         let status = statusOf(outcome);
         let failed = failedOf(outcome, status);
         let exitCode = outcome.code;
