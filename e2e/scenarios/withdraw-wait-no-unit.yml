@@ -1,0 +1,4 @@
+start: /products/fake-tee
+steps:
+  - consent: accept
+options: { seed: 1, withdrawWith: "#pw-cookie-settings", withdrawWait: 3 }

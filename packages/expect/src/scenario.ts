@@ -413,6 +413,10 @@ export function parseOptions(raw: unknown, path: Path, fail: (path: Path, messag
       } else if (k === 'identifierRouteAllow') {
         if (isHostList(v)) options.identifierRouteAllow = v;
         else fail(p, `must be a list of hosts${HOST_HINT}`);
+      } else if (k === 'withdrawWait') {
+        const ms = typeof v === 'string' && /^\d+(?:\.\d+)?(?:ms|s|m)$/.test(v.trim()) ? parseDuration(v) : undefined;
+        if (ms === undefined || ms > 60000) fail(p, 'must be <n>ms, <n>s or <n>m, from 0s to 60s');
+        else options.withdrawWait = ms;
       } else {
         const ms = durationAt(v, p, fail);
         if (ms === undefined) continue;
@@ -420,9 +424,6 @@ export function parseOptions(raw: unknown, path: Path, fail: (path: Path, messag
         else if (k === 'optionalTimeout') {
           if (ms < 100 || ms > 30000) fail(p, 'must be from 100ms to 30s');
           else options.optionalTimeout = ms;
-        } else if (k === 'withdrawWait') {
-          if (ms < 0 || ms > 60000) fail(p, 'must be from 0 to 60s');
-          else options.withdrawWait = ms;
         } else options.graceWindow = ms;
       }
     }

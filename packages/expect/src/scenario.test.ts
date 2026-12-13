@@ -629,12 +629,31 @@ describe('identifierRouteAllow', () => {
   });
 });
 
-test('options.withdrawWait is a duration from 0 to 60s', () => {
-  const at = (v: string) => parseScenario(`start: /\noptions:\n  withdrawWait: ${v}\n`).options;
-  expect(at('4s')).toEqual({ withdrawWait: 4000 });
-  expect(at('0')).toEqual({ withdrawWait: 0 });
-  expect(at('60s')).toEqual({ withdrawWait: 60000 });
-  expect(() => at('61s')).toThrow(/options\.withdrawWait: must be from 0 to 60s/);
-  expect(() => at('60001ms')).toThrow(/must be from 0 to 60s/);
-  expect(() => at('abc')).toThrow(/options\.withdrawWait: must be a duration/);
+const WITHDRAW_WAIT_MESSAGE = 'line 3: options.withdrawWait: must be <n>ms, <n>s or <n>m, from 0s to 60s';
+
+describe('options.withdrawWait needs a unit', () => {
+  const text = (v: string) => `start: /\noptions:\n  withdrawWait: ${v}\n`;
+  const issuesOf = (v: string) => {
+    try {
+      parseScenario(text(v));
+    } catch (e) {
+      return (e as ScenarioError).issues;
+    }
+    throw new Error('no error');
+  };
+  test.each(['3', '"3"', '0'])('%s has no unit and is refused', (v) => {
+    expect(text(v)).toContain(`withdrawWait: ${v}\n`);
+    expect(issuesOf(v)).toEqual([WITHDRAW_WAIT_MESSAGE]);
+  });
+  test.each(['61s', '60001ms', '2m', 'abc', '-1s', '3 s'])('%s gives one issue with the same message', (v) => {
+    expect(text(v)).toContain(`withdrawWait: ${v}\n`);
+    expect(issuesOf(v)).toEqual([WITHDRAW_WAIT_MESSAGE]);
+  });
+  test.each([['3s', 3000], ['0s', 0], ['60s', 60000], ['500ms', 500], ['60000ms', 60000], ['1m', 60000]] as const)('%s gives %d', (v, ms) => {
+    expect(parseScenario(text(v)).options).toEqual({ withdrawWait: ms });
+  });
+  test('other duration options still read a bare number as milliseconds', () => {
+    expect(parseScenario('start: /\noptions:\n  consentTimeout: 3000\n  graceWindow: 500\n  optionalTimeout: 200\n').options).toEqual({ consentTimeout: 3000, graceWindow: 500, optionalTimeout: 200 });
+    expect(parseScenario('start: /\nsteps:\n  - wait: 500\n').steps.map((s) => [s.kind, s.value])).toEqual([['wait', 500]]);
+  });
 });
