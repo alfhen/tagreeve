@@ -219,6 +219,9 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
   if (records.truncatedAtLine) {
     io.stderr(`Warning: ${args.input} is truncated at line ${records.truncatedAtLine}. The baseline lacks the later records.\n`);
   }
+  const blocked = records.flags.filter((f) => f.kind === 'vendorHostBlocked');
+  for (const f of blocked) io.stderr(`Warning: ${f.detail}\n`);
+  if (blocked.length > 0) io.stderr('The baseline saves those hits as missing. Run again where the hosts are reachable before you save it.\n');
   const baseline = buildBaseline(records, args.byPage);
   let output = args.output;
   if (output === undefined) {

@@ -128,6 +128,7 @@ const pages: Record<string, string> = {
   '/plain/product': 'plain/product.html',
   '/plain/checkout': 'plain/checkout.html',
   '/plain/thank-you': 'plain/thank-you.html',
+  '/vendor-blocked': 'vendor-blocked.html',
 };
 
 const containerPixelPath = '/web-pixels@0.0.0-fixture/sandbox/container/';

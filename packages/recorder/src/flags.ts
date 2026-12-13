@@ -1,5 +1,5 @@
 import { globToRegExp, newId, type DataLayerEvent, type Flag, type Hit, type Id, type Identity, type NetworkMode, type Request, type Response } from '@tagreeve/core';
-import { decoders, ga4EventName, guardFieldName, isCollectionEndpoint, isValueSegment, OTHER_NAME, isSandboxPageUrl, platformHostFor, trackerList, type TrackerEntry } from '@tagreeve/decoders';
+import { decoders, ga4EventName, guardFieldName, isCollectionEndpoint, isValueSegment, OTHER_NAME, isSandboxPageUrl, platformHostFor, trackerList, vendorsOfHost, type TrackerEntry } from '@tagreeve/decoders';
 import { findForeignData, isFirstPartyHost } from '@tagreeve/expect';
 import { isKnownVendorCollection } from './stub.ts';
 
@@ -118,6 +118,37 @@ export function buildFlags({ runId, networkMode, siteUrl, firstPartyHosts, track
       const realData = { ...(leak.host === undefined ? {} : { host: leak.host }), places: leak.places, firstParty: leak.firstParty };
       flags.push(flag(runId, 'possibleRealData', leak.evidence, leak.detail, realData));
     }
+  }
+  flags.push(...vendorHostBlockedFlags(runId, requests, trackers));
+  return flags;
+}
+
+const BLOCKED_CODES = new Set(['net::ERR_CONNECTION_REFUSED', 'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_ADDRESS_INVALID', 'net::ERR_BLOCKED_BY_CLIENT']);
+
+function codeCounts(counts: ReadonlyMap<string, number>): string {
+  const parts = [...counts].sort((a, b) => b[1] - a[1]);
+  if (parts.length === 1) return `${parts[0]![1] === 1 ? '1 request' : `${parts[0]![1]} requests`} failed with ${parts[0]![0]}`;
+  const total = parts.reduce((sum, [, n]) => sum + n, 0);
+  return `${total} requests failed: ${parts.map(([code, n]) => `${n} with ${code}`).join(', ')}`;
+}
+
+/** One flag per vendor host that the browser could not reach. The detail names no path, query or URL. A server container call is answered by the proxy, so it is never counted. */
+function vendorHostBlockedFlags(runId: Id<'run'>, requests: readonly Request[], trackers: readonly TrackerEntry[]): Flag[] {
+  const byHost = new Map<string, { ids: string[]; codes: Map<string, number> }>();
+  for (const req of requests) {
+    if (req.captured === 'serverContainer' || req.outcome !== 'failed' || !req.failure || !BLOCKED_CODES.has(req.failure)) continue;
+    const host = parse(req.url)?.hostname.toLowerCase();
+    if (!host) continue;
+    const entry = byHost.get(host) ?? { ids: [] as string[], codes: new Map<string, number>() };
+    entry.ids.push(req.id);
+    entry.codes.set(req.failure, (entry.codes.get(req.failure) ?? 0) + 1);
+    byHost.set(host, entry);
+  }
+  const flags: Flag[] = [];
+  for (const [host, { ids, codes }] of byHost) {
+    const vendors = vendorsOfHost(host, trackers);
+    if (vendors.length === 0) continue;
+    flags.push(flag(runId, 'vendorHostBlocked', ids, `${host} (${vendors.join(', ')}): ${codeCounts(codes)}. A DNS or ad-block filter on this machine may block it.`));
   }
   return flags;
 }
