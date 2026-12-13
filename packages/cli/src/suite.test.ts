@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { newId, RunWriter, type Run } from '@tagreeve/core';
 import { readRun } from '@tagreeve/core';
 import { createFakeDocker } from '../../recorder/src/server-container/fake-docker.test-helper.ts';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { UsageError, type SuiteArgs } from './args.ts';
 import { main } from './main.ts';
 import { labelRecord, type RunOutcome, type RunSpec } from './run.ts';
@@ -1636,4 +1636,76 @@ test('suite.json does not record the pause', async () => {
   expect(JSON.stringify(paused.rest)).not.toMatch(/pause/i);
   expect(paused.rest.suiteSchemaVersion).toBe(3);
   expect(paused.rest).toEqual(plain.rest);
+});
+
+describe('suite --baseline frame moves', () => {
+  const state = { analytics: 'denied', ads: 'denied', adUserData: 'denied', adPersonalization: 'denied' };
+  const names = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}_${i + 1}`);
+
+  async function frameRecord(root: string, name: string): Promise<string> {
+    const runId = newId('run');
+    const run = { type: 'run', id: runId, recordSchemaVersion: 5, scenario: name, site: 'https://shop.example.com', startedAt: 0, variant: 'published' };
+    const epoch = (label: string, startT: number, endT: number | null) => ({ type: 'consentEpoch', id: newId('consentEpoch'), runId, startT, endT, source: 'test', label, state });
+    const push = (event: string, t: number, frame?: { main: boolean; n: number }) => ({
+      type: 'dataLayerEvent', id: newId('dataLayerEvent'), runId, stepId: null, t, event, gtmUniqueEventId: null, args: [{ event }], isConsentCommand: false, ...(frame ? { frame } : {}),
+    });
+    const pushes = [
+      ...names('ev_main', 19).map((e, i) => push(e, i, { main: true, n: 0 })),
+      ...names('ev_unknown', 2).map((e, i) => push(e, 30 + i)),
+      push('purchase', 150, { main: true, n: 0 }),
+      push('view_item', 40, { main: true, n: 0 }),
+    ];
+    const path = join(root, `${name}.jsonl`);
+    await writeFile(path, [run, epoch('undecided', 0, 100), epoch('granted', 100, null), ...pushes].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    return path;
+  }
+
+  const group = (event: string, epoch: string, frame: string, paths = ['event']) => ({ epoch, event, kind: 'object', frame, paths: paths.map((path) => ({ path, types: ['string'] })) });
+
+  async function runFrameSuite(json: boolean) {
+    const { dir, out } = await workDir({ 'a.yml': VALID });
+    const folder = join(dir, '..', 'baselines');
+    const record = await frameRecord(await mkdtemp(join(tmpdir(), 'pw-frame-rec-')), 'a');
+    const baseline = buildBaseline(await readRun(record), false);
+    baseline.dataLayer = [
+      ...names('ev_main', 19).map((e) => group(e, 'undecided', 'embedded')),
+      ...names('ev_unknown', 2).map((e) => group(e, 'undecided', 'main')),
+      group('purchase', 'undecided', 'main'),
+      group('view_item', 'undecided', 'main', ['event', 'extra']),
+    ] as never;
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, 'a.json'), JSON.stringify(baseline));
+    const rec = recorder(async (spec) => ({ ...pass, path: await frameRecord(spec.out, spec.scenarioName) }));
+    const c = capture();
+    const code = await suiteCommand(args(dir, out, { baseline: folder, json }), c.io, rec);
+    const manifest = JSON.parse(await readFile(join(out, (await readdir(out))[0]!, 'suite.json'), 'utf8')) as SuiteManifest;
+    return { code, c, manifest };
+  }
+
+  test('text mode counts the frame moves of a cell in one line and --json keeps every line', async () => {
+    const json = await runFrameSuite(true);
+    const text = await runFrameSuite(false);
+    const warningLines = (c: ReturnType<typeof capture>) => c.err().split('\n').filter((l) => l.startsWith('Warning: '));
+
+    const jsonWarnings = warningLines(json.c);
+    expect(jsonWarnings.filter((l) => l.includes('dataLayer removed event'))).toHaveLength(21);
+    expect(jsonWarnings.filter((l) => l.includes('dataLayer new event'))).toHaveLength(21);
+    expect(jsonWarnings.filter((l) => l.includes('dataLayer moved event purchase from epoch undecided to granted [frame main]'))).toHaveLength(1);
+    expect(jsonWarnings.some((l) => l.includes('events moved frame'))).toBe(false);
+
+    const warnings = warningLines(text.c);
+    const folded = warnings.filter((l) => l.startsWith('Warning: a published: dataLayer events moved frame: '));
+    expect(folded).toHaveLength(1);
+    expect(folded[0]).toContain('19 from embedded to main');
+    expect(folded[0]).toContain('2 from main to unknown');
+    expect(folded[0]).not.toContain('ev_');
+    expect(warnings.filter((l) => l.includes('dataLayer moved event purchase from epoch undecided to granted [frame main]'))).toHaveLength(1);
+    expect(warnings.filter((l) => l.includes('dataLayer paths changed'))).toHaveLength(1);
+    expect(warnings.some((l) => l.includes('dataLayer removed event') || l.includes('dataLayer new event') || /moved event .* from frame/.test(l))).toBe(false);
+
+    expect(text.code).toBe(json.code);
+    expect(text.manifest.suiteSchemaVersion).toBe(3);
+    expect(text.manifest.cells[0]!.baseline).toEqual(json.manifest.cells[0]!.baseline);
+    expect(text.manifest.cells[0]!.status).toBe(json.manifest.cells[0]!.status);
+  });
 });

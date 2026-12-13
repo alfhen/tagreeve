@@ -6,7 +6,7 @@ import { diffPushes, diffRuns, type DiffResult, type PushGroup } from '@tagreeve
 import { describe, expect, test } from 'vitest';
 import { parseCli, UsageError } from './args.ts';
 import { buildBaseline, compareBaseline } from './baseline.ts';
-import { describePushDiff, flagChangeLabel, formatDiff } from './diff.ts';
+import { describePushDiff, flagChangeLabel, foldFrameMoves, formatDiff } from './diff.ts';
 import { main } from './main.ts';
 
 const empty: DiffResult = { warnings: [], added: [], removed: [], changed: [], countMismatches: [], flags: [] };
@@ -331,5 +331,45 @@ describe('page shown by diff', () => {
     expect(text).toContain('page (other)');
     expect(text).not.toContain('TEST-');
     expect(text).not.toContain('recorded as');
+  });
+});
+
+describe('foldFrameMoves', () => {
+  const removed = 'dataLayer removed event add_to_cart [epoch undecided, frame embedded, kind object]';
+  const added = 'dataLayer new event add_to_cart [epoch undecided, frame main, kind object]';
+  const moved = 'dataLayer moved event add_to_cart from frame embedded to main [epoch undecided]';
+
+  test('folds a removed and a new line that differ only in frame, with or without a kind', () => {
+    expect(foldFrameMoves([removed, added])).toEqual([moved]);
+    expect(foldFrameMoves([removed.replace(', kind object', ''), added.replace(', kind object', '')])).toEqual([moved]);
+  });
+
+  test('puts the moved line where the removed line was and keeps the order of the rest', () => {
+    const path = 'dataLayer missing path ecommerce.value (number) in purchase [epoch undecided, frame main, kind object]';
+    const other = 'dataLayer new event (other) [epoch undecided, frame main, kind object]';
+    expect(foldFrameMoves([removed, path, added, other])).toEqual([moved, path, other]);
+  });
+
+  test.each([
+    ['the event name differs', (l: string[]) => [l[0]!, l[1]!.replace('add_to_cart', 'view_item')], 'view_item'],
+    ['the epoch differs', (l: string[]) => [l[0]!, l[1]!.replace('epoch undecided', 'epoch granted')], 'epoch granted'],
+    ['the push kind differs', (l: string[]) => [l[0]!, l[1]!.replace('kind object', 'kind gtag')], 'kind gtag'],
+    ['a kind is on one side only', (l: string[]) => [l[0]!.replace(', kind object', ''), l[1]!], 'frame main, kind object'],
+    ['the frame is the same', (l: string[]) => [l[0]!, l[1]!.replace('frame main', 'frame embedded')], 'frame embedded'],
+    ['two new lines match one removed line', (l: string[]) => [...l, 'dataLayer new event add_to_cart [epoch undecided, frame unknown, kind object]'], 'frame unknown'],
+    ['two removed lines match one new line', (l: string[]) => [...l, 'dataLayer removed event add_to_cart [epoch undecided, frame unknown, kind object]'], 'frame unknown'],
+  ])('leaves the lines alone when %s', (_name, change, fragment) => {
+    const input = change([removed, added]);
+    expect(input.join('\n')).toContain(fragment);
+    const out = foldFrameMoves(input);
+    expect(out).toEqual(input);
+    expect(out.some((l) => l.startsWith('dataLayer moved event'))).toBe(false);
+  });
+
+  test('an event in two baseline frames and one run frame gives one removed line, which stays', () => {
+    const group = (frame: 'main' | 'embedded'): PushGroup => ({ epoch: 'undecided', event: 'add_to_cart', kind: 'object', frame, paths: [{ path: 'event', types: ['string'] }] });
+    const lines = describePushDiff(diffPushes([group('embedded'), group('main')], [group('main')])).map((l) => `dataLayer ${l}`);
+    expect(lines.filter((l) => l.startsWith('dataLayer removed event add_to_cart'))).toHaveLength(1);
+    expect(foldFrameMoves(lines)).toEqual(lines);
   });
 });

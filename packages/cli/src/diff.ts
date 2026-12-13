@@ -56,6 +56,38 @@ export function describePushDiff(d: PushDiff): string[] {
   ];
 }
 
+const FRAME_LINE = /^dataLayer (removed|new) event (.+) \[epoch ([^,\]]+), frame ([^,\]]+)(?:, kind ([^\]]+))?\]$/;
+
+/**
+ * Baseline text only. Pairs one removed and one new event line that differ only in frame into one moved line,
+ * where the removed line was. Stricter than `diff --across-frames`: an ambiguous pair stays two lines.
+ */
+export function foldFrameMoves(warnings: string[]): string[] {
+  const parsed = warnings.map((w) => {
+    const m = FRAME_LINE.exec(w);
+    return m ? { side: m[1]!, event: m[2]!, epoch: m[3]!, frame: m[4]!, key: JSON.stringify([m[2], m[3], m[5] ?? null]) } : undefined;
+  });
+  const groups = new Map<string, { removed: number[]; added: number[] }>();
+  parsed.forEach((p, i) => {
+    if (!p) return;
+    const g = groups.get(p.key) ?? { removed: [], added: [] };
+    (p.side === 'removed' ? g.removed : g.added).push(i);
+    groups.set(p.key, g);
+  });
+  const replace = new Map<number, string>();
+  const drop = new Set<number>();
+  for (const { removed, added } of groups.values()) {
+    if (removed.length !== 1 || added.length !== 1) continue;
+    const r = parsed[removed[0]!]!;
+    const a = parsed[added[0]!]!;
+    if (r.frame === a.frame) continue;
+    replace.set(removed[0]!, `dataLayer moved event ${r.event} from frame ${r.frame} to ${a.frame} [epoch ${r.epoch}]`);
+    drop.add(added[0]!);
+  }
+  if (replace.size === 0) return warnings;
+  return warnings.flatMap((w, i) => (drop.has(i) ? [] : [replace.get(i) ?? w]));
+}
+
 export function formatDiff(result: DiffResult, a: string, b: string, options: { allFlags?: boolean } = {}): string {
   const tree: Tree = new Map();
   for (const h of result.added) add(tree, h.key, `added${where(h.key, h.step, h.page)}: ${h.hitId}`);
