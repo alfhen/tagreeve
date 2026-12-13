@@ -231,7 +231,7 @@ export function formatSuiteTable(manifest: SuiteManifest, dir: string, notCompar
     out.push('', 'Baseline drift');
     for (const c of drifted) {
       const b = c.baseline!;
-      out.push(`  ${cellName(c)}: ${b.file}: ${b.added} added, ${b.removed} removed, ${b.countChanges} count changes`);
+      out.push(`  ${cellName(c)}: ${b.file}: ${b.added} added, ${b.removed} removed; ${b.countChanges} count changes, not drift`);
       const changes = b.changes ?? [];
       out.push(...changes.slice(0, MAX_CHANGE_LINES).map((l) => `    ${l}`));
       if (changes.length > MAX_CHANGE_LINES) out.push(`    and ${changes.length - MAX_CHANGE_LINES} more`);

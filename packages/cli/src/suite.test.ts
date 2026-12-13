@@ -978,7 +978,7 @@ test('suite --baseline marks a drifting cell FAIL, exits 1 and records the count
   expect(await suiteCommand(args(dir, out, { baseline: folder }), c.io, rec)).toBe(1);
   expect(c.out()).toMatch(/b\s+FAIL \(baseline drift\)/);
   expect(c.out()).toMatch(/a\s+PASS\n/);
-  expect(c.out()).toContain('b published: b.json: 1 added, 0 removed, 0 count changes');
+  expect(c.out()).toContain('b published: b.json: 1 added, 0 removed; 0 count changes, not drift');
   const manifest = JSON.parse(await readFile(join(out, (await readdir(out))[0]!, 'suite.json'), 'utf8')) as SuiteManifest;
   expect(manifest.suiteSchemaVersion).toBe(3);
   expect(manifest.exitCode).toBe(1);
@@ -1012,7 +1012,7 @@ test('suite --baseline puts the change lines in the cell and prints them under i
   expect(changes.find((l) => l.startsWith('added ga4 add_to_cart'))).toContain('cid');
   expect(changes.find((l) => l.startsWith('removed ga4 begin_checkout'))).toBeDefined();
   const lines = c.out().split('\n');
-  const at = lines.indexOf('  b published: b.json: 1 added, 1 removed, 0 count changes');
+  const at = lines.indexOf('  b published: b.json: 1 added, 1 removed; 0 count changes, not drift');
   expect(at).toBeGreaterThan(-1);
   expect(lines.slice(at + 1, at + 3).sort()).toEqual(changes.map((l) => `    ${l}`).sort());
   expect(c.out()).not.toContain('PWVALUE0001');
@@ -1732,4 +1732,10 @@ describe('vendorHostBlocked warning', () => {
     await suiteCommand(args(dir, out), c.io, { run: async () => outcome });
     expect(c.err()).not.toContain('Warning: a published: blocked.localhost');
   });
+});
+
+test('suite --baseline prints count changes after a semicolon, as not drift', async () => {
+  const { c, manifest } = await runDriftSuite({ b: ['page_view', 'view_item', 'begin_checkout'] }, { b: ['page_view', 'page_view', 'view_item', 'view_item', 'add_to_cart'] });
+  expect(cellOf(manifest, 'b').baseline).toMatchObject({ drift: true, added: 1, removed: 1, countChanges: 2 });
+  expect(c.out()).toContain('  b published: b.json: 1 added, 1 removed; 2 count changes, not drift');
 });
