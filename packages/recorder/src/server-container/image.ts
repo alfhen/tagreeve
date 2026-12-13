@@ -112,11 +112,25 @@ export function runDocker(args: readonly string[], options: DockerOptions = {}):
 export const DOCKER_INSTALL_URL = 'https://docs.docker.com/get-docker/';
 export const DOCKER_NEEDED_MESSAGE = `Docker is needed for --server-container. Install it from ${DOCKER_INSTALL_URL}`;
 
-/** Asks the Docker engine for its version. `ok` is false when the command is missing or the daemon does not answer. */
-export async function checkDockerPresent(env: NodeJS.ProcessEnv): Promise<{ readonly ok: boolean; readonly serverVersion: string }> {
+export const DOCKER_NOT_RUNNING_MESSAGE = 'Docker is installed, but its engine does not answer. Start Docker and try again.';
+
+export interface DockerCheck {
+  readonly ok: boolean;
+  /** The docker command was not found. When false and `ok` is false, the command ran and the engine did not answer. */
+  readonly missing: boolean;
+  readonly serverVersion: string;
+}
+
+/** The message for a failed check. It never holds Docker's own stderr. */
+export function dockerUnavailableMessage(docker: DockerCheck): string {
+  return docker.missing ? DOCKER_NEEDED_MESSAGE : DOCKER_NOT_RUNNING_MESSAGE;
+}
+
+/** Asks the Docker engine for its version. */
+export async function checkDockerPresent(env: NodeJS.ProcessEnv): Promise<DockerCheck> {
   const version = await runDocker(['version', '--format', '{{.Server.Version}}'], { env, timeoutMs: 30_000 });
   const ok = !version.missing && version.code === 0;
-  return { ok, serverVersion: ok ? version.stdout.trim() : '' };
+  return { ok, missing: version.missing, serverVersion: ok ? version.stdout.trim() : '' };
 }
 
 export function imageTag(version: string): string {
@@ -149,7 +163,8 @@ export async function buildImage(options: BuildOptions): Promise<BuildResult> {
   const env = options.env ?? process.env;
   const base = baseImage(env);
   if ((options.arch ?? process.arch) !== 'arm64') return { status: 'not-needed', image: base };
-  if (!(await checkDockerPresent(env)).ok) return { status: 'dockerMissing', message: DOCKER_NEEDED_MESSAGE };
+  const docker = await checkDockerPresent(env);
+  if (!docker.ok) return { status: 'dockerMissing', message: dockerUnavailableMessage(docker) };
   const tag = imageTag(options.version);
   const dir = await mkdtemp(join(options.tempRoot ?? tmpdir(), 'tagreeve-image-'));
   try {

@@ -10,7 +10,7 @@ import { isAbsolute } from 'node:path';
 import type { ServerContainerErrorClass } from '@tagreeve/core';
 import { isLoopbackHost } from '../guard.ts';
 import { Scrubber } from '../gtm-scrub.ts';
-import { baseImage, checkDockerPresent, DOCKER_NEEDED_MESSAGE, IMAGE_REPOSITORY, imageTag, isDigestReference, NAME_PREFIX, NODE_BIN, OWNER_HOST_LABEL, OWNER_PID_LABEL, PROBE_HOST, PROBE_SCRIPT, RELAY_SCRIPT, runDocker } from './image.ts';
+import { baseImage, checkDockerPresent, dockerUnavailableMessage, IMAGE_REPOSITORY, imageTag, isDigestReference, NAME_PREFIX, NODE_BIN, OWNER_HOST_LABEL, OWNER_PID_LABEL, PROBE_HOST, PROBE_SCRIPT, RELAY_SCRIPT, runDocker } from './image.ts';
 
 export const CONFIG_ENV = 'TAGREEVE_SERVER_CONTAINER_CONFIG';
 export const TEST_COMMAND_ENV = 'TAGREEVE_TEST_SERVER_CONTAINER_CMD';
@@ -272,7 +272,7 @@ export interface HostCheckOptions {
 export async function checkServerContainerHost(options: HostCheckOptions): Promise<void> {
   const env = options.env ?? process.env;
   const docker = await checkDockerPresent(env);
-  if (!docker.ok) throw new ServerContainerError('dockerMissing', DOCKER_NEEDED_MESSAGE);
+  if (!docker.ok) throw new ServerContainerError('dockerMissing', dockerUnavailableMessage(docker));
   const major = Number(/^(\d+)\./.exec(docker.serverVersion)?.[1]);
   if (Number.isInteger(major) && major < MIN_ENGINE_MAJOR) {
     throw new ServerContainerError('egressOpen', `Docker Engine ${docker.serverVersion} forwards DNS from internal networks (CVE-2024-29018). Upgrade Docker to ${MIN_ENGINE_MAJOR} or newer.`);
