@@ -323,6 +323,7 @@ test('a bare --baseline at the end, or before another option, means the default;
 test('--pause takes <n>ms, <n>s or <n>m up to 10m', () => {
   expect(parseCli([...suiteBase, '--pause', '30s'])).toMatchObject({ pause: { ms: 30_000, text: '30s' } });
   expect(parseCli([...suiteBase, '--pause', '500ms'])).toMatchObject({ pause: { ms: 500 } });
+  expect(parseCli([...suiteBase, '--pause=500ms'])).toMatchObject({ pause: { ms: 500 } });
   expect(parseCli([...suiteBase, '--pause', '10m'])).toMatchObject({ pause: { ms: 600_000 } });
   expect(parseCli([...suiteBase, '--pause', '0s'])).toMatchObject({ pause: { ms: 0 } });
   expect(parseCli(suiteBase)).not.toHaveProperty('pause');
@@ -358,8 +359,12 @@ test('--pause accepts a fractional value', () => {
 });
 
 test('--pause with no value, or before another option, keeps the parser message', () => {
-  expect(() => parseCli([...suiteBase, '--pause'])).toThrow(/--pause.*argument missing/s);
-  const before = usageError([...suiteBase, '--pause', '--json']);
+  const bare = [...suiteBase, '--pause'];
+  expect(bare.at(-1)).toBe('--pause');
+  expect(() => parseCli(bare)).toThrow(/--pause.*argument missing/s);
+  const beforeArgv = [...suiteBase, '--pause', '--json'];
+  expect(beforeArgv[beforeArgv.indexOf('--pause') + 1]).toBe('--json');
+  const before = usageError(beforeArgv);
   expect(before.message).toMatch(/Option '--pause' argument is ambiguous/);
   expect(before.message).not.toContain('from 0s to 10m');
 });
