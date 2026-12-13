@@ -388,7 +388,7 @@ export function formatSummary(summary: Summary): string {
   }
   if (summary.baseline) {
     const b = summary.baseline;
-    lines.push(`Baseline: ${b.drift ? 'drift' : 'no drift'} (${b.added} added, ${b.removed} removed, ${b.countChanges} count changes)`);
+    lines.push(`Baseline: ${b.drift ? 'drift' : 'no drift'} (${b.added} added, ${b.removed} removed; ${b.countChanges} count changes, not drift)`);
     for (const w of foldFrameMoves(b.warnings)) lines.push(`  Warning: ${w}`);
     for (const c of b.changes) lines.push(`  ${c}`);
   }

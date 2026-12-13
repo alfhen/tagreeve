@@ -882,3 +882,13 @@ test('redactFlagDetail returns a vendorHostBlocked detail unchanged', () => {
   expect(redactFlagDetail(several, 'vendorHostBlocked')).toBe(several);
   expect(redactFlagDetail(one, 'vendorHostBlocked')).toBe(one);
 });
+
+test('the Baseline line puts count changes after a semicolon, outside the drift part', () => {
+  const line = (drift: boolean, added: number, removed: number) => {
+    const s = { ...base };
+    applyBaseline(s, { ...noDrift, drift, added, removed, countChanges: 2 });
+    return formatSummary(s).split('\n').filter((l) => l.startsWith('Baseline:'));
+  };
+  expect(line(true, 1, 2)).toEqual(['Baseline: drift (1 added, 2 removed; 2 count changes, not drift)']);
+  expect(line(false, 0, 0)).toEqual(['Baseline: no drift (0 added, 0 removed; 2 count changes, not drift)']);
+});

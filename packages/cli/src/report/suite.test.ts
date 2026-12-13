@@ -565,7 +565,7 @@ test('a cell with baseline drift reads FAIL (baseline drift) with names and coun
   };
   const html = renderSuiteReport(buildSuiteModel(drifted, loaded));
   expect(html).toContain('FAIL (baseline drift)');
-  expect(html).toContain('Baseline drift from checkout.json: 2 added, 1 removed, 0 count changes.');
+  expect(html).toContain('Baseline drift from checkout.json: 2 added, 1 removed; 0 count changes, not drift.');
 });
 
 function driftManifest(cells: SuiteManifest['cells']): SuiteManifest {
@@ -610,7 +610,7 @@ test('report reads a suite.json without changes, lists the lines, and refuses ch
   const absent = await run(undefined);
   expect(absent.written.cells[0]!.baseline).not.toHaveProperty('changes');
   expect(absent.code).toBe(0);
-  expect(absent.html).toContain('Baseline drift from checkout.json: 1 added, 0 removed, 0 count changes.');
+  expect(absent.html).toContain('Baseline drift from checkout.json: 1 added, 0 removed; 0 count changes, not drift.');
   expect(absent.html).not.toContain('added ga4');
   const listed = await run([line]);
   expect(listed.code).toBe(0);
@@ -632,4 +632,17 @@ test('the suite page lists the change lines of a drifted cell only', () => {
   const html = renderSuiteReport(buildSuiteModel(m, new Map()));
   expect(html.split(escapeHtml(line))).toHaveLength(2);
   expect(html.indexOf(escapeHtml(line))).toBeLessThan(html.indexOf('<h3', html.indexOf('Baseline drift from')));
+});
+
+test('the drift box puts count changes after a semicolon, as not drift', () => {
+  const drifted: SuiteManifest = {
+    ...manifest,
+    suiteSchemaVersion: 3,
+    cells: [
+      { scenario: 'checkout', variant: 'published', labels: {}, status: 'fail', exitCode: 1, record: 'checkout.published.jsonl', baseline: { file: 'checkout.json', drift: true, added: 1, removed: 2, countChanges: 2 } },
+    ],
+    variants: ['published'],
+  };
+  const html = renderSuiteReport(buildSuiteModel(drifted, loaded));
+  expect(html).toContain('Baseline drift from checkout.json: 1 added, 2 removed; 2 count changes, not drift');
 });
