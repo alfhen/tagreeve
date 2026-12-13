@@ -158,3 +158,15 @@ Here is what the lines mean:
 - `count 2 -> 3` means run A had two hits in this group and run B had three. Tagreeve pairs the hits in time order, so with different counts it may pair the wrong hits. Check such a group by hand.
 
 The diff groups hits by epoch, vendor and event. A changed hit is a paired hit whose consent values differ, or where an ID is present in one run and missing in the other. The command exits 0 even when the runs differ. The exit code of each `run` tells you whether its expectations passed. Options like `--by-page` are in the [CLI page](../cli.md).
+
+## A vendor's hits are missing on one machine
+
+The text summary lists a `vendorHostBlocked` flag under `Flags` when the browser could not reach a vendor host. The detail names the host, the vendor, and the error codes. For example, `net::ERR_CONNECTION_REFUSED` or `net::ERR_NAME_NOT_RESOLVED`.
+
+- If one vendor's hits are missing on one machine only, look for a `vendorHostBlocked` flag first.
+- A DNS filter on that machine may block the host.
+- A hosts file entry may send the host to a dead address.
+- An ad blocker may refuse the request.
+- Tagreeve reads only the error code, so it cannot say which of these it is.
+- A blocked `www.googletagmanager.com` stops the whole container, so every tag in it goes missing, not one vendor.
+- Run again on a machine without the filter, or allow the host, before you save a baseline. `baseline save` warns about the flag, because the baseline would save those hits as missing and a later run would show them as drift.

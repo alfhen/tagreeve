@@ -855,3 +855,10 @@ describe('a not-judged note under a passing result', () => {
     }
   });
 });
+
+test('redactFlagDetail returns a vendorHostBlocked detail unchanged', () => {
+  const several = 'bat.bing.com (microsoft-uet): 3 requests failed: 2 with net::ERR_CONNECTION_REFUSED, 1 with net::ERR_NAME_NOT_RESOLVED. A DNS or ad-block filter on this machine may block it.';
+  const one = 'blocked.localhost (fixture-vendor): 1 request failed with net::ERR_CONNECTION_REFUSED. A DNS or ad-block filter on this machine may block it.';
+  expect(redactFlagDetail(several, 'vendorHostBlocked')).toBe(several);
+  expect(redactFlagDetail(one, 'vendorHostBlocked')).toBe(one);
+});

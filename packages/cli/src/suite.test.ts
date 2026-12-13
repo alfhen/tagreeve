@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { newId, RunWriter, type Run } from '@tagreeve/core';
 import { readRun } from '@tagreeve/core';
 import { createFakeDocker } from '../../recorder/src/server-container/fake-docker.test-helper.ts';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { UsageError, type SuiteArgs } from './args.ts';
 import { main } from './main.ts';
 import { labelRecord, type RunOutcome, type RunSpec } from './run.ts';
@@ -1636,4 +1636,28 @@ test('suite.json does not record the pause', async () => {
   expect(JSON.stringify(paused.rest)).not.toMatch(/pause/i);
   expect(paused.rest.suiteSchemaVersion).toBe(3);
   expect(paused.rest).toEqual(plain.rest);
+});
+
+describe('vendorHostBlocked warning', () => {
+  const DETAIL = 'blocked.localhost (fixture-vendor): 1 request failed with net::ERR_CONNECTION_REFUSED. A DNS or ad-block filter on this machine may block it.';
+  const withFlag = (kind: string): RunOutcome => ({ code: 0, summary: { ok: true, pass: true, flags: [{ kind, detail: DETAIL }] } as unknown as RunOutcome['summary'] });
+
+  test('a cell with the flag prints a warning and keeps its status and the exit code', async () => {
+    const { dir, out } = await workDir({ 'a.yml': VALID });
+    const c = capture();
+    const code = await suiteCommand(args(dir, out, { json: true }), c.io, { run: async () => withFlag('vendorHostBlocked') });
+    expect(code).toBe(0);
+    expect(c.err()).toContain(`Warning: a published: ${DETAIL}\n`);
+    const manifest = JSON.parse(c.out()) as SuiteManifest;
+    expect(manifest.cells[0]).toMatchObject({ status: 'pass', exitCode: 0 });
+  });
+
+  test('another flag kind prints no such line', async () => {
+    const outcome = withFlag('unknownDestination');
+    expect(outcome.summary!.flags[0]!.kind).toBe('unknownDestination');
+    const { dir, out } = await workDir({ 'a.yml': VALID });
+    const c = capture();
+    await suiteCommand(args(dir, out), c.io, { run: async () => outcome });
+    expect(c.err()).not.toContain('Warning: a published: blocked.localhost');
+  });
 });

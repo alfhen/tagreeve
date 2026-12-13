@@ -266,6 +266,7 @@ Two plain pages that load `assets/banner.js`. They need no network.
 | `/click-id-handover-frame` | `?gclid=<value>` | The frame of `/click-id-handover`. Sends a GA4 `page_view` hit with the `gclid` of its own query. | None. |
 | `/click-id-relay` | none | Reads `gclid` from the URL and writes it to the first-party cookie `_pw_click`. Sets `_pw_other=TEST-NOCANARY-0001`, which is not a canary. Sends a GA4 `page_view` for `G-PWTEST0001` whose `dl` is the page URL, once, after the consent answer (accept or reject). | Accept or reject. |
 | `/click-id-relay-send` | `?send=granted` | Sends the `_pw_click` value base64 encoded in a Google Ads conversion request for `AW-000000001`, as the parameter `x`. With `send=granted` it sends only once consent is granted. | Accept for `send=granted`. |
+| `/vendor-blocked` | `?port=<port>` | Loads a script from `http://blocked.localhost:<port>/lib.js?v=1`. A test closes the loopback port first, so the load fails with `net::ERR_CONNECTION_REFUSED`. Sends no data. | None. |
 
 ## Stand-in server container
 

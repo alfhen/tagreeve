@@ -1,5 +1,5 @@
 import { hostMatches } from '@tagreeve/core';
-import { trackerList } from '@tagreeve/decoders';
+import { refusedServerHostDomains, trackerList } from '@tagreeve/decoders';
 import { getDomain, getPublicSuffix } from 'tldts';
 
 export { hostMatches };
@@ -23,19 +23,6 @@ function isPublicSuffix(domain: string): boolean {
   const child = `pw-probe.${domain}`;
   return getPublicSuffix(child, opts) === child;
 }
-
-const VENDOR_DOMAINS = [
-  'google-analytics.com',
-  'analytics.google.com',
-  'googletagmanager.com',
-  'doubleclick.net',
-  'googleadservices.com',
-  'googlesyndication.com',
-  'google.com',
-  'facebook.com',
-  'facebook.net',
-  'pinterest.com',
-];
 
 function bareDomain(pattern: string): string {
   return pattern.toLowerCase().replace(/^\*\./, '');
@@ -69,6 +56,6 @@ export function isSpecificServerHost(pattern: string): boolean {
   const domain = bareDomain(pattern);
   const wildcard = pattern.startsWith('*.');
   if (wildcard && isPublicSuffix(domain)) return false;
-  const owned = [...VENDOR_DOMAINS, ...trackerList.map((entry) => bareDomain(entry.host))];
+  const owned = [...refusedServerHostDomains,...trackerList.map((entry) => bareDomain(entry.host))];
   return !owned.some((vendor) => sameOrBelow(domain, vendor) || (wildcard && sameOrBelow(vendor, domain)));
 }
