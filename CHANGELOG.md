@@ -8,7 +8,7 @@
 
 - A run flags a vendor host that the test machine blocks. A browser request to a known vendor host that fails with `net::ERR_CONNECTION_REFUSED`, `net::ERR_NAME_NOT_RESOLVED`, `net::ERR_ADDRESS_INVALID` or `net::ERR_BLOCKED_BY_CLIENT` adds to one `vendorHostBlocked` flag per host. The detail names the host, the vendors, the count and the codes, and says a DNS or ad-block filter on this machine may block it. It holds no path, query or URL. `run` lists it under Flags, `suite` prints it as a `Warning:` line of the cell, and `baseline save` prints it and still writes the file. The flag never fails a run. Known hosts are those of the built-in vendors, including their library hosts, and the hosts of `--tracker-list` (#1780, #1793).
 - A `dataLayer` event that moved frame is one line in the text of `run --baseline`: `dataLayer moved event <name> from frame <a> to <b> [epoch <e>]`, where it was a removed and an added event. In `suite --baseline` text a cell prints one count line for its frame moves. `--json` and `suite.json` keep both lines (#1781, #1792).
-- `possibleRealData` marks a group `(first party)` in any place, such as a JSON body field sent to the site's own host, when every finding in it is first party. The closing sentence reads `A value sent to a first-party host may come from the landing URL.` A list past five groups ends `and 1 more group` or `and <n> more groups` (#1782, #1789).
+- `possibleRealData` marks a group `(first party)` in any place, such as a JSON body field sent to the site's own host, when every finding in it is first party. The closing sentence reads `A value sent to a first-party host may come from the landing URL.` A list past five groups ends `and 1 more group` or `and <n> more groups` (#1782, #1784, #1789).
 - `withdrawWait` needs a unit: `3s`, `500ms` or `1m`, from `0s` to `60s`. A bare number, which rc.1 read as milliseconds, is refused with `options.withdrawWait: must be <n>ms, <n>s or <n>m, from 0s to 60s` (#1783, #1791).
 - The `Baseline:` line keeps count changes out of the drift total: `Baseline: drift (1 added, 2 removed; 2 count changes, not drift)`. The suite "Baseline drift" block and the suite HTML drift box use the same words. The JSON fields do not change (#1784, #1794).
 - `suite --pause -1s` gets the range message, not the parser's text, and the range message reads `from 0s to 10m` and names the value (#1784, #1790).
@@ -28,7 +28,7 @@ The field test ran 0.12.0-rc.1 on one development store and two production store
 
 ### Known in 0.12.0-rc.2
 
-The issues still open that you can meet are those under "Known in 0.12.0-rc.1" below, except the `(first party)` mark for a group outside the URL, which is fixed. In addition:
+The issues still open that you can meet are those under "Known in 0.12.0-rc.1" below, except the note that the four changes are not field-tested, since the rc.1 field test ran them, and the `(first party)` mark for a group outside the URL, which is fixed. In addition:
 
 - The rc.2 fixes are tested against the fixture site only. A short supervised field check runs them on a real store.
 - A vendor host outside the built-in table and the tracker list gets no `vendorHostBlocked` flag. Add a host of another vendor with `--tracker-list`. A vendor outage gives the same codes as a filter.
