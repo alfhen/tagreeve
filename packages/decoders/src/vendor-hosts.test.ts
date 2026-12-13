@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { trackerList, vendorsOfHost } from './index.ts';
+import { trackerList, trackerVendorKeys, vendorKeys, vendorsOfHost } from './index.ts';
+import { vendorDomains } from './vendor-hosts.ts';
 
 describe('vendorsOfHost', () => {
   test.each([
@@ -24,5 +25,12 @@ describe('vendorsOfHost', () => {
   test('the path does not matter, so a host listed with paths still matches', () => {
     expect(trackerList.find((e) => e.host === 'bat.bing.com')?.paths).toEqual(['/action/0']);
     expect(vendorsOfHost('bat.bing.com', trackerList)).toEqual(['microsoft-uet']);
+  });
+
+  test('every vendor key of the domain table is a known key', () => {
+    const known = new Set([...vendorKeys, ...trackerVendorKeys]);
+    for (const { domain, vendors } of vendorDomains) {
+      for (const v of vendors) expect(known.has(v), `${domain}: ${v}`).toBe(true);
+    }
   });
 });

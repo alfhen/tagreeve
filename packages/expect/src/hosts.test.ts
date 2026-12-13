@@ -73,6 +73,8 @@ describe('isSpecificServerHost with the vendor domain table', () => {
   test.each([
     'google-analytics.com', 'analytics.google.com', 'googletagmanager.com', 'doubleclick.net', 'googleadservices.com', 'googlesyndication.com',
     'google.com', 'facebook.com', 'facebook.net', 'pinterest.com', 'www.googletagmanager.com', 'connect.facebook.net', 'www.google-analytics.com',
+    'region1.analytics.google.com', 'stats.g.doubleclick.net', 'www.googleadservices.com', 'pagead2.googlesyndication.com', 'www.google.com',
+    'www.facebook.com', 'ct.pinterest.com',
   ])('refuses %s', (pattern) => {
     expect(isSpecificServerHost(pattern)).toBe(false);
   });
