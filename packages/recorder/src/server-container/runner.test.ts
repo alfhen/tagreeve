@@ -213,14 +213,15 @@ describe('startServerContainer', () => {
     expect(error.errorClass).toBe('dockerMissing');
   });
 
-  it('classifies a docker whose version command fails as missing', async () => {
+  it('classifies a docker whose version command fails as not running', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'tagreeve-down-docker-'));
-    writeFileSync(join(dir, 'docker'), '#!/bin/sh\nexit 1\n');
+    writeFileSync(join(dir, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon at unix:///var/run/docker.sock" >&2\nexit 1\n');
     chmodSync(join(dir, 'docker'), 0o755);
     try {
       const error = (await checkServerContainerHost({ image: 'tagreeve-sgtm:1.0.0', env: { PATH: `${dir}:/usr/bin:/bin` } }).catch((e: unknown) => e)) as ServerContainerError;
       expect(error.errorClass).toBe('dockerMissing');
-      expect(error.message).toBe('Docker is needed for --server-container. Install it from https://docs.docker.com/get-docker/');
+      expect(error.message).toBe('Docker is installed, but its engine does not answer. Start Docker and try again.');
+      expect(error.message).not.toContain('docker.sock');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -79,14 +79,14 @@ describe('buildImage', () => {
     expect(await buildImage({ version: '1.0.0', arch: 'arm64', env: { PATH: empty } })).toEqual({ status: 'dockerMissing', message: DOCKER_NEEDED_MESSAGE });
   });
 
-  it('says Docker is needed when the daemon does not answer, and starts no build', async () => {
+  it('says the engine does not answer when docker exits non-zero on version, and starts no build', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'tagreeve-down-docker-'));
     cleanup.push(dir);
     const log = join(dir, 'calls.log');
     writeFileSync(join(dir, 'docker'), `#!/bin/sh\necho "$1" >> "${log}"\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n`);
     chmodSync(join(dir, 'docker'), 0o755);
     const result = await buildImage({ version: '1.0.0', arch: 'arm64', env: { PATH: `${dir}:/usr/bin:/bin` } });
-    expect(result).toEqual({ status: 'dockerMissing', message: DOCKER_NEEDED_MESSAGE });
+    expect(result).toEqual({ status: 'dockerMissing', message: 'Docker is installed, but its engine does not answer. Start Docker and try again.' });
     expect(DOCKER_NEEDED_MESSAGE).toBe('Docker is needed for --server-container. Install it from https://docs.docker.com/get-docker/');
     expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual(['version']);
   });
