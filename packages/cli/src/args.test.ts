@@ -328,11 +328,52 @@ test('--pause takes <n>ms, <n>s or <n>m up to 10m', () => {
   expect(parseCli(suiteBase)).not.toHaveProperty('pause');
 });
 
-test('--pause refuses a bad value and a missing value', () => {
-  for (const bad of ['11m', '600001ms', '30', 'abc', '-1s']) {
-    expect(() => parseCli([...suiteBase, '--pause', bad])).toThrow(/^(?!Unknown option).*--pause/s);
+const pauseRange = (text: string) => `--pause takes <n>ms, <n>s or <n>m, from 0s to 10m, got "${text}"`;
+
+function usageError(argv: string[]): UsageError {
+  try {
+    parseCli(argv);
+  } catch (error) {
+    expect(error).toBeInstanceOf(UsageError);
+    return error as UsageError;
   }
-  expect(() => parseCli([...suiteBase, '--pause'])).toThrow(/^(?!Unknown option).*--pause/s);
+  throw new Error('parseCli did not throw');
+}
+
+test('--pause -1s, as a separate word or with =, gets the range message', () => {
+  const separate = usageError([...suiteBase, '--pause', '-1s']);
+  expect(separate.message).toBe(pauseRange('-1s'));
+  expect(separate.command).toBe('suite');
+  expect(usageError([...suiteBase, '--pause=-1s']).message).toBe(pauseRange('-1s'));
+});
+
+test('--pause refuses a value out of range with its own text', () => {
+  expect(usageError([...suiteBase, '--pause', '0']).message).toBe(pauseRange('0'));
+  expect(usageError([...suiteBase, '--pause', '11m']).message).toBe(pauseRange('11m'));
+  for (const bad of ['600001ms', '30', 'abc']) expect(usageError([...suiteBase, '--pause', bad]).message).toBe(pauseRange(bad));
+});
+
+test('--pause accepts a fractional value', () => {
+  expect(parseCli([...suiteBase, '--pause', '1.5s'])).toMatchObject({ pause: { ms: 1500 } });
+});
+
+test('--pause with no value, or before another option, keeps the parser message', () => {
+  expect(() => parseCli([...suiteBase, '--pause'])).toThrow(/--pause.*argument missing/s);
+  const before = usageError([...suiteBase, '--pause', '--json']);
+  expect(before.message).toMatch(/Option '--pause' argument is ambiguous/);
+  expect(before.message).not.toContain('from 0s to 10m');
+});
+
+test('only --pause joins a following negative word', () => {
+  const argv = [...suiteBase, '--label', '-1s'];
+  expect(argv[argv.indexOf('--label') + 1]).toBe('-1s');
+  expect(() => parseCli(argv)).toThrow(/Option '--label' argument is ambiguous/);
+});
+
+test('a --pause -1s after -- is left as positional words', () => {
+  const argv = ['suite', '--site', 'https://shop.example.com', '--', '--pause', '-1s'];
+  expect(argv.slice(argv.indexOf('--') + 1)).toEqual(['--pause', '-1s']);
+  expect(() => parseCli(argv)).toThrow('suite takes at most one scenario directory');
 });
 
 test('--pause is not an option of run', () => {
