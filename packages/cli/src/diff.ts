@@ -37,6 +37,19 @@ export function flagChangeLabel(f: { kind: string; host: string; a: number; b: n
   return `${f.host ? `${f.kind} ${f.host}` : f.kind}: ${f.a} -> ${f.b}`;
 }
 
+/** The one place that writes a frame-move line. `parseFrameMove` reads it back; keep the two together. */
+function frameMoveText(event: string, from: string, to: string, epoch: string | undefined): string {
+  return `moved event ${event} from frame ${from} to ${to} [epoch ${epoch}]`;
+}
+
+const FRAME_MOVE = /^dataLayer moved event .+ from frame (\S+) to (\S+) \[epoch [^\]]+\]$/;
+
+/** The frame pair of a `dataLayer moved event ... from frame` line, or undefined for any other line. */
+export function parseFrameMove(line: string): { from: string; to: string } | undefined {
+  const m = FRAME_MOVE.exec(line);
+  return m ? { from: m[1]!, to: m[2]! } : undefined;
+}
+
 /** One line per push change, with key paths and types only. */
 export function describePushDiff(d: PushDiff): string[] {
   const named = (r: { event: string; renamedFrom?: string }) => (r.renamedFrom === undefined ? r.event : `${r.event} (renamed from ${r.renamedFrom})`);
@@ -50,7 +63,7 @@ export function describePushDiff(d: PushDiff): string[] {
     ...d.typeChanges.map((p) => `type change ${p.path}: ${p.a.join('|')} -> ${p.b.join('|')} in ${named(p)} ${at(p)}`),
     ...d.moved.map((m) =>
       m.kind === 'frame'
-        ? `moved event ${named(m)} from frame ${m.from} to ${m.to} [epoch ${m.epoch}]`
+        ? frameMoveText(named(m), m.from, m.to, m.epoch)
         : `moved event ${named(m)} from epoch ${m.from} to ${m.to} [frame ${m.frame}]`,
     ),
   ];
@@ -81,7 +94,7 @@ export function foldFrameMoves(warnings: string[]): string[] {
     const r = parsed[removed[0]!]!;
     const a = parsed[added[0]!]!;
     if (r.frame === a.frame) continue;
-    replace.set(removed[0]!, `dataLayer moved event ${r.event} from frame ${r.frame} to ${a.frame} [epoch ${r.epoch}]`);
+    replace.set(removed[0]!, `dataLayer ${frameMoveText(r.event, r.frame, a.frame, r.epoch)}`);
     drop.add(added[0]!);
   }
   if (replace.size === 0) return warnings;

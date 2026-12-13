@@ -351,16 +351,16 @@ describe('foldFrameMoves', () => {
   });
 
   test.each([
-    ['the event name differs', (l: string[]) => [l[0]!, l[1]!.replace('add_to_cart', 'view_item')], 'view_item'],
-    ['the epoch differs', (l: string[]) => [l[0]!, l[1]!.replace('epoch undecided', 'epoch granted')], 'epoch granted'],
-    ['the push kind differs', (l: string[]) => [l[0]!, l[1]!.replace('kind object', 'kind gtag')], 'kind gtag'],
-    ['a kind is on one side only', (l: string[]) => [l[0]!.replace(', kind object', ''), l[1]!], 'frame main, kind object'],
-    ['the frame is the same', (l: string[]) => [l[0]!, l[1]!.replace('frame main', 'frame embedded')], 'frame embedded'],
-    ['two new lines match one removed line', (l: string[]) => [...l, 'dataLayer new event add_to_cart [epoch undecided, frame unknown, kind object]'], 'frame unknown'],
-    ['two removed lines match one new line', (l: string[]) => [...l, 'dataLayer removed event add_to_cart [epoch undecided, frame unknown, kind object]'], 'frame unknown'],
-  ])('leaves the lines alone when %s', (_name, change, fragment) => {
+    ['the event name differs', (l: string[]) => [l[0]!, l[1]!.replace('add_to_cart', 'view_item')], (i: string[]) => expect(i[1]).toContain('view_item')],
+    ['the epoch differs', (l: string[]) => [l[0]!, l[1]!.replace('epoch undecided', 'epoch granted')], (i: string[]) => expect(i[1]).toContain('epoch granted')],
+    ['the push kind differs', (l: string[]) => [l[0]!, l[1]!.replace('kind object', 'kind gtag')], (i: string[]) => expect(i[1]).toContain('kind gtag')],
+    ['a kind is on one side only', (l: string[]) => [l[0]!.replace(', kind object', ''), l[1]!], (i: string[]) => expect(i[0]).not.toContain('kind object')],
+    ['the frame is the same', (l: string[]) => [l[0]!, l[1]!.replace('frame main', 'frame embedded')], (i: string[]) => expect(i[1]).toContain('frame embedded')],
+    ['two new lines match one removed line', (l: string[]) => [...l, 'dataLayer new event add_to_cart [epoch undecided, frame unknown, kind object]'], (i: string[]) => expect(i[2]).toContain('frame unknown')],
+    ['two removed lines match one new line', (l: string[]) => [...l, 'dataLayer removed event add_to_cart [epoch undecided, frame unknown, kind object]'], (i: string[]) => expect(i[2]).toContain('frame unknown')],
+  ])('leaves the lines alone when %s', (_name, change, precondition) => {
     const input = change([removed, added]);
-    expect(input.join('\n')).toContain(fragment);
+    precondition(input);
     const out = foldFrameMoves(input);
     expect(out).toEqual(input);
     expect(out.some((l) => l.startsWith('dataLayer moved event'))).toBe(false);

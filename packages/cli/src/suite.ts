@@ -7,7 +7,7 @@ import { GtmOverrideError, hasHandoff, hasPayment, normalizeHost, parseTestGtmOr
 import { UsageError, type Network, type SuiteArgs } from './args.ts';
 import { baselineFileName, BaselineError, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
 import { DEFAULT_BASELINES, DEFAULT_STORES, defaultScenarioDir, defaultStores, resolveAutoconsentRules, resolveTrackerList, formatDefaultsLine, type DefaultUsed } from './defaults.ts';
-import { foldFrameMoves } from './diff.ts';
+import { foldFrameMoves, parseFrameMove } from './diff.ts';
 import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
@@ -375,16 +375,14 @@ const PATH_WARNINGS = [
   ['dataLayer type change ', 'type change'],
 ] as const;
 
-const FRAME_MOVE = /^dataLayer moved event .+ from frame (\S+) to (\S+) \[epoch [^\]]+\]$/;
-
 /** Text mode folds the per-path and frame-move dataLayer warnings of a cell into lines of counts. `--json` keeps every line. */
 function foldPathWarnings(warnings: string[]): string[] {
   const counts = PATH_WARNINGS.map(() => 0);
   const frames = new Map<string, number>();
   const rest = foldFrameMoves(warnings).filter((w) => {
-    const move = FRAME_MOVE.exec(w);
+    const move = parseFrameMove(w);
     if (move) {
-      const pair = `${move[1]} to ${move[2]}`;
+      const pair = `${move.from} to ${move.to}`;
       frames.set(pair, (frames.get(pair) ?? 0) + 1);
       return false;
     }
