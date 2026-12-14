@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.12.0-rc.3
+
+`npm i -g tagreeve@next` installs this release candidate. 0.12.0-rc.3 fixes what the field test of 0.12.0-rc.2 found: #1796, #1797, #1798 and #1799. It changes some text output and the docs. It has no new command, option, check or flag kind. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.0-rc.2 record and `suite.json` read as before.
+
+### Fixes in 0.12.0-rc.3
+
+- `run --baseline` text folds the `dataLayer new path` and `dataLayer moved path` lines into one line after the other warnings: `dataLayer new or moved paths: <n> new, <m> moved. Run with --json for the paths.` It names only the parts above 0. Each `missing path` and `type change` line still prints, since a tag may read the key. A run with no new or moved path prints no fold line. `run --baseline --json` keeps every line in `baseline.warnings`. This matters most when an event's full push moves into a frame that already had a shorter push of the event, since every key of the full push then reads as new (#1796, #1803).
+- `suite --baseline --json` prints the same folded `Warning:` lines on stderr as its text mode. Stdout and `suite.json` do not change. Run `run --baseline --json` for a cell to see each line (#1797, #1803).
+- The `Baseline:` line, the suite "Baseline drift" line and the suite HTML drift box leave out the count-change part at 0 and say `1 count change, not drift` for one: `Baseline: drift (1 added, 2 removed)` (#1798, #1803).
+- The docs say that a blocked vendor library host also stops the collection requests its library sends, so the collection host gets no `vendorHostBlocked` flag for them. They also say that a platform's own telemetry can carry a vendor library URL with a hashed value, so `possibleRealData` can start failing with no change on your side (#1799, #1802).
+
+### Field test of 0.12.0-rc.2
+
+The field test ran 0.12.0-rc.2 on one development store and two production stores, as a read-only visitor on the production stores, with a consent banner and server-side tagging. It reran 0.12.0-rc.1 the same day. It found no regressions: rule results matched, and the hit count differences were the same timing noise as before. Each rc.2 fix worked on a real store: the `vendorHostBlocked` flag, the frame-move fold, the wider `(first party)` mark, the `withdrawWait` unit and the clearer messages. The suite warning output of the development store fell from 130 lines to 26. The blocked-host flag was tested by mapping hosts in a locally patched copy, since there is still no supported way to pass a Chromium flag (#1785). It did not see `and 1 more group`, `net::ERR_ADDRESS_INVALID`, `net::ERR_BLOCKED_BY_CLIENT` or one host with two codes, and it did not run the server reporter in a GTM workspace or meet #1787. It filed five issues: `new path` lines still filled `run --baseline` text after a frame move (#1796), `suite --baseline --json` printed every line on stderr (#1797), the `Baseline:` line printed `0 count changes` (#1798), two docs notes were missing (#1799), and drift lines could point at a `vendorHostBlocked` flag (#1800).
+
+### Upgrading from 0.12.0-rc.2
+
+- **`run --baseline` text folds new and moved key path lines** into one count line. Missing paths and type changes still print one by one. `run --json` keeps every line.
+- **`suite --baseline --json` prints the folded lines on stderr**, as text mode does. Run `run --baseline --json` for each line.
+- **The `Baseline:` line** leaves out `; 0 count changes, not drift` and says `1 count change` for one. The suite count line and HTML drift box do the same. A script that matches these texts changes. `--json` does not.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. On amd64 the command builds nothing.
+
+### Known in 0.12.0-rc.3
+
+The issues still open that you can meet are those under "Known in 0.12.0-rc.2" below, except the note that the rc.2 fixes are tested against the fixture site only, since the rc.2 field test ran them. In addition:
+
+- The rc.3 fixes are tested against the fixture site only. A short supervised field check runs them on a real store.
+- There is no documented way to pass a Chromium flag, such as one that maps a blocked host. The browser rule allows only `--net-log` (#1785).
+- #1760 is not built, because no Microsoft doc names the other UET paths. Add them with `--tracker-list`.
+- A drift line does not point at a `vendorHostBlocked` flag that may explain it. Read the flags of the same run (#1800).
+
 ## 0.12.0-rc.2
 
 `npm i -g tagreeve@next` installs this release candidate. 0.12.0-rc.2 fixes what the field test of 0.12.0-rc.1 found: #1780, #1781, #1782, #1783 and #1784. It adds one flag kind, `vendorHostBlocked`, and changes some text output and messages. It has no new command, option or check. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.0-rc.1 record and `suite.json` read as before.
