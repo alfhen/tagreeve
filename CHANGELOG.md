@@ -22,7 +22,7 @@ The field test ran 0.12.0-rc.1 on one development store and two production store
 
 - **A new flag kind, `vendorHostBlocked`.** A reader that rejects unknown flag kinds changes. It never fails a run.
 - **`withdrawWait` refuses a bare number.** Give a unit: `withdrawWait: 3s`, not `withdrawWait: 3`.
-- **Text output changes.** The `possibleRealData` message marks more groups and has a new closing sentence. The `Baseline:` line puts count changes after a semicolon. A frame move is one line in `run --baseline` text and a count line in `suite --baseline` text. A script that matches these texts changes, and so does one that matches the `possibleRealData` message in `--json`. The JSON fields and their values do not change.
+- **Text output changes.** The `possibleRealData` message marks more groups and has a new closing sentence. The `Baseline:` line puts count changes after a semicolon. A frame move is one line in `run --baseline` text and a count line in `suite --baseline` text. A script that matches these texts changes, and so does one that matches the `possibleRealData` message in `--json`. The other JSON fields, such as the `baseline` counts, keep their names and values.
 - **The Docker message changes** when Docker is installed but not running.
 - **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. On amd64 the command builds nothing.
 
