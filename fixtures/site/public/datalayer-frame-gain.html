@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DataLayer frame gain</title>
+</head>
+<body>
+<h1>DataLayer frame gain</h1>
+<p>Both versions push a short <code>view_item</code> from the top frame. Version a also sends an old <code>legacy</code> key there, and pushes the full <code>view_item</code> with its <code>ecommerce</code> keys from an embedded frame. Version b drops <code>legacy</code> and pushes the full <code>view_item</code> from the top frame. The event keeps a top-frame push on both sides, so version b gives new key paths in the top frame and a removed event for the embedded frame, not a moved event. All values are fake.</p>
+<iframe id="child" title="Embedded frame" hidden></iframe>
+<script>
+var q = new URLSearchParams(location.search);
+var version = q.get('v') === 'b' ? 'b' : 'a';
+var full = { event: 'view_item', ecommerce: { currency: 'USD', value: 25.5, items: [{ item_id: 'sku-1', item_name: 'Fake item', price: 25.5, quantity: 1 }] } };
+window.dataLayer = window.dataLayer || [];
+if (q.get('child')) {
+  window.dataLayer.push(full);
+} else if (version === 'b') {
+  window.dataLayer.push({ event: 'view_item' });
+  window.dataLayer.push(full);
+} else {
+  window.dataLayer.push({ event: 'view_item', legacy: 'old' });
+  document.getElementById('child').src = '/datalayer-frame-gain?child=1';
+}
+</script>
+</body>
+</html>

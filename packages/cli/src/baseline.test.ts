@@ -82,7 +82,7 @@ test('the summary shows the Baseline block and a failing result on drift', () =>
     baseline: { drift: true, added: 1, removed: 0, countChanges: 0, warnings: [], changes: ['added ga4 add_to_cart [epoch undecided]'] },
   };
   const text = formatSummary(summary);
-  expect(text).toContain('Baseline: drift (1 added, 0 removed; 0 count changes, not drift)');
+  expect(text).toContain('Baseline: drift (1 added, 0 removed)');
   expect(text).toContain('added ga4 add_to_cart');
   expect(text).toContain('Result: fail (baseline drift)');
 });

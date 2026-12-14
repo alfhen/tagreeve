@@ -892,3 +892,61 @@ test('the Baseline line puts count changes after a semicolon, outside the drift 
   expect(line(true, 1, 2)).toEqual(['Baseline: drift (1 added, 2 removed; 2 count changes, not drift)']);
   expect(line(false, 0, 0)).toEqual(['Baseline: no drift (0 added, 0 removed; 2 count changes, not drift)']);
 });
+
+test('the Baseline line leaves out the count-change part at 0 and says 1 count change at 1', () => {
+  const line = (countChanges: number) => {
+    const s = { ...base };
+    applyBaseline(s, { ...noDrift, drift: true, added: 1, removed: 2, countChanges });
+    return formatSummary(s).split('\n').filter((l) => l.startsWith('Baseline:'));
+  };
+  expect(line(0)).toEqual(['Baseline: drift (1 added, 2 removed)']);
+  expect(line(1)).toEqual(['Baseline: drift (1 added, 2 removed; 1 count change, not drift)']);
+  expect(line(3)).toEqual(['Baseline: drift (1 added, 2 removed; 3 count changes, not drift)']);
+  const s = { ...base };
+  applyBaseline(s, { ...noDrift });
+  expect(formatSummary(s)).toContain('Baseline: no drift (0 added, 0 removed)');
+});
+
+describe('baseline path warnings in text', () => {
+  const withWarnings = (warnings: string[]) => {
+    const s = { ...base };
+    applyBaseline(s, { ...noDrift, warnings });
+    return s;
+  };
+  const kinds = [
+    'dataLayer missing path ecommerce.value (number) in purchase [epoch undecided, frame main]',
+    'dataLayer type change value: number -> string in purchase [epoch undecided, frame main]',
+    'dataLayer new path ecommerce.a (string) in purchase [epoch undecided, frame main]',
+    'dataLayer new path ecommerce.b (string) in purchase [epoch undecided, frame main]',
+    'dataLayer new path ecommerce.c (string) in purchase [epoch undecided, frame main]',
+    'dataLayer moved path ecommerce.d (string) in purchase from epoch undecided to granted [frame main]',
+  ];
+
+  test('missing paths and type changes stay, new and moved paths fold into one line, and Result counts the lines shown', () => {
+    const s = withWarnings(kinds);
+    const lines = formatSummary(s).split('\n');
+    const warns = lines.filter((l) => l.startsWith('  Warning:'));
+    expect(warns).toEqual([
+      `  Warning: ${kinds[0]}`,
+      `  Warning: ${kinds[1]}`,
+      '  Warning: dataLayer new or moved paths: 3 new, 1 moved. Run with --json for the paths.',
+    ]);
+    expect(lines.some((l) => l.includes('dataLayer new path ') || l.includes('dataLayer moved path '))).toBe(false);
+    expect(warns[2]).not.toMatch(/ecommerce/);
+    expect(lines).toContain('Result: pass with 3 warnings');
+    expect(JSON.parse(JSON.stringify(s)).baseline.warnings).toEqual(kinds);
+  });
+
+  test('no fold line without a new or moved path', () => {
+    const input = kinds.slice(0, 2);
+    expect(input.every((l) => !l.includes('new path') && !l.includes('moved path'))).toBe(true);
+    const text = formatSummary(withWarnings(input));
+    for (const l of input) expect(text).toContain(`  Warning: ${l}`);
+    expect(text).not.toContain('new or moved paths');
+  });
+
+  test('the fold line names only the kinds above 0', () => {
+    const text = formatSummary(withWarnings(kinds.slice(2, 4)));
+    expect(text.split('\n')).toContain('  Warning: dataLayer new or moved paths: 2 new. Run with --json for the paths.');
+  });
+});

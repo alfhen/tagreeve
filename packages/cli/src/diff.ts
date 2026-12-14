@@ -101,6 +101,52 @@ export function foldFrameMoves(warnings: string[]): string[] {
   return warnings.flatMap((w, i) => (drop.has(i) ? [] : [replace.get(i) ?? w]));
 }
 
+const PATH_WARNINGS = [
+  ['dataLayer missing path ', 'missing'],
+  ['dataLayer new path ', 'new'],
+  ['dataLayer moved path ', 'moved'],
+  ['dataLayer type change ', 'type change'],
+] as const;
+
+/** Suite text and the stderr log of a cell fold the per-path and frame-move dataLayer warnings into lines of counts. `run --json` keeps every line. */
+export function foldPathWarnings(warnings: string[]): string[] {
+  const counts = PATH_WARNINGS.map(() => 0);
+  const frames = new Map<string, number>();
+  const rest = foldFrameMoves(warnings).filter((w) => {
+    const move = parseFrameMove(w);
+    if (move) {
+      const pair = `${move.from} to ${move.to}`;
+      frames.set(pair, (frames.get(pair) ?? 0) + 1);
+      return false;
+    }
+    const i = PATH_WARNINGS.findIndex(([prefix]) => w.startsWith(prefix));
+    if (i >= 0) counts[i]!++;
+    return i < 0;
+  });
+  const parts = PATH_WARNINGS.flatMap(([, label], i) => (counts[i]! > 0 ? [`${counts[i]} ${label}${label === 'type change' && counts[i] !== 1 ? 's' : ''}`] : []));
+  if (frames.size > 0) rest.push(`dataLayer events moved frame: ${[...frames].map(([pair, n]) => `${n} from ${pair}`).join(', ')}. Run with --json for the events.`);
+  return parts.length > 0 ? [...rest, `dataLayer paths changed: ${parts.join(', ')}. Run with --json for the paths.`] : rest;
+}
+
+/** Text of `run --baseline`: missing paths and type changes stay, new and moved paths fold into one line after the others. `--json` keeps every line. */
+export function foldRunPathWarnings(warnings: string[]): string[] {
+  let added = 0;
+  let moved = 0;
+  const rest = foldFrameMoves(warnings).filter((w) => {
+    if (w.startsWith('dataLayer new path ')) added++;
+    else if (w.startsWith('dataLayer moved path ')) moved++;
+    else return true;
+    return false;
+  });
+  const parts = [...(added > 0 ? [`${added} new`] : []), ...(moved > 0 ? [`${moved} moved`] : [])];
+  return parts.length > 0 ? [...rest, `dataLayer new or moved paths: ${parts.join(', ')}. Run with --json for the paths.`] : rest;
+}
+
+/** The part after the added and removed counts of a Baseline line. Empty at 0 count changes. */
+export function countChangeText(n: number): string {
+  return n === 0 ? '' : `; ${n} count change${n === 1 ? '' : 's'}, not drift`;
+}
+
 export function formatDiff(result: DiffResult, a: string, b: string, options: { allFlags?: boolean } = {}): string {
   const tree: Tree = new Map();
   for (const h of result.added) add(tree, h.key, `added${where(h.key, h.step, h.page)}: ${h.hitId}`);
