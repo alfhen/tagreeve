@@ -2,7 +2,7 @@ import { readRun, type RunRecords } from '@tagreeve/core';
 import { diffRuns } from '@tagreeve/expect';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { flagChangeLabel } from '../diff.ts';
+import { countChangeText, flagChangeLabel } from '../diff.ts';
 import { cellText, type CellBaseline, type ConsentMatrixEntry, type SuiteCell, type SuiteManifest } from '../suite.ts';
 import { buildReportModel, type ReportModel } from './model.ts';
 import { addFindings, emptyFindings, findingsSentence } from './verdict.ts';
@@ -440,7 +440,7 @@ ${consentRuns(model)}`, title);
       const cells = s.cells
         .map((c) => {
           const where = c.store === undefined ? `${s.name} (${c.variant})` : `${s.name} on ${c.store}, ${c.variant}`;
-          const title = `<h3>${escapeHtml(where)}: ${escapeHtml(c.status.toUpperCase())}</h3>${c.baseline?.drift ? `<p class="warn-box">Baseline drift from ${escapeHtml(c.baseline.file)}: ${c.baseline.added} added, ${c.baseline.removed} removed; ${c.baseline.countChanges} count changes, not drift.</p>${c.baseline.changes?.length ? `<ul>${c.baseline.changes.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}` : ''}`;
+          const title = `<h3>${escapeHtml(where)}: ${escapeHtml(c.status.toUpperCase())}</h3>${c.baseline?.drift ? `<p class="warn-box">Baseline drift from ${escapeHtml(c.baseline.file)}: ${c.baseline.added} added, ${c.baseline.removed} removed${countChangeText(c.baseline.countChanges)}.</p>${c.baseline.changes?.length ? `<ul>${c.baseline.changes.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>` : ''}` : ''}`;
           if (!c.model) return `${title}<p class="empty">${c.status === 'skipped' ? 'Skipped.' : 'No record to show.'}</p>`;
           return `${title}${definitionList(runHeader(c.model.header))}${runSections(c.model, 'h4')}`;
         })

@@ -1,0 +1,4 @@
+start: /datalayer-frame-gain?v=b
+steps:
+  - wait: 1s
+options: { seed: 1, allowUnknownDestination: true }

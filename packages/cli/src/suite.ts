@@ -7,7 +7,7 @@ import { GtmOverrideError, hasHandoff, hasPayment, normalizeHost, parseTestGtmOr
 import { UsageError, type Network, type SuiteArgs } from './args.ts';
 import { baselineFileName, BaselineError, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
 import { DEFAULT_BASELINES, DEFAULT_STORES, defaultScenarioDir, defaultStores, resolveAutoconsentRules, resolveTrackerList, formatDefaultsLine, type DefaultUsed } from './defaults.ts';
-import { foldFrameMoves, parseFrameMove } from './diff.ts';
+import { countChangeText, foldPathWarnings } from './diff.ts';
 import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
@@ -231,7 +231,7 @@ export function formatSuiteTable(manifest: SuiteManifest, dir: string, notCompar
     out.push('', 'Baseline drift');
     for (const c of drifted) {
       const b = c.baseline!;
-      out.push(`  ${cellName(c)}: ${b.file}: ${b.added} added, ${b.removed} removed; ${b.countChanges} count changes, not drift`);
+      out.push(`  ${cellName(c)}: ${b.file}: ${b.added} added, ${b.removed} removed${countChangeText(b.countChanges)}`);
       const changes = b.changes ?? [];
       out.push(...changes.slice(0, MAX_CHANGE_LINES).map((l) => `    ${l}`));
       if (changes.length > MAX_CHANGE_LINES) out.push(`    and ${changes.length - MAX_CHANGE_LINES} more`);
@@ -366,33 +366,6 @@ async function loadStores(path: string | undefined, io: Io): Promise<Store[] | u
     io.stderr(`${error.message}\n`);
     return undefined;
   }
-}
-
-const PATH_WARNINGS = [
-  ['dataLayer missing path ', 'missing'],
-  ['dataLayer new path ', 'new'],
-  ['dataLayer moved path ', 'moved'],
-  ['dataLayer type change ', 'type change'],
-] as const;
-
-/** Text mode folds the per-path and frame-move dataLayer warnings of a cell into lines of counts. `--json` keeps every line. */
-function foldPathWarnings(warnings: string[]): string[] {
-  const counts = PATH_WARNINGS.map(() => 0);
-  const frames = new Map<string, number>();
-  const rest = foldFrameMoves(warnings).filter((w) => {
-    const move = parseFrameMove(w);
-    if (move) {
-      const pair = `${move.from} to ${move.to}`;
-      frames.set(pair, (frames.get(pair) ?? 0) + 1);
-      return false;
-    }
-    const i = PATH_WARNINGS.findIndex(([prefix]) => w.startsWith(prefix));
-    if (i >= 0) counts[i]!++;
-    return i < 0;
-  });
-  const parts = PATH_WARNINGS.flatMap(([, label], i) => (counts[i]! > 0 ? [`${counts[i]} ${label}${label === 'type change' && counts[i] !== 1 ? 's' : ''}`] : []));
-  if (frames.size > 0) rest.push(`dataLayer events moved frame: ${[...frames].map(([pair, n]) => `${n} from ${pair}`).join(', ')}. Run with --json for the events.`);
-  return parts.length > 0 ? [...rest, `dataLayer paths changed: ${parts.join(', ')}. Run with --json for the paths.`] : rest;
 }
 
 export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { run: executeRun }): Promise<number> {
@@ -602,7 +575,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         // A run that did not finish is not compared, as in `run --baseline`.
         if (expected && status !== 'error' && outcome.path) {
           const result = compareBaseline(expected, await readRun(outcome.path));
-          for (const warning of args.json ? result.warnings : foldPathWarnings(result.warnings)) io.stderr(`Warning: ${cellName(cell)}: ${warning}\n`);
+          for (const warning of foldPathWarnings(result.warnings)) io.stderr(`Warning: ${cellName(cell)}: ${warning}\n`);
           compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges, changes: result.changes };
           if (result.drift) {
             if (status === 'warn') failed = undefined;

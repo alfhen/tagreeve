@@ -6,7 +6,7 @@ import { diffPushes, diffRuns, type DiffResult, type PushGroup } from '@tagreeve
 import { describe, expect, test } from 'vitest';
 import { parseCli, UsageError } from './args.ts';
 import { buildBaseline, compareBaseline } from './baseline.ts';
-import { describePushDiff, flagChangeLabel, foldFrameMoves, formatDiff } from './diff.ts';
+import { describePushDiff, flagChangeLabel, foldFrameMoves, foldPathWarnings, foldRunPathWarnings, formatDiff } from './diff.ts';
 import { main } from './main.ts';
 
 const empty: DiffResult = { warnings: [], added: [], removed: [], changed: [], countMismatches: [], flags: [] };
@@ -371,5 +371,38 @@ describe('foldFrameMoves', () => {
     const lines = describePushDiff(diffPushes([group('embedded'), group('main')], [group('main')])).map((l) => `dataLayer ${l}`);
     expect(lines.filter((l) => l.startsWith('dataLayer removed event add_to_cart'))).toHaveLength(1);
     expect(foldFrameMoves(lines)).toEqual(lines);
+  });
+});
+
+describe('foldRunPathWarnings', () => {
+  const moved = 'dataLayer moved path value (number) in purchase from epoch undecided to granted [frame main]';
+  test('counts new and moved path lines only', () => {
+    expect(foldRunPathWarnings([moved])).toEqual(['dataLayer new or moved paths: 1 moved. Run with --json for the paths.']);
+    const lines = ['dataLayer new path a (string) in purchase [epoch undecided, frame main]', 'dataLayer missing path b (string) in purchase [epoch undecided, frame main]', moved];
+    expect(foldRunPathWarnings(lines)).toEqual([lines[1], 'dataLayer new or moved paths: 1 new, 1 moved. Run with --json for the paths.']);
+  });
+  test('a moved event line is not counted', () => {
+    const line = 'dataLayer moved event purchase from epoch undecided to granted [frame main]';
+    expect(line.startsWith('dataLayer moved event')).toBe(true);
+    expect(foldRunPathWarnings([line])).toEqual([line]);
+  });
+  test('a new event line is not counted', () => {
+    const line = 'dataLayer new event add_to_cart [epoch undecided, frame main, kind object]';
+    expect(line.startsWith('dataLayer new event')).toBe(true);
+    expect(foldRunPathWarnings([line])).toEqual([line]);
+  });
+});
+
+describe('foldPathWarnings', () => {
+  test('folds every path kind and keeps the epoch move as its own line', () => {
+    const epoch = 'dataLayer moved event purchase from epoch undecided to granted [frame main]';
+    const lines = [
+      'dataLayer missing path a (string) in purchase [epoch undecided, frame main]',
+      'dataLayer missing path b (string) in purchase [epoch undecided, frame main]',
+      'dataLayer new path c (string) in purchase [epoch undecided, frame main]',
+      'dataLayer type change d: number -> string in purchase [epoch undecided, frame main]',
+      epoch,
+    ];
+    expect(foldPathWarnings(lines)).toEqual([epoch, 'dataLayer paths changed: 2 missing, 1 new, 1 type change. Run with --json for the paths.']);
   });
 });

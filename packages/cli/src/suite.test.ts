@@ -978,7 +978,7 @@ test('suite --baseline marks a drifting cell FAIL, exits 1 and records the count
   expect(await suiteCommand(args(dir, out, { baseline: folder }), c.io, rec)).toBe(1);
   expect(c.out()).toMatch(/b\s+FAIL \(baseline drift\)/);
   expect(c.out()).toMatch(/a\s+PASS\n/);
-  expect(c.out()).toContain('b published: b.json: 1 added, 0 removed; 0 count changes, not drift');
+  expect(c.out()).toContain('b published: b.json: 1 added, 0 removed');
   const manifest = JSON.parse(await readFile(join(out, (await readdir(out))[0]!, 'suite.json'), 'utf8')) as SuiteManifest;
   expect(manifest.suiteSchemaVersion).toBe(3);
   expect(manifest.exitCode).toBe(1);
@@ -1012,7 +1012,7 @@ test('suite --baseline puts the change lines in the cell and prints them under i
   expect(changes.find((l) => l.startsWith('added ga4 add_to_cart'))).toContain('cid');
   expect(changes.find((l) => l.startsWith('removed ga4 begin_checkout'))).toBeDefined();
   const lines = c.out().split('\n');
-  const at = lines.indexOf('  b published: b.json: 1 added, 1 removed; 0 count changes, not drift');
+  const at = lines.indexOf('  b published: b.json: 1 added, 1 removed');
   expect(at).toBeGreaterThan(-1);
   expect(lines.slice(at + 1, at + 3).sort()).toEqual(changes.map((l) => `    ${l}`).sort());
   expect(c.out()).not.toContain('PWVALUE0001');
@@ -1099,27 +1099,27 @@ test('suite --baseline: every compared cell has changes, and only a drifted cell
   expect(lines.filter((l) => l.includes('count ga4'))).toHaveLength(1);
 });
 
-async function pushRecord(root: string, name: string, pushes: Record<string, unknown>[]) {
+async function pushRecord(root: string, name: string, pushes: Record<string, unknown>[], embedded: string[] = []) {
   const path = await cellRecord(root, name, ['page_view']);
   const runId = (JSON.parse((await readFile(path, 'utf8')).split('\n')[0]!) as { id: string }).id;
   const lines = pushes.map((item, i) => ({
     type: 'dataLayerEvent', id: newId('dataLayerEvent'), runId, stepId: null, t: i + 1, event: String(item.event), gtmUniqueEventId: null,
-    args: [item], isConsentCommand: false, frame: { main: true, n: 0 },
+    args: [item], isConsentCommand: false, frame: embedded.includes(String(item.event)) ? { main: false, n: 1 } : { main: true, n: 0 },
   }));
   await writeFile(path, (await readFile(path, 'utf8')) + lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   return path;
 }
 
-async function pathSuite(json: boolean, extraBaselinePush: Record<string, unknown>[] = []) {
+async function pathSuite(json: boolean, extraBaselinePush: Record<string, unknown>[] = [], options: { baselineEmbedded?: string[]; extraRunPush?: Record<string, unknown>[] } = {}) {
   const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
   const folder = join(dir, '..', 'baselines');
   const { readRun: read } = await import('@tagreeve/core');
   const before = [{ event: 'purchase', value: 1, 'ecommerce.fake1': 'x', 'ecommerce.fake2': 'x' }, ...extraBaselinePush];
-  const now = [{ event: 'purchase', value: 'one', 'ecommerce.fake3': 'x' }];
+  const now = [{ event: 'purchase', value: 'one', 'ecommerce.fake3': 'x' }, ...(options.extraRunPush ?? [])];
   const same = [{ event: 'purchase', value: 1 }];
   await mkdir(folder, { recursive: true });
   for (const [name, pushes] of [['a', before], ['b', same]] as const) {
-    const record = await pushRecord(await mkdtemp(join(tmpdir(), 'pw-base-rec-')), 'base', [...pushes]);
+    const record = await pushRecord(await mkdtemp(join(tmpdir(), 'pw-base-rec-')), 'base', [...pushes], name === 'a' ? options.baselineEmbedded : []);
     await writeFile(join(folder, `${name}.json`), JSON.stringify(buildBaseline(await read(record), false)));
   }
   const rec = recorder(async (spec) => ({ code: 0, summary: pass.summary, path: await pushRecord(spec.out, spec.scenarioName, spec.scenarioName === 'a' ? now : same) }));
@@ -1141,15 +1141,20 @@ test('suite --baseline folds the per-path dataLayer warnings of a cell into one 
   expect(lines.some((l) => l.startsWith('Warning: b published: dataLayer paths changed'))).toBe(false);
 });
 
-test('suite --baseline --json keeps every per-path warning and the same baseline objects', async () => {
-  const text = await pathSuite(false);
-  const json = await pathSuite(true);
-  expect(json.lines.filter((l) => l.startsWith('Warning: a published: dataLayer missing path'))).toHaveLength(2);
-  expect(json.lines.filter((l) => l.startsWith('Warning: a published: dataLayer new path'))).toHaveLength(1);
-  expect(json.lines.filter((l) => l.startsWith('Warning: a published: dataLayer type change'))).toHaveLength(1);
-  expect(json.lines.some((l) => l.includes('dataLayer paths changed'))).toBe(false);
+test('suite --baseline --json prints the same folded warnings on stderr as text mode and the same manifest', async () => {
+  const setup: Parameters<typeof pathSuite> extends [unknown, ...infer R] ? R : never = [[{ event: 'view_item' }], { baselineEmbedded: ['view_item'], extraRunPush: [{ event: 'view_item' }] }];
+  const text = await pathSuite(false, ...setup);
+  const json = await pathSuite(true, ...setup);
+  const warnings = (lines: string[]) => lines.filter((l) => l.startsWith('Warning:'));
+  expect(warnings(json.lines)).toEqual(warnings(text.lines));
+  expect(json.lines.filter((l) => l === 'Warning: a published: dataLayer events moved frame: 1 from embedded to main. Run with --json for the events.')).toHaveLength(1);
+  expect(json.lines.filter((l) => l === 'Warning: a published: dataLayer paths changed: 2 missing, 1 new, 1 type change. Run with --json for the paths.')).toHaveLength(1);
+  for (const text of ['dataLayer missing path', 'dataLayer new path', 'dataLayer type change', 'dataLayer removed event view_item', 'dataLayer new event view_item']) {
+    expect(json.lines.some((l) => l.includes(text))).toBe(false);
+  }
   expect(json.manifest.suiteSchemaVersion).toBe(3);
   expect(json.code).toBe(text.code);
+  expect(json.manifest.cells.map((x) => x.status)).toEqual(text.manifest.cells.map((x) => x.status));
   for (const cell of json.manifest.cells) {
     expect(Object.keys(cell.baseline!).sort()).toEqual(['added', 'changes', 'countChanges', 'drift', 'file', 'removed']);
     expect(cell.baseline).toEqual(text.manifest.cells.find((x) => x.scenario === cell.scenario)!.baseline);
@@ -1682,16 +1687,12 @@ describe('suite --baseline frame moves', () => {
     return { code, c, manifest };
   }
 
-  test('text mode counts the frame moves of a cell in one line and --json keeps every line', async () => {
+  test('the frame moves of a cell are counted in one line in text and --json', async () => {
     const json = await runFrameSuite(true);
     const text = await runFrameSuite(false);
     const warningLines = (c: ReturnType<typeof capture>) => c.err().split('\n').filter((l) => l.startsWith('Warning: '));
 
-    const jsonWarnings = warningLines(json.c);
-    expect(jsonWarnings.filter((l) => l.includes('dataLayer removed event'))).toHaveLength(21);
-    expect(jsonWarnings.filter((l) => l.includes('dataLayer new event'))).toHaveLength(21);
-    expect(jsonWarnings.filter((l) => l.includes('dataLayer moved event purchase from epoch undecided to granted [frame main]'))).toHaveLength(1);
-    expect(jsonWarnings.some((l) => l.includes('events moved frame'))).toBe(false);
+    expect(warningLines(json.c)).toEqual(warningLines(text.c));
 
     const warnings = warningLines(text.c);
     const folded = warnings.filter((l) => l.startsWith('Warning: a published: dataLayer events moved frame: '));
@@ -1738,4 +1739,13 @@ test('suite --baseline prints count changes after a semicolon, as not drift', as
   const { c, manifest } = await runDriftSuite({ b: ['page_view', 'view_item', 'begin_checkout'] }, { b: ['page_view', 'page_view', 'view_item', 'view_item', 'add_to_cart'] });
   expect(cellOf(manifest, 'b').baseline).toMatchObject({ drift: true, added: 1, removed: 1, countChanges: 2 });
   expect(c.out()).toContain('  b published: b.json: 1 added, 1 removed; 2 count changes, not drift');
+});
+
+test('suite --baseline says 1 count change, and leaves the part out at 0', async () => {
+  const one = await runDriftSuite({ b: ['page_view', 'view_item', 'begin_checkout'] }, { b: ['page_view', 'page_view', 'view_item', 'add_to_cart'] });
+  expect(cellOf(one.manifest, 'b').baseline).toMatchObject({ drift: true, added: 1, removed: 1, countChanges: 1 });
+  expect(one.c.out()).toContain('  b published: b.json: 1 added, 1 removed; 1 count change, not drift');
+  const none = await runDriftSuite({ b: ['page_view', 'view_item', 'begin_checkout'] }, { b: ['page_view', 'view_item', 'add_to_cart'] });
+  expect(cellOf(none.manifest, 'b').baseline).toMatchObject({ drift: true, added: 1, removed: 1, countChanges: 0 });
+  expect(none.c.out().split('\n')).toContain('  b published: b.json: 1 added, 1 removed');
 });
