@@ -124,6 +124,61 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.12.0-rc.2', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const rc = sectionOf('0.12.0-rc.2');
+    const partOf = (heading: string) => {
+      const start = rc.indexOf(`### ${heading}\n`);
+      const end = rc.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : rc.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.12.0-rc.2 section above 0.12.0-rc.1 with the @next install line', () => {
+      expect(rc).not.toBe('');
+      expect(text.indexOf('## 0.12.0-rc.2\n')).toBeLessThan(text.indexOf('## 0.12.0-rc.1\n'));
+      expect(rc).toContain('`npm i -g tagreeve@next`');
+      expect(rc).toContain('schema version 5');
+    });
+
+    it('names #1780 to #1784 in Fixes in 0.12.0-rc.2', () => {
+      const fixes = partOf('Fixes in 0.12.0-rc.2');
+      for (const issue of ['#1780', '#1781', '#1782', '#1783', '#1784']) expect(fixes).toContain(issue);
+      for (const name of ['vendorHostBlocked', 'withdrawWait', 'not drift']) expect(fixes).toContain(name);
+    });
+
+    it('has a Field test of 0.12.0-rc.1 part that names the six issues', () => {
+      const field = partOf('Field test of 0.12.0-rc.1');
+      for (const issue of ['#1780', '#1781', '#1782', '#1783', '#1784', '#1785']) expect(field).toContain(issue);
+    });
+
+    it('has an Upgrading from 0.12.0-rc.1 part with every flagged upgrade note and the server image note', () => {
+      const up = partOf('Upgrading from 0.12.0-rc.1');
+      expect(up).toContain('`vendorHostBlocked`');
+      expect(up).toContain('`withdrawWait` refuses a bare number');
+      expect(up).toContain('Text output changes');
+      expect(up).toContain('Docker message changes');
+      expect(up).toContain('`tagreeve server-container build`');
+    });
+
+    it('has a Known in 0.12.0-rc.2 part that names #1785 and #1760', () => {
+      const known = partOf('Known in 0.12.0-rc.2');
+      expect(known).toContain('#1785');
+      expect(known).toContain('#1760');
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.12.0-rc.2')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.12.0-rc.2', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.12.0-rc.2')!))).toBe(false);
+    });
+  });
+
   describe('0.12.0-rc.1', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);

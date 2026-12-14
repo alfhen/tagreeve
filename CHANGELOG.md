@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.12.0-rc.2
+
+`npm i -g tagreeve@next` installs this release candidate. 0.12.0-rc.2 fixes what the field test of 0.12.0-rc.1 found: #1780, #1781, #1782, #1783 and #1784. It adds one flag kind, `vendorHostBlocked`, and changes some text output and messages. It has no new command, option or check. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.0-rc.1 record and `suite.json` read as before.
+
+### Fixes in 0.12.0-rc.2
+
+- A run flags a vendor host that the test machine blocks. A browser request to a known vendor host that fails with `net::ERR_CONNECTION_REFUSED`, `net::ERR_NAME_NOT_RESOLVED`, `net::ERR_ADDRESS_INVALID` or `net::ERR_BLOCKED_BY_CLIENT` adds to one `vendorHostBlocked` flag per host. The detail names the host, the vendors, the count and the codes, and says a DNS or ad-block filter on this machine may block it. It holds no path, query or URL. `run` lists it under Flags, `suite` prints it as a `Warning:` line of the cell, and `baseline save` prints it and still writes the file. The flag never fails a run. Known hosts are those of the built-in vendors, including their library hosts, and the hosts of `--tracker-list` (#1780, #1793).
+- A `dataLayer` event that moved frame is one line in the text of `run --baseline`: `dataLayer moved event <name> from frame <a> to <b> [epoch <e>]`, where it was a removed and an added event. This holds only when the event has one removed and one added line with the same epoch and push kind. Otherwise both lines stay. In `suite --baseline` text a cell prints one count line for its folded frame moves. `run --baseline --json` keeps both lines in `baseline.warnings`. `suite --baseline --json` prints both as `Warning:` lines on stderr, and `suite.json` holds no warnings (#1781, #1792).
+- `possibleRealData` marks a group `(first party)` in any place, such as a JSON body field sent to the site's own host, when every finding in it is first party. The closing sentence reads `A value sent to a first-party host may come from the landing URL.` A list past five groups ends `and 1 more group` or `and <n> more groups` (#1782, #1784, #1789).
+- `withdrawWait` needs a unit: `3s`, `500ms` or `1m`, from `0s` to `60s`. A bare number, which rc.1 read as milliseconds, is refused with `options.withdrawWait: must be <n>ms, <n>s or <n>m, from 0s to 60s` (#1783, #1791).
+- The `Baseline:` line keeps count changes out of the drift total: `Baseline: drift (1 added, 2 removed; 2 count changes, not drift)`. The suite "Baseline drift" block and the suite HTML drift box use the same words. The JSON fields do not change (#1784, #1794).
+- `suite --pause -1s` gets the range message, not the parser's text, and the range message reads `from 0s to 10m` and names the value (#1784, #1790).
+- When Docker is installed but its engine does not answer, `server-container build` and `--server-container` say `Docker is installed, but its engine does not answer. Start Docker and try again.` A missing Docker command keeps the install message (#1784, #1788).
+
+### Field test of 0.12.0-rc.1
+
+The field test ran 0.12.0-rc.1 on one development store and two production stores, as a read-only visitor on the production stores, with a consent banner and server-side tagging. It reran 0.11.0 the same day where results differed. It found no regressions, and the four rc.1 changes worked as documented. Every other difference came from a DNS filter on the test machine or from a timing race that both versions show. It filed six issues: a vendor host blocked on the test machine went unreported (#1780), a frame move gave one line per event (#1781), the `(first party)` mark missed groups outside the URL (#1782), `withdrawWait: 3` meant 3 ms (#1783), some messages were worded wrong (#1784), and there is no way to pass a Chromium flag (#1785).
+
+### Upgrading from 0.12.0-rc.1
+
+- **A new flag kind, `vendorHostBlocked`.** A reader that rejects unknown flag kinds changes. It never fails a run.
+- **`withdrawWait` refuses a bare number.** Give a unit: `withdrawWait: 3s`, not `withdrawWait: 3`.
+- **Text output changes.** The `possibleRealData` message marks more groups and has a new closing sentence. The `Baseline:` line puts count changes after a semicolon. A frame move is one line in `run --baseline` text and a count line in `suite --baseline` text. A script that matches these texts changes, and so does one that matches the `possibleRealData` message in `--json`. The other JSON fields, such as the `baseline` counts, keep their names and values.
+- **The Docker message changes** when Docker is installed but not running.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. On amd64 the command builds nothing.
+
+### Known in 0.12.0-rc.2
+
+The issues still open that you can meet are those under "Known in 0.12.0-rc.1" below, except the note that the four changes are not field-tested, since the rc.1 field test ran them, and the note that the `(first party)` mark and the landing URL sentence come only for a group in `the URL`, which is fixed. A first-party group that is not among the five shown still adds no sentence. In addition:
+
+- The rc.2 fixes are tested against the fixture site only. A short supervised field check runs them on a real store.
+- A vendor host outside the built-in table and the tracker list gets no `vendorHostBlocked` flag. Add a host of another vendor with `--tracker-list`. A vendor outage gives the same codes as a filter.
+- There is no documented way to pass a Chromium flag, such as one that maps a blocked host. The browser rule allows only `--net-log` (#1785).
+- #1760 is not built, because no Microsoft doc names the other UET paths. Add them with `--tracker-list`.
+- A permission error on the Docker socket gets the "start Docker" message (#1787).
+
 ## 0.12.0-rc.1
 
 `npm i -g tagreeve@next` installs this release candidate. 0.12.0-rc.1 builds four items that the 0.11 field tests left open: #1735, #1737, #1738 and #1758. It adds one suite flag, `--pause`, one scenario option, `withdrawWait`, and two optional fields: `baseline.changes` on a `suite.json` cell and `realData` on a `possibleRealData` flag. It has no new command or check. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.11 record and a 0.11 `suite.json` read as before. The four changes are tested against the fixture site only. The rc.1 field test will run each of them.
