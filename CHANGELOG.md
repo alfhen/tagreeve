@@ -22,13 +22,13 @@ The field test ran 0.12.0-rc.1 on one development store and two production store
 
 - **A new flag kind, `vendorHostBlocked`.** A reader that rejects unknown flag kinds changes. It never fails a run.
 - **`withdrawWait` refuses a bare number.** Give a unit: `withdrawWait: 3s`, not `withdrawWait: 3`.
-- **Text output changes.** The `possibleRealData` message marks more groups and has a new closing sentence. The `Baseline:` line puts count changes after a semicolon. A frame move is one line in `run --baseline` text and a count line in `suite --baseline` text. A script that matches these texts changes. `--json` does not.
+- **Text output changes.** The `possibleRealData` message marks more groups and has a new closing sentence. The `Baseline:` line puts count changes after a semicolon. A frame move is one line in `run --baseline` text and a count line in `suite --baseline` text. A script that matches these texts changes, and so does one that matches the `possibleRealData` message in `--json`. The JSON fields and their values do not change.
 - **The Docker message changes** when Docker is installed but not running.
 - **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. On amd64 the command builds nothing.
 
 ### Known in 0.12.0-rc.2
 
-The issues still open that you can meet are those under "Known in 0.12.0-rc.1" below, except the note that the four changes are not field-tested, since the rc.1 field test ran them, and the `(first party)` mark for a group outside the URL, which is fixed. In addition:
+The issues still open that you can meet are those under "Known in 0.12.0-rc.1" below, except the note that the four changes are not field-tested, since the rc.1 field test ran them, and the note that the `(first party)` mark and the landing URL sentence come only for a group in `the URL`, which is fixed. A first-party group that is not among the five shown still adds no sentence. In addition:
 
 - The rc.2 fixes are tested against the fixture site only. A short supervised field check runs them on a real store.
 - A vendor host outside the built-in table and the tracker list gets no `vendorHostBlocked` flag. Add a host of another vendor with `--tracker-list`. A vendor outage gives the same codes as a filter.
