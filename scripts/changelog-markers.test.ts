@@ -146,7 +146,7 @@ describe('CHANGELOG.md', () => {
 
     it('names #1796 to #1799 in Fixes in 0.12.0-rc.3', () => {
       const fixes = partOf('Fixes in 0.12.0-rc.3');
-      for (const issue of ['#1796', '#1797', '#1798', '#1799']) expect(fixes).toContain(issue);
+      for (const ref of ['#1796', '#1797', '#1798', '#1799', '#1802', '#1803']) expect(fixes).toContain(ref);
       for (const name of ['dataLayer new or moved paths', 'suite --baseline --json', '1 count change']) expect(fixes).toContain(name);
     });
 
@@ -163,10 +163,11 @@ describe('CHANGELOG.md', () => {
       expect(up).toContain('`tagreeve server-container build`');
     });
 
-    it('has a Known in 0.12.0-rc.3 part that names #1785 and #1760', () => {
+    it('has a Known in 0.12.0-rc.3 part that names #1785, #1760 and #1800', () => {
       const known = partOf('Known in 0.12.0-rc.3');
       expect(known).toContain('#1785');
       expect(known).toContain('#1760');
+      expect(known).toContain('#1800');
     });
 
     it('passes the marker check', () => {
