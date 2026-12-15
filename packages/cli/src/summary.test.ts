@@ -298,6 +298,30 @@ test('a declared test payment says so in the summary line and the JSON object', 
 
 const noDrift = { drift: false, added: 0, removed: 0, countChanges: 0, warnings: [], changes: [] };
 
+test('a whole-key removed line of a blocked vendor gets the mark in the text only', () => {
+  const line = 'removed fixture-vendor lib_loaded [epoch undecided]: analytics=denied; ids: none';
+  const blocked = { kind: 'vendorHostBlocked', detail: 'blocked.localhost (fixture-vendor): 1 request failed with net::ERR_CONNECTION_REFUSED. A DNS or ad-block filter on this machine may block it.' };
+  const make = (flags: Summary['flags']) => {
+    const s: Summary = { ...base, flags };
+    applyBaseline(s, { ...noDrift, drift: true, removed: 1, changes: [line] });
+    return s;
+  };
+  const marked = make([blocked]);
+  const before = structuredClone(marked.baseline!.changes);
+  const text = formatSummary(marked);
+  expect(text).toContain(`  ${line} (vendor host blocked)\n`);
+  expect(marked.baseline!.changes).toEqual(before);
+  const none = make([]);
+  expect(none.flags.some((f) => f.kind === 'vendorHostBlocked')).toBe(false);
+  const plain = formatSummary(none);
+  expect(plain).toContain(`  ${line}\n`);
+  expect(plain).not.toContain('vendor host blocked');
+  const pick = (t: string, prefix: string) => t.split('\n').find((l) => l.startsWith(prefix));
+  expect(pick(text, 'Baseline:')).toBe(pick(plain, 'Baseline:'));
+  expect(pick(text, 'Result:')).toBe('Result: fail (baseline drift)');
+  expect(pick(text, 'Result:')).toBe(pick(plain, 'Result:'));
+});
+
 test('baseline drift sets pass and ok to false, and no drift leaves them', () => {
   const drifted = { ...base };
   applyBaseline(drifted, { ...noDrift, drift: true, added: 1 });

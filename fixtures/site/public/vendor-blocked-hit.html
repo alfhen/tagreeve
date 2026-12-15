@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vendor blocked hit</title>
+</head>
+<body>
+<h1>Vendor blocked hit</h1>
+<p>Loads a script from <code>http://blocked.localhost:&lt;port&gt;/lib.js</code>, with the port from the page query. A test serves the script on that port for a baseline run, and the script sends one pixel to its own host. In a later run the test closes the port, so the load fails with <code>net::ERR_CONNECTION_REFUSED</code> and no pixel is sent.</p>
+<script>
+(function () {
+  var port = new URLSearchParams(location.search).get('port') || '1';
+  var el = document.createElement('script');
+  el.src = 'http://blocked.localhost:' + port + '/lib.js';
+  el.onerror = function () {};
+  document.head.appendChild(el);
+})();
+</script>
+</body>
+</html>

@@ -1052,6 +1052,75 @@ test('suite --baseline: a cell that exited 2 or ran without a baseline has no ba
   expect(cellOf(compared.manifest, 'a').baseline!.changes).toHaveLength(1);
 });
 
+const GTM_BLOCKED = { kind: 'vendorHostBlocked', detail: 'www.googletagmanager.com (ga4, google-ads): 1 request failed with net::ERR_CONNECTION_REFUSED. A DNS or ad-block filter on this machine may block it.' };
+const blockedOutcome = (flags: { kind: string; detail: string }[]): RunOutcome => ({ code: 0, summary: { ok: true, pass: true, flags } as unknown as RunOutcome['summary'] });
+
+test('suite --baseline marks the removed line of a blocked vendor in the text, and --json and suite.json stay unmarked', async () => {
+  const text = await runDriftSuite({ b: ['page_view', 'begin_checkout'] }, { b: ['page_view'] }, {}, {}, blockedOutcome([GTM_BLOCKED]));
+  const changes = cellOf(text.manifest, 'b').baseline!.changes!;
+  expect(changes).toHaveLength(1);
+  expect(changes[0]!.startsWith('removed ga4 begin_checkout')).toBe(true);
+  const lines = text.c.out().split('\n');
+  const at = lines.indexOf('  b published: b.json: 0 added, 1 removed');
+  expect(at).toBeGreaterThan(-1);
+  expect(lines[at + 1]).toBe(`    ${changes[0]} (vendor host blocked)`);
+  expect(lines.indexOf('Baseline drift')).toBeLessThan(at);
+  expect(text.code).toBe(1);
+  expect(cellOf(text.manifest, 'b').status).toBe('fail');
+  expect(changes).toEqual(compareBaseline(await readBaseline(join(text.folder, 'b.json')), await readRun(join(text.suiteDir, cellOf(text.manifest, 'b').record!))).changes);
+
+  const json = await runDriftSuite({ b: ['page_view', 'begin_checkout'] }, { b: ['page_view'] }, { json: true }, {}, blockedOutcome([GTM_BLOCKED]));
+  const printed = JSON.parse(json.c.out()) as SuiteManifest;
+  expect(printed.cells[0]!.baseline!.changes).toHaveLength(1);
+  expect(printed.cells[0]!.baseline!.changes!.some((l) => l.includes('vendor host blocked'))).toBe(false);
+  expect(printed).toEqual(json.manifest);
+});
+
+test('formatSuiteTable marks a copy and leaves the manifest it is given as it was', () => {
+  const line = 'removed ga4 begin_checkout [epoch undecided]: analytics=denied; ids: none';
+  expect(line.startsWith('removed ga4 ')).toBe(true);
+  const manifest: SuiteManifest = {
+    suiteSchemaVersion: 3, id: 'suite_X', startedAt: 0, site: 'https://shop.example.com', stores: [], variants: ['published'],
+    cells: [{ scenario: 'b', variant: 'published', labels: {}, status: 'fail', exitCode: 1, record: 'b.published.jsonl', baseline: { file: 'b.json', drift: true, added: 0, removed: 1, countChanges: 0, changes: [line] } }],
+    diffs: [], exitCode: 1,
+  };
+  const before = structuredClone(manifest);
+  const marked = formatSuiteTable(manifest, 'runs/suite_X', new Set(), new Map([[manifest.cells[0]!, new Set(['ga4'])]]));
+  expect(marked.split('\n')).toContain(`    ${line} (vendor host blocked)`);
+  expect(manifest).toEqual(before);
+  const plain = formatSuiteTable(manifest, 'runs/suite_X');
+  expect(plain.split('\n')).toContain(`    ${line}`);
+  expect(plain).not.toContain('vendor host blocked');
+});
+
+test('suite --baseline marks each cell by its own flags, and the 20-line cap counts the same', async () => {
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+  const folder = join(dir, '..', 'baselines');
+  await saveBaseline(folder, 'a.json', ['page_view', 'begin_checkout']);
+  await saveBaseline(folder, 'b.json', ['page_view', 'begin_checkout']);
+  const outcomes: Record<string, RunOutcome> = { a: blockedOutcome([GTM_BLOCKED]), b: blockedOutcome([]) };
+  expect(outcomes.b!.summary!.flags.some((f) => f.kind === 'vendorHostBlocked')).toBe(false);
+  const rec = recorder(async (spec) => ({ ...outcomes[spec.scenarioName]!, path: await cellRecord(spec.out, spec.scenarioName, ['page_view']) }));
+  const c = capture();
+  await suiteCommand(args(dir, out, { baseline: folder }), c.io, rec);
+  const lines = c.out().split('\n');
+  const a = lines.indexOf('  a published: a.json: 0 added, 1 removed');
+  const b = lines.indexOf('  b published: b.json: 0 added, 1 removed');
+  expect(lines[a + 1]).toMatch(/^    removed ga4 begin_checkout .* \(vendor host blocked\)$/);
+  expect(lines[b + 1]).toMatch(/^    removed ga4 begin_checkout /);
+  expect(lines[b + 1]).not.toContain('vendor host blocked');
+
+  const many = ['page_view', ...Array.from({ length: 25 }, (_, i) => `event_${String(i).padStart(2, '0')}`)];
+  const capped = await runDriftSuite({ a: many }, { a: ['page_view'] }, {}, {}, blockedOutcome([GTM_BLOCKED]));
+  const all = cellOf(capped.manifest, 'a').baseline!.changes!;
+  expect(all).toHaveLength(25);
+  expect(all.some((l) => l.includes('vendor host blocked'))).toBe(false);
+  const out2 = capped.c.out().split('\n');
+  const head = out2.findIndex((l) => l.startsWith('  a published: a.json: 0 added, 25 removed'));
+  expect(out2.slice(head + 1, head + 22)).toEqual([...all.slice(0, 20).map((l) => `    ${l} (vendor host blocked)`), '    and 5 more']);
+  expect(await readFile(join(capped.suiteDir, 'suite.json'), 'utf8')).not.toContain('vendor host blocked');
+});
+
 test('suite --baseline with a --by-page baseline lists the masked page path and no host', async () => {
   const demo = (name: string) => fileURLToPath(new URL(`../../../site/demo/${name}.jsonl`, import.meta.url));
   const { dir, out } = await workDir({ 'a.yml': VALID });
