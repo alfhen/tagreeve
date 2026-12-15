@@ -1279,6 +1279,7 @@ describe('a server tag rule with no server report', () => {
     const record = { type: 'run', id: runId, networkMode: 'server', ...runFields };
     return { record, result: evaluate([record] as never, scenario).find((r) => r.expectation.startsWith('must: '))! };
   };
+  const withHost = parseScenario('start: /\noptions: { serverHosts: [sgtm.example.com] }\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n');
   const plain = verdict({});
 
   test('a run with no container keeps the old message', () => {
@@ -1290,8 +1291,11 @@ describe('a server tag rule with no server report', () => {
   test.each([
     ['a server container without an error', { serverContainer: container }],
     ['the stand-in container', { testServerContainer: true }],
-  ])('%s gives the container-ran message', (_name, fields) => {
-    const { record, result } = verdict(fields);
+  ])('%s gives the container-ran message when a request was routed to it', (_name, fields) => {
+    const record = { type: 'run', id: runId, networkMode: 'server', ...fields };
+    const routed = { type: 'request', id: 'request_routed1', runId, stepId: null, t: 1, method: 'POST', url: 'https://sgtm.example.com/g/collect?tid=G-PWTEST0001', resourceType: 'fetch', frameUrl: null, initiator: null, headers: {}, postData: null, outcome: 'stubbed' };
+    const response = { type: 'response', id: 'response_routed1', requestId: routed.id, status: 200, setCookieNames: [] };
+    const result = evaluate([record, routed, response] as never, withHost).find((r) => r.expectation.startsWith('must: '))!;
     const r = record as { serverContainer?: { error?: string }; testServerContainer?: boolean };
     expect(r.serverContainer?.error === undefined && (r.serverContainer !== undefined || r.testServerContainer === true)).toBe(true);
     expect(result).toMatchObject({ pass: false, note: 'noServerTagReports' });
@@ -1303,7 +1307,6 @@ describe('a server tag rule with no server report', () => {
   test('a container that rejected most browser requests keeps the old message', () => {
     const request = (i: number) => ({ type: 'request', id: `request_rej${i}`, runId, stepId: null, t: 1, method: 'POST', url: 'https://sgtm.example.com/g/collect?tid=G-PWTEST0001', resourceType: 'fetch', frameUrl: null, initiator: null, headers: {}, postData: null, outcome: 'stubbed' });
     const response = (i: number) => ({ type: 'response', id: `response_rej${i}`, requestId: `request_rej${i}`, status: 400, setCookieNames: [] });
-    const withHost = parseScenario('start: /\noptions: { serverHosts: [sgtm.example.com] }\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n');
     const records = [{ type: 'run', id: runId, networkMode: 'server', serverContainer: container }, request(1), request(2), response(1), response(2)];
     const result = evaluate(records as never, withHost).find((r) => r.expectation.startsWith('must: '))!;
     expect(evaluate(records as never, withHost).some((r) => r.expectation === 'builtin: serverContainerRejected' && !r.pass)).toBe(true);
@@ -1315,6 +1318,54 @@ describe('a server tag rule with no server report', () => {
     expect((record as unknown as { serverContainer: { error?: string } }).serverContainer.error).toBe('exited');
     expect(result).toMatchObject({ pass: false, note: 'noServerTagReports', message: OLD });
     expect(result.severity).toBe(plain.result.severity);
+  });
+});
+
+describe('a server tag rule when no request reached the container', () => {
+  const IDLE_START = 'cannot evaluate: no request reached the server container';
+  const RAN = 'cannot evaluate: the server container ran and sent no tag report from any container on the server side. The likely cause is a config that serves the published version, not the workspace preview.';
+  const container = { image: 'ok', startedAt: 0, requests: 0, passThrough: { serverjs: 0, config: 0, destination: 0 }, refused: 0, unlinked: 0 };
+  const scenarioOf = (side: string) => parseScenario(`start: /\noptions: { serverHosts: [sgtm.example.com] }\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: ${side} } }\n`);
+  const runRecord = (over: { consentCell?: string } = {}) => ({ type: 'run', id: runId, networkMode: 'server', serverContainer: container, ...over });
+  const request = (outcome: string) => ({ type: 'request', id: 'request_idle1', runId, stepId: null, t: 1, method: 'POST', url: 'https://sgtm.example.com/g/collect?tid=G-PWTEST0001', resourceType: 'fetch', frameUrl: null, initiator: null, headers: {}, postData: null, outcome });
+  const response = { type: 'response', id: 'response_idle1', requestId: 'request_idle1', status: 200, setCookieNames: [] };
+  const judge = (records: object[], side = 'server') => evaluate(records as never, scenarioOf(side)).find((r) => r.expectation.startsWith('must: '))!;
+
+  test('a container with no request gives the idle message', () => {
+    const records = [runRecord()];
+    expect(records.some((r) => r.type === 'request')).toBe(false);
+    const result = judge(records);
+    expect(result).toMatchObject({ pass: false, note: 'noServerTagReports' });
+    expect(result.message?.startsWith(IDLE_START)).toBe(true);
+    expect(result.message).not.toContain('published');
+  });
+
+  test('a routed request keeps the container-ran message', () => {
+    expect(judge([runRecord(), request('stubbed'), response])).toMatchObject({ pass: false, note: 'noServerTagReports', message: RAN });
+  });
+
+  test('a passed request does not count', () => {
+    const records = [runRecord(), request('passed'), response];
+    expect(records[1]).toMatchObject({ outcome: 'passed' });
+    expect(judge(records).message).toBe(judge([runRecord()]).message);
+    expect(judge(records).message?.startsWith(IDLE_START)).toBe(true);
+  });
+
+  test('the stand-in container with no request gives the idle message', () => {
+    const records = [{ type: 'run', id: runId, networkMode: 'server', testServerContainer: true }];
+    expect(records[0]).not.toHaveProperty('serverContainer');
+    expect(judge(records).message?.startsWith(IDLE_START)).toBe(true);
+  });
+
+  test('a reject cell adds the sentence and an accept cell does not', () => {
+    const accept = runRecord({ consentCell: 'accept' });
+    expect(accept.consentCell).toBe('accept');
+    expect(judge([accept]).message?.endsWith('A reject cell may send nothing by design.')).toBe(false);
+    expect(judge([runRecord({ consentCell: 'reject' })]).message?.endsWith('A reject cell may send nothing by design.')).toBe(true);
+  });
+
+  test('a web rule keeps noTagReports', () => {
+    expect(judge([runRecord()], 'web')).toMatchObject({ note: 'noTagReports' });
   });
 });
 

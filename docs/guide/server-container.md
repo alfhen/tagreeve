@@ -135,6 +135,8 @@ The report gives each server vendor its own row, for example `Google Ads (google
 
 A rule that should judge only the browser, or only the container, takes `sentBy: browser` or `sentBy: server`. A browser-only `mustNot` on a Google host then ignores the container's own calls. See [Rules by sender](../cli.md#rules-by-sender).
 
+When the container ran with no error and no browser request to a `serverHosts` host was routed to it, the run prints `Warning: No request reached the server container.` on stderr, and a suite cell adds its name. A request that passed does not count, because a service worker took it. A reject consent cell adds `A reject cell may send nothing by design.` The usual cause is a site that now sends to another host. The host the site sends to shows in the run as hits, as a `firstPartySubdomain` flag or as an `unknownDestination` flag. Put it in `options.serverHosts`. A `side: server` tag rule with no report then says `no request reached the server container`.
+
 With `--json`, the call counts are in the `serverContainer` field. If the container fails to start or stops during the run, the record is still written and the run exits with code 2. See the [CLI reference](../cli.md) for the details, and [Reading a run's results](./reading-results.md) for the rest of the summary.
 
 ### Make a link exact

@@ -1,5 +1,5 @@
 import { newId, type TagReport } from '@tagreeve/core';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { evaluate } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 import { isValueSegment } from '@tagreeve/decoders';
@@ -277,4 +277,34 @@ test('a server rule with no server report says the container ran only when it di
   }
   const web = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: web } }\n').expect.must[0]!;
   expect(evaluateTagRule(web, { reports: [], expected: undefined, serverContainerRan: true })).toMatchObject({ note: 'noTagReports' });
+});
+
+describe('a server rule when no request reached the container', () => {
+  const server = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n').expect.must[0]!;
+  const IDLE = 'cannot evaluate: no request reached the server container, so there is no tag report from any container on the server side. Check that options.serverHosts names the host the site sends to.';
+  const RAN = 'cannot evaluate: the server container ran and sent no tag report from any container on the server side. The likely cause is a config that serves the published version, not the workspace preview.';
+  const input = { reports: [], expected: undefined, serverContainerRan: true, serverContainerIdle: true };
+
+  test('gives the idle message, with no cause named', () => {
+    const out = evaluateTagRule(server, input);
+    expect(out).toMatchObject({ pass: false, note: 'noServerTagReports', message: IDLE });
+    expect(out.message).not.toContain('published');
+    expect(out.message).not.toContain('reject cell');
+  });
+
+  test('a reject cell adds one sentence at the end', () => {
+    expect(evaluateTagRule(server, { ...input, rejectCell: true }).message).toBe(`${IDLE} A reject cell may send nothing by design.`);
+  });
+
+  test('without the idle flag the container-ran message stays', () => {
+    const { serverContainerIdle, ...without } = input;
+    expect(serverContainerIdle).toBe(true);
+    expect('serverContainerIdle' in without).toBe(false);
+    expect(evaluateTagRule(server, without)).toMatchObject({ pass: false, note: 'noServerTagReports', message: RAN });
+  });
+
+  test('a web rule keeps noTagReports', () => {
+    const web = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: web } }\n').expect.must[0]!;
+    expect(evaluateTagRule(web, input)).toMatchObject({ note: 'noTagReports' });
+  });
 });

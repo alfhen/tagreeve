@@ -1,10 +1,10 @@
 import { chmod, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { RunArgs } from './args.ts';
-import { parseScenario } from '@tagreeve/expect';
-import { executeRun, prepareServerContainer, resolveNetwork, runCommand, type RunSpec } from './run.ts';
+import { parseScenario, serverHostRequestCount } from '@tagreeve/expect';
+import { executeRun, idleContainerWarning, prepareServerContainer, resolveNetwork, runCommand, type RunSpec } from './run.ts';
 
 const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined }));
 
@@ -556,4 +556,56 @@ test('the server mode warning with --server-container says what reaches the netw
   expect(withContainer).not.toContain('Requests to sgtm.example.com reach the network.');
   expect(warn('sgtm.example.com', false)).toBe('Warning: server mode. Requests to sgtm.example.com reach the network.\n');
   expect(warn('127.0.0.1', true)).toBe('');
+});
+
+describe('idleContainerWarning', () => {
+  const container = { image: 'ok', startedAt: 0, requests: 0, passThrough: { serverjs: 0, config: 0, destination: 0 }, refused: 0, unlinked: 0 };
+  const one = 'No request reached the server container. No request to serverHosts (old.shop.example) was routed to it. Check that the site still sends to that host.';
+  const request = { type: 'request', id: 'request_idle1', method: 'POST', resourceType: 'fetch', url: 'https://old.shop.example/g/collect', outcome: 'stubbed' };
+  const records = (run: object = {}, requests: object[] = []) => ({ run: { type: 'run', serverContainer: container, ...run }, requests }) as unknown as Parameters<typeof idleContainerWarning>[0];
+
+  test('names the host of one pattern', () => {
+    const r = records();
+    expect(r.run.serverContainer).toBeDefined();
+    expect(r.run.serverContainer!.error).toBeUndefined();
+    expect(r.requests).toEqual([]);
+    expect(idleContainerWarning(r, ['old.shop.example'])).toBe(one);
+  });
+
+  test('names several patterns and says those hosts', () => {
+    expect(idleContainerWarning(records(), ['old.shop.example', '*.shop.example'])).toBe(
+      'No request reached the server container. No request to serverHosts (old.shop.example, *.shop.example) was routed to it. Check that the site still sends to those hosts.',
+    );
+  });
+
+  test('a routed request gives no warning', () => {
+    const r = records({}, [request]);
+    expect(r.requests[0]).toMatchObject({ type: 'request', method: 'POST', resourceType: 'fetch', url: 'https://old.shop.example/g/collect', outcome: 'stubbed' });
+    expect(r.requests[0]).not.toHaveProperty('captured');
+    expect(serverHostRequestCount(r.requests, ['old.shop.example'])).toBe(1);
+    expect(idleContainerWarning(r, ['old.shop.example'])).toBeUndefined();
+  });
+
+  test('a container that failed gives no warning', () => {
+    const r = records({ serverContainer: { ...container, error: 'exited' } });
+    expect(r.run.serverContainer!.error).toBe('exited');
+    expect(idleContainerWarning(r, ['old.shop.example'])).toBeUndefined();
+  });
+
+  test('a run with no container gives no warning', () => {
+    const r = { run: { type: 'run' }, requests: [] } as unknown as Parameters<typeof idleContainerWarning>[0];
+    expect(r.run.serverContainer).toBeUndefined();
+    expect(idleContainerWarning(r, ['old.shop.example'])).toBeUndefined();
+  });
+
+  test('a reject cell adds the sentence, an accept cell and no cell do not', () => {
+    const reject = idleContainerWarning(records({ consentCell: 'reject' }), ['old.shop.example']);
+    expect(reject).toBe(`${one} A reject cell may send nothing by design.`);
+    const accept = records({ consentCell: 'accept' });
+    const none = records();
+    expect(accept.run.consentCell).toBe('accept');
+    expect(none.run.consentCell).toBeUndefined();
+    expect(idleContainerWarning(accept, ['old.shop.example'])).not.toContain('reject cell');
+    expect(idleContainerWarning(none, ['old.shop.example'])).not.toContain('reject cell');
+  });
 });

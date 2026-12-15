@@ -41,7 +41,7 @@ import { earlyIdentityPush } from './early-identity-push.ts';
 import { doubleSend } from './double-send.ts';
 import { idHandover } from './id-handover.ts';
 import { clickIdHandover } from './click-id-handover.ts';
-import { serverContainerRejected, type ServerContainerRejected } from './server-container-rejected.ts';
+import { serverContainerRejected, serverHostRequestCount, type ServerContainerRejected } from './server-container-rejected.ts';
 import { hostMatches, isFirstPartyHost } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
 import { evaluateTagRule, expectedTagsOf, type ExpectedTags } from './tags.ts';
@@ -116,6 +116,8 @@ interface Context {
   siteHost?: string;
   firstPartyHosts: readonly string[];
   serverContainerRan?: boolean;
+  serverContainerIdle?: boolean;
+  rejectCell?: boolean;
   /** Hits that count as inside every epoch, time and consent selector of a rule. */
   anywhere?: ReadonlySet<string>;
 }
@@ -152,6 +154,8 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
     siteHost: siteHostOf(runRecord),
     firstPartyHosts: scenario.options.firstPartyHosts ?? [],
     serverContainerRan: containerRan,
+    serverContainerIdle: containerRan && serverHostRequestCount([...allRequests.values()], scenario.options.serverHosts ?? []) === 0,
+    rejectCell: runRecord?.consentCell === 'reject',
   };
 
   const results: Result[] = [];
@@ -369,7 +373,7 @@ function evaluateRuleHits(rule: Rule, ctx: Context): RuleOutcome {
   if (rule.tag) {
     const window = ruleWindowStart(rule, ctx);
     if (window && 'message' in window) return window;
-    return evaluateTagRule(rule, { reports: ctx.tagReports, expected: ctx.expectedTags, window, serverContainerRan: ctx.serverContainerRan });
+    return evaluateTagRule(rule, { reports: ctx.tagReports, expected: ctx.expectedTags, window, serverContainerRan: ctx.serverContainerRan, serverContainerIdle: ctx.serverContainerIdle, rejectCell: ctx.rejectCell });
   }
   if (rule.cookie) return evaluateCookieRule(rule, rule.cookie, ctx);
   if (rule.dataLayer) return evaluatePushRuleIn(rule, ctx);

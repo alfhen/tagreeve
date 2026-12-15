@@ -15,6 +15,14 @@ export function rejectedCounts(message: string | undefined): { rejected: number;
 }
 
 /**
+ * How many browser requests to a `serverHosts` host the container would get. A `passed` request is left out, because a
+ * service worker took it. Unload and redirect requests count: they reached the container.
+ */
+export function serverHostRequestCount(requests: readonly Request[], serverHosts: readonly string[]): number {
+  return requests.filter((r) => !r.captured && r.outcome !== 'passed' && isServerContainerRequest(r, serverHosts)).length;
+}
+
+/**
  * Browser requests that the local server container answered, judged by their status. A `passed` request never reached
  * the container (a service worker took it), so it is left out. The message holds counts and
  * status codes only, because a provider path can hold a loader ID.

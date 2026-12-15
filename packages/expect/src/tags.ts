@@ -28,7 +28,13 @@ export interface TagRuleInput {
   window?: { at: number; text: string };
   /** The run had a server container that ran without error, or the stand-in. */
   serverContainerRan?: boolean;
+  /** The container ran and no browser request to `serverHosts` was routed to it. */
+  serverContainerIdle?: boolean;
+  /** The run is a reject consent cell. */
+  rejectCell?: boolean;
 }
+
+export const REJECT_CELL_SENTENCE = 'A reject cell may send nothing by design.';
 
 const COARSE_SEPARATORS = /[\s/=:?&#|,;]+/;
 const NAME_SEPARATORS = /[\s/=:?&#|,;._+()[\]{}<>'"`]+/;
@@ -79,6 +85,13 @@ export function evaluateTagRule(rule: Rule, input: TagRuleInput): TagRuleOutcome
   const reports = input.reports.filter((r) => (!selector.container || r.container === selector.container) && (!selector.side || r.side === selector.side));
   if (reports.length === 0) {
     const from = selector.container ?? 'any container';
+    if (selector.side === 'server' && input.serverContainerIdle)
+      return {
+        pass: false,
+        evidence: [],
+        message: `cannot evaluate: no request reached the server container, so there is no tag report from ${from} on the server side. Check that options.serverHosts names the host the site sends to.${input.rejectCell ? ` ${REJECT_CELL_SENTENCE}` : ''}`,
+        note: 'noServerTagReports',
+      };
     if (selector.side === 'server' && input.serverContainerRan)
       return {
         pass: false,
