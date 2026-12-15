@@ -1758,6 +1758,7 @@ describe('serverContainerWarning', () => {
   test.each([false, true])('prints the warning on stderr and changes no stdout (json %s)', async (json) => {
     const { dir, out } = await workDir({ 'a.yml': VALID });
     const plain = capture();
+    expect(passing).not.toHaveProperty('serverContainerWarning');
     await suiteCommand(args(dir, out, { json }), plain.io, { run: async () => passing });
     expect(plain.err()).not.toContain('No request reached');
     const c = capture();
