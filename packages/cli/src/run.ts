@@ -2,7 +2,7 @@ import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { canaryValues, CANARY_NAMES, fillVars, jsonLine, jsonText, readRun, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
 import { parseTrackerList, type TrackerEntry } from '@tagreeve/decoders';
-import { DEFAULT_GRACE_MS, evaluate, isLoopbackPattern, mergeOptions, parseScenario, ScenarioError, type Scenario, type Viewport } from '@tagreeve/expect';
+import { DEFAULT_GRACE_MS, evaluate, isLoopbackPattern, mergeOptions, parseScenario, REJECT_CELL_SENTENCE, ScenarioError, serverHostRequestCount, type Scenario, type Viewport } from '@tagreeve/expect';
 import {
   CONFIG_ENV,
   defaultServerContainerImage,
@@ -123,6 +123,18 @@ export interface RunOutcome {
   summary?: Summary;
   /** Set when code is 2. Already scrubbed. */
   error?: string;
+  /** Set when the run had a server container with no error and no request reached it. Already free of URLs. */
+  serverContainerWarning?: string;
+}
+
+/** The warning for a run whose server container got no request, or undefined. It names the `serverHosts` patterns only. */
+export function idleContainerWarning(records: Pick<RunRecords, 'run' | 'requests'>, serverHosts: readonly string[]): string | undefined {
+  const { run } = records;
+  if (!run.serverContainer || run.serverContainer.error) return undefined;
+  if (serverHostRequestCount(records.requests, serverHosts) > 0) return undefined;
+  const many = serverHosts.length > 1;
+  const reject = run.consentCell === 'reject' ? ` ${REJECT_CELL_SENTENCE}` : '';
+  return `No request reached the server container. No request to serverHosts (${serverHosts.join(', ')}) was routed to it. Check that the site still sends to ${many ? 'those hosts' : 'that host'}.${reject}`;
 }
 
 /** Applies the network rules shared by `run` and `suite`. Returns undefined after writing the reason to stderr. */
@@ -388,7 +400,8 @@ export async function executeRun(spec: RunSpec, rawIo: Io): Promise<RunOutcome> 
   let results: Result[] = evaluate(allRecords(records), parsed);
   if (scrubber) results = scrubber.deep(results);
   await appendFile(path, results.map((r) => jsonLine(r)).join(''));
-  return { code: exitCodeFor(results), path, summary: buildSummary(records, results, path) };
+  const serverContainerWarning = idleContainerWarning(records, parsed.options.serverHosts ?? []);
+  return { code: exitCodeFor(results), path, summary: buildSummary(records, results, path), ...(serverContainerWarning && { serverContainerWarning }) };
 }
 
 export async function loadConfigOrReport(flag: string | undefined, io: Io): Promise<{ ok: true; loaded: LoadedConfig | undefined } | { ok: false }> {
@@ -509,6 +522,7 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     },
     io,
   );
+  if (outcome.serverContainerWarning) io.stderr(`Warning: ${outcome.serverContainerWarning}\n`);
   if (!outcome.summary) return outcome.code;
   const listed = [...(loaded?.defaultUsed ? [loaded.defaultUsed] : []), ...defaults];
   if (listed.length) outcome.summary.defaults = listed;

@@ -1,6 +1,7 @@
 import { newId, type Request, type Response, type Run } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
 import { evaluate } from './evaluate.ts';
+import { serverHostRequestCount } from './server-container-rejected.ts';
 import { parseScenario } from './scenario.ts';
 
 const runId = newId('run');
@@ -186,5 +187,40 @@ describe('the run kind', () => {
     const { requests, responses } = rejecting();
     const s = parseScenario(`start: /\noptions: { serverHosts: [${HOST}], builtins: { serverContainerRejected: fail } }`);
     expect(evaluate([run(), ...requests, ...responses], s).find((r) => r.expectation === NAME)!.severity).toBe('fail');
+  });
+});
+
+describe('serverHostRequestCount', () => {
+  const base = () => req({ url: 'https://sgtm.example.com/g/collect?tid=G-PWTEST0001' });
+  const count = (r: Request[]) => serverHostRequestCount(r, [HOST]);
+
+  test.each([
+    ['the base request', {}],
+    ['a ping', { resourceType: 'ping' }],
+    ['a failed request', { outcome: 'failed' }],
+    ['a redirect request', { initiator: 'redirect' }],
+  ] as [string, Partial<Request>][])('counts %s', (_name, over) => {
+    const r = { ...base(), ...over };
+    expect(r.captured).toBeUndefined();
+    expect(r.outcome === 'passed').toBe(false);
+    expect(count([r])).toBe(1);
+  });
+
+  test.each([
+    ['a passed request', { outcome: 'passed' }],
+    ['a script load', { resourceType: 'script' }],
+    ['another host', { url: 'https://other.example.com/g/collect?tid=G-PWTEST0001' }],
+    ['a container call', { captured: 'serverContainer' }],
+    ['a queued unload send', { initiator: 'unload' }],
+  ] as [string, Partial<Request>][])('leaves out %s', (_name, over) => {
+    const r = { ...base(), ...over };
+    const [key, value] = Object.entries(over)[0]!;
+    expect(r[key as keyof Request]).toBe(value);
+    expect(count([base()])).toBe(1);
+    expect(count([r])).toBe(0);
+  });
+
+  test('adds up requests', () => {
+    expect(count([base(), base()])).toBe(2);
   });
 });

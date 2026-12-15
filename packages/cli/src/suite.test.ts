@@ -1749,3 +1749,27 @@ test('suite --baseline says 1 count change, and leaves the part out at 0', async
   expect(cellOf(none.manifest, 'b').baseline).toMatchObject({ drift: true, added: 1, removed: 1, countChanges: 0 });
   expect(none.c.out().split('\n')).toContain('  b published: b.json: 1 added, 1 removed');
 });
+
+describe('serverContainerWarning', () => {
+  const TEXT = 'No request reached the server container. No request to serverHosts (old.shop.example) was routed to it. Check that the site still sends to that host.';
+  const passing: RunOutcome = { code: 0, summary: { ok: true, pass: true, flags: [] } as unknown as RunOutcome['summary'] };
+  const withWarning: RunOutcome = { ...passing, serverContainerWarning: TEXT };
+
+  test.each([false, true])('prints the warning on stderr and changes no stdout (json %s)', async (json) => {
+    const { dir, out } = await workDir({ 'a.yml': VALID });
+    const plain = capture();
+    expect(passing).not.toHaveProperty('serverContainerWarning');
+    await suiteCommand(args(dir, out, { json }), plain.io, { run: async () => passing });
+    expect(plain.err()).not.toContain('No request reached');
+    const c = capture();
+    const code = await suiteCommand(args(dir, out, { json }), c.io, { run: async () => withWarning });
+    expect(code).toBe(0);
+    expect(c.err()).toContain(`Warning: a published: ${TEXT}\n`);
+    expect(c.out()).not.toContain('No request reached');
+    if (json) {
+      const manifest = JSON.parse(c.out()) as SuiteManifest;
+      const base = JSON.parse(plain.out()) as SuiteManifest;
+      expect(manifest.cells.map((cell) => ({ ...cell, runId: undefined, path: undefined }))).toEqual(base.cells.map((cell) => ({ ...cell, runId: undefined, path: undefined })));
+    }
+  });
+});
