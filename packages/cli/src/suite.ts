@@ -7,7 +7,7 @@ import { GtmOverrideError, hasHandoff, hasPayment, normalizeHost, parseTestGtmOr
 import { UsageError, type Network, type SuiteArgs } from './args.ts';
 import { baselineFileName, BaselineError, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
 import { DEFAULT_BASELINES, DEFAULT_STORES, defaultScenarioDir, defaultStores, resolveAutoconsentRules, resolveTrackerList, formatDefaultsLine, type DefaultUsed } from './defaults.ts';
-import { countChangeText, foldPathWarnings } from './diff.ts';
+import { blockedVendorsOf, countChangeText, foldPathWarnings, markBlockedRemovals } from './diff.ts';
 import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
@@ -202,7 +202,7 @@ async function consentMatrixOf(cells: SuiteCell[], paths: Map<SuiteCell, string>
   return entries;
 }
 
-export function formatSuiteTable(manifest: SuiteManifest, dir: string, notCompared: ReadonlySet<SuiteCell> = new Set()): string {
+export function formatSuiteTable(manifest: SuiteManifest, dir: string, notCompared: ReadonlySet<SuiteCell> = new Set(), blocked: ReadonlyMap<SuiteCell, ReadonlySet<string>> = new Map()): string {
   const [first, ...others] = manifest.variants;
   const scenarios = [...new Set(manifest.cells.map((c) => c.scenario))];
   const stores = manifest.stores.map((s) => s.name);
@@ -233,7 +233,7 @@ export function formatSuiteTable(manifest: SuiteManifest, dir: string, notCompar
       const b = c.baseline!;
       out.push(`  ${cellName(c)}: ${b.file}: ${b.added} added, ${b.removed} removed${countChangeText(b.countChanges)}`);
       const changes = b.changes ?? [];
-      out.push(...changes.slice(0, MAX_CHANGE_LINES).map((l) => `    ${l}`));
+      out.push(...markBlockedRemovals(changes.slice(0, MAX_CHANGE_LINES), blocked.get(c) ?? new Set()).map((l) => `    ${l}`));
       if (changes.length > MAX_CHANGE_LINES) out.push(`    and ${changes.length - MAX_CHANGE_LINES} more`);
     }
   }
@@ -513,6 +513,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
   const cells: SuiteCell[] = [];
   const recordPaths = new Map<SuiteCell, string>();
   const notCompared = new Set<SuiteCell>();
+  const blockedVendors = new Map<SuiteCell, Set<string>>();
   const states: (ConsentState | undefined)[] = args.consent ?? [undefined];
   const combos = states.flatMap((state) => variants.map((variant) => ({ state, variant })));
 
@@ -586,6 +587,8 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         }
         const done: SuiteCell = { ...cell, status, exitCode, ...(skippedRules > 0 && { rulesSkipped: skippedRules }), ...(failed && { failed }), ...(outcome.path && { record: basename(outcome.path) }), ...(compared && { baseline: compared }) };
         if (expected && status === 'error') notCompared.add(done);
+        const vendors = blockedVendorsOf(outcome.summary?.flags ?? []);
+        if (vendors.size > 0) blockedVendors.set(done, vendors);
         if (outcome.path) recordPaths.set(done, outcome.path);
         cells.push(done);
       }
@@ -614,6 +617,6 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
     ...(listed.length > 0 && { defaults: listed }),
   };
   await writeFile(join(dir, 'suite.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  io.stdout(args.json ? `${JSON.stringify(manifest, null, 2)}\n` : formatSuiteTable(manifest, dir, notCompared));
+  io.stdout(args.json ? `${JSON.stringify(manifest, null, 2)}\n` : formatSuiteTable(manifest, dir, notCompared, blockedVendors));
   return manifest.exitCode;
 }

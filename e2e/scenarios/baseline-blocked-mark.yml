@@ -1,0 +1,7 @@
+start: /vendor-blocked-hit?port={port}
+vars: { port: '1' }
+steps:
+  - wait: 2s
+expect:
+  must: []
+options: { seed: 1 }

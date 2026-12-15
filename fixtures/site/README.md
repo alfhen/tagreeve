@@ -269,6 +269,7 @@ Two plain pages that load `assets/banner.js`. They need no network.
 | `/click-id-relay-send` | `?send=granted` | Sends the `_pw_click` value base64 encoded in a Google Ads conversion request for `AW-000000001`, as the parameter `x`. With `send=granted` it sends only once consent is granted. | Accept for `send=granted`. |
 | `/vendor-blocked` | `?port=<port>` | Loads a script from `http://blocked.localhost:<port>/lib.js?v=1`. A test closes the loopback port first, so the load fails with `net::ERR_CONNECTION_REFUSED`. Sends no data. | None. |
 | `/datalayer-frame-gain` | `?v=a` (default), `?v=b` | Loads neither `site.js` nor `banner.js`. Version a pushes a short `view_item` with an old `legacy` key from the top frame, and the full `view_item` with its `ecommerce` keys from an embedded frame (`?child=1`). Version b drops `legacy` and pushes the full `view_item` from the top frame, so the event keeps a top-frame push on both sides. | None. |
+| `/vendor-blocked-hit` | `?port=<port>` | Loads a script from `http://blocked.localhost:<port>/lib.js`. A test serves that script, which sends one pixel to its own host. With the port closed, the load fails with `net::ERR_CONNECTION_REFUSED` and no pixel is sent. | None. |
 
 ## Stand-in server container
 
