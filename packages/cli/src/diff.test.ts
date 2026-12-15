@@ -455,6 +455,28 @@ describe('markBlockedRemovals and blockedVendorsOf', () => {
     expect(blockedVendorsOf([{ kind: 'unknownDestination', detail: own[0]!.detail }]).size).toBe(0);
   });
 
+  test('a vendor named tuple is told apart from a tuple line by shape', () => {
+    const l = describeDiff({
+      added: [],
+      removed: [
+        { key: dk('tuple'), wholeKey: true, ...tuple },
+        { key: dk('tuple', ''), wholeKey: true, ...tuple },
+        { key: dk('tuple'), wholeKey: false, ...tuple },
+        { key: dk('tuple', ''), wholeKey: false, ...tuple },
+        { key: dk('fixture-vendor', ''), wholeKey: false, ...tuple },
+      ],
+      countChanges: [],
+      gcdLetters: [],
+      moved: [],
+      drift: true,
+    });
+    expect(l[0]!.startsWith('removed tuple begin_checkout [')).toBe(true);
+    expect(l[1]!.startsWith('removed tuple (no event) [')).toBe(true);
+    expect(l[2]!.startsWith('removed tuple tuple begin_checkout [')).toBe(true);
+    expect(l[3]!.startsWith('removed tuple tuple (no event) [')).toBe(true);
+    expect(markBlockedRemovals(l, new Set(['tuple', 'fixture-vendor']))).toEqual([`${l[0]}${mark}`, `${l[1]}${mark}`, l[2]!, l[3]!, l[4]!]);
+  });
+
   test('a detail or a line that does not parse gets no vendor and no mark', () => {
     for (const detail of ['blocked.localhost: 1 request failed with net::ERR_CONNECTION_REFUSED.', 'blocked.localhost (): 1 request failed with net::ERR_CONNECTION_REFUSED.']) {
       expect(detail).not.toMatch(/\(\S[^)]*\)/);

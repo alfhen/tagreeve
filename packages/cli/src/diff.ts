@@ -159,9 +159,20 @@ export function blockedVendorsOf(flags: readonly { kind: string; detail: string 
 export function markBlockedRemovals(changes: readonly string[], vendors: ReadonlySet<string>): string[] {
   return changes.map((line) => {
     if (vendors.size === 0 || !line.startsWith('removed ')) return line;
-    const vendor = line.slice('removed '.length).split(' ', 1)[0]!;
-    return vendor !== 'tuple' && vendors.has(vendor) ? `${line}${BLOCKED_MARK}` : line;
+    const rest = line.slice('removed '.length);
+    const vendor = rest.split(' ', 1)[0]!;
+    if (vendor === 'tuple' && isTupleLine(rest)) return line;
+    return vendors.has(vendor) ? `${line}${BLOCKED_MARK}` : line;
   });
+}
+
+/** `rest` starts with `tuple `. A tuple line is `tuple <vendor> <event> [epoch ...`. A whole-key line of a vendor named `tuple` has one word for the event before ` [epoch `. */
+function isTupleLine(rest: string): boolean {
+  const end = rest.indexOf(' [epoch ');
+  const head = end < 0 ? rest.slice('tuple '.length) : rest.slice('tuple '.length, end);
+  if (head === '(no event)') return false;
+  if (head.endsWith(' (no event)')) return true;
+  return head.split(' ').length > 1;
 }
 
 /** The part after the added and removed counts of a Baseline line. Empty at 0 count changes. */
