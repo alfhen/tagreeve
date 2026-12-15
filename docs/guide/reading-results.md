@@ -166,7 +166,7 @@ The diff groups hits by epoch, vendor and event. A changed hit is a paired hit w
 The text summary lists a `vendorHostBlocked` flag under `Flags` when the browser could not reach a vendor host. The detail names the host, the vendor, and the error codes. For example, `net::ERR_CONNECTION_REFUSED` or `net::ERR_NAME_NOT_RESOLVED`.
 
 - If one vendor's hits are missing on one machine only, look for a `vendorHostBlocked` flag first.
-- With `--baseline`, a `removed` line of that vendor ends with `(vendor host blocked)` in the text output. The mark means the hits may be missing because the host is blocked, not because the store dropped the tag. `--json` and `suite.json` keep the line unmarked.
+- With `--baseline`, a whole-key `removed <vendor> ...` line of that vendor ends with `(vendor host blocked)` in the text output. A `removed tuple` line gets no mark. The mark means the hits may be missing because the host is blocked, not because the store dropped the tag. `--json` and `suite.json` keep the line unmarked.
 - A DNS filter on that machine may block the host.
 - A hosts file entry may send the host to a dead address.
 - An ad blocker may refuse the request.
