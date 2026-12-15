@@ -128,6 +128,7 @@ describe('a container that no request reached', () => {
     const texts = [idleJson, idleText, offJson, offText, suiteRun].flatMap((r) => [r.stdout, r.stderr]);
     for (const form of configForms) for (const text of [...texts, idleRecordText, offRecordText]) expect(text).not.toContain(form);
     for (const run of [idleJson, idleText, suiteRun]) {
+      expect(warningLines(run)).toHaveLength(1);
       for (const line of warningLines(run)) {
         expect(line).not.toContain('http');
         expect(line).not.toContain('/');
