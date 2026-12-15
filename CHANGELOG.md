@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.12.1
+
+`npm i -g tagreeve` installs this release. 0.12.1 is a patch release after 0.12.0, with three fixes for items the 0.12.0 release candidates left open. It has no new command, option, check, flag kind or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.0 record reads as before.
+
+### Fixes in 0.12.1
+
+- A `--server-container` run warns on stderr when the container ran with no error and no browser request to a `serverHosts` host was routed to it: `Warning: No request reached the server container. No request to serverHosts (<hosts>) was routed to it. Check that the site still sends to that host.` `suite` prints it for each cell, and a reject cell adds `A reject cell may send nothing by design.` A request that a service worker took and a send while the page unloads do not count. A `side: server` tag rule with no server report then says `no request reached the server container` and points to `options.serverHosts`, instead of naming a config that serves the published version (#1805, #1808).
+- When Docker refuses access, `run --server-container` and `server-container build` say `Docker is installed, but it refused access. Check that this user may run the docker command and use the Docker socket, then try again.` This covers a Docker socket that refuses the user and a `docker` command that cannot run. Before, the message asked you to start Docker. Docker's own error text is never printed (#1787, #1809).
+- In text output, a whole-key `removed` drift line ends with ` (vendor host blocked)` when a `vendorHostBlocked` flag of the same run names that vendor. This is in `run --baseline` and in the suite "Baseline drift" block. A `removed tuple`, `added` or `count` line gets no mark. The mark says the host was blocked, not that the block caused the removal (#1800, #1810).
+
+### Upgrading from 0.12.0
+
+- **The record stays at schema version 5.** No record field, command or option is added. `suite.json` does not change.
+- **A new stderr warning.** A `--server-container` run in which no browser request to `serverHosts` was routed to the container prints `Warning: No request reached the server container. ...`, and a suite prints it for each cell. A script that treats any stderr output as a failure sees a new line. The exit code and stdout do not change.
+- **A changed rule message.** On such a run, a `side: server` tag rule with no server report says `no request reached the server container`. The note stays `noServerTagReports`. A script that matches the message text changes.
+- **A mark on drift lines in text.** A whole-key `removed` line whose vendor host was blocked ends with ` (vendor host blocked)` in `run --baseline` text and in the suite "Baseline drift" block. `--json`, `suite.json` and the HTML report keep the line as it was, so a text line and its `baseline.changes` entry can differ by the mark. A blocked `www.googletagmanager.com` marks both `ga4` and `google-ads` lines.
+- **A new Docker message.** When Docker refuses access, the message is the access message above, not the "start Docker" message. The error class stays `dockerMissing`, and the exit code stays 2.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. On amd64 the command builds nothing.
+
+### Known in 0.12.1
+
+The issues still open that you can meet are those under "Known in 0.12.0" below, except #1787, #1800 and #1805, which are fixed. #1760 is not built, because no Microsoft doc names the other UET paths; add them with `--tracker-list`. #1785 is closed: Tagreeve keeps its rule that the browser starts with no extra flags apart from `--net-log`, and the `vendorHostBlocked` flag and the drift-line mark cover the case it came from.
+
 ## 0.12.0
 
 `npm i -g tagreeve` installs this release. 0.12.0 adds everything in the 0.12.0 release candidates (below). It is 0.12.0-rc.3 plus release prep, with no code change. It adds one suite flag, `--pause`, one scenario option, `withdrawWait`, one flag kind, `vendorHostBlocked`, and two optional fields: `baseline.changes` on a `suite.json` cell and `realData` on a `possibleRealData` flag. It has no new command or check. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.11 record, a 0.11 `suite.json` and a baseline saved by 0.11 read as before. To upgrade from 0.11 or from 0.12.0-rc.3, read the next sections.
