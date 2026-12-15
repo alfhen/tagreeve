@@ -227,6 +227,21 @@ describe('startServerContainer', () => {
     }
   });
 
+  it('classifies a docker that refuses access', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tagreeve-denied-docker-'));
+    writeFileSync(join(dir, 'docker'), '#!/bin/sh\necho "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock" >&2\nexit 1\n');
+    chmodSync(join(dir, 'docker'), 0o755);
+    try {
+      const error = (await checkServerContainerHost({ image: 'tagreeve-sgtm:1.0.0', env: { PATH: `${dir}:/usr/bin:/bin` } }).catch((e: unknown) => e)) as ServerContainerError;
+      expect(error.errorClass).toBe('dockerMissing');
+      expect(error.message).toBe('Docker is installed, but it refused access. Check that this user may run the docker command and use the Docker socket, then try again.');
+      expect(error.message).not.toContain('docker.sock');
+      expect(error.message).not.toContain('permission denied');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('classifies a rejected config before any docker command', async () => {
     const error = (await startServerContainer(options({}, {}, { TAGREEVE_SERVER_CONTAINER_CONFIG: 'not base64!' })).catch((e: unknown) => e)) as ServerContainerError;
     expect(error.errorClass).toBe('configRejected');
