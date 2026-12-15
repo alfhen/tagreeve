@@ -198,7 +198,6 @@ describe('serverHostRequestCount', () => {
     ['the base request', {}],
     ['a ping', { resourceType: 'ping' }],
     ['a failed request', { outcome: 'failed' }],
-    ['an unload request', { initiator: 'unload' }],
     ['a redirect request', { initiator: 'redirect' }],
   ] as [string, Partial<Request>][])('counts %s', (_name, over) => {
     const r = { ...base(), ...over };
@@ -212,6 +211,7 @@ describe('serverHostRequestCount', () => {
     ['a script load', { resourceType: 'script' }],
     ['another host', { url: 'https://other.example.com/g/collect?tid=G-PWTEST0001' }],
     ['a container call', { captured: 'serverContainer' }],
+    ['a queued unload send', { initiator: 'unload' }],
   ] as [string, Partial<Request>][])('leaves out %s', (_name, over) => {
     const r = { ...base(), ...over };
     const [key, value] = Object.entries(over)[0]!;

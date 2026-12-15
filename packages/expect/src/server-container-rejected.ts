@@ -16,10 +16,13 @@ export function rejectedCounts(message: string | undefined): { rejected: number;
 
 /**
  * How many browser requests to a `serverHosts` host the container would get. A `passed` request is left out, because a
- * service worker took it. Unload and redirect requests count: they reached the container.
+ * service worker took it. An `unload` request is left out too: the page queues it and the recorder answers it, so it
+ * never reaches the container. Redirect requests count.
  */
 export function serverHostRequestCount(requests: readonly Request[], serverHosts: readonly string[]): number {
-  return requests.filter((r) => !r.captured && r.outcome !== 'passed' && isServerContainerRequest(r, serverHosts)).length;
+  return requests.filter(
+    (r) => !r.captured && r.outcome !== 'passed' && r.initiator !== 'unload' && isServerContainerRequest(r, serverHosts),
+  ).length;
 }
 
 /**
