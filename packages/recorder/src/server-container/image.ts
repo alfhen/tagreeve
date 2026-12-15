@@ -88,7 +88,7 @@ export interface DockerResult {
   readonly stderr: string;
   /** The docker command was not found. */
   readonly missing: boolean;
-  /** The spawn error code, such as `EACCES`, when the command could not run. Not set for an exit code. */
+  /** Node's string error code, such as `EACCES`, when execFile reports one. Not set for an exit code. */
   readonly spawnCode?: string;
 }
 
@@ -124,7 +124,7 @@ export interface DockerCheck {
   readonly ok: boolean;
   /** The docker command cannot run, or Docker refused this user. Docker's stderr is matched and dropped. */
   readonly denied: boolean;
-  /** The docker command was not found. When false and `ok` is false, the command ran and the engine did not answer. */
+  /** The docker command was not found. When false and `ok` is false, `denied` tells whether access was refused. Otherwise the engine did not answer. */
   readonly missing: boolean;
   readonly serverVersion: string;
 }
