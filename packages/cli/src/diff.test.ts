@@ -1,12 +1,13 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { newId, type RunRecords } from '@tagreeve/core';
+import { newId, type Request, type RunRecords } from '@tagreeve/core';
 import { diffPushes, diffRuns, type DiffResult, type PushGroup } from '@tagreeve/expect';
 import { describe, expect, test } from 'vitest';
 import { parseCli, UsageError } from './args.ts';
-import { buildBaseline, compareBaseline } from './baseline.ts';
-import { describePushDiff, flagChangeLabel, foldFrameMoves, foldPathWarnings, foldRunPathWarnings, formatDiff } from './diff.ts';
+import { buildFlags } from '../../recorder/src/flags.ts';
+import { buildBaseline, compareBaseline, describeDiff } from './baseline.ts';
+import { blockedVendorsOf, describePushDiff, flagChangeLabel, foldFrameMoves, foldPathWarnings, foldRunPathWarnings, formatDiff, markBlockedRemovals } from './diff.ts';
 import { main } from './main.ts';
 
 const empty: DiffResult = { warnings: [], added: [], removed: [], changed: [], countMismatches: [], flags: [] };
@@ -404,5 +405,62 @@ describe('foldPathWarnings', () => {
       epoch,
     ];
     expect(foldPathWarnings(lines)).toEqual([epoch, 'dataLayer paths changed: 2 missing, 1 new, 1 type change. Run with --json for the paths.']);
+  });
+});
+
+describe('markBlockedRemovals and blockedVendorsOf', () => {
+  const tuple = { consent: { analytics: 'denied' }, ids: [] as string[] };
+  const dk = (vendor: string, event = 'begin_checkout') => ({ epoch: 'undecided', vendor, event });
+  const lines = describeDiff({
+    added: [{ key: dk('fixture-vendor'), wholeKey: true, ...tuple }],
+    removed: [
+      { key: dk('fixture-vendor'), wholeKey: true, ...tuple },
+      { key: dk('ga4'), wholeKey: true, ...tuple },
+      { key: dk('fixture-vendor', 'purchase'), wholeKey: false, ...tuple },
+    ],
+    countChanges: [{ key: dk('fixture-vendor'), a: 1, b: 2, ...tuple }],
+    gcdLetters: [],
+    moved: [],
+    drift: true,
+  });
+  const mark = ' (vendor host blocked)';
+
+  function request(url: string): Request {
+    return {
+      type: 'request', id: newId('request'), runId: newId('run'), stepId: null, t: 1, method: 'GET', url, resourceType: 'script',
+      frameUrl: null, initiator: null, headers: {}, postData: null, outcome: 'failed', failure: 'net::ERR_CONNECTION_REFUSED',
+    };
+  }
+  const flagsOf = (url: string, trackers?: { vendor: string; host: string; source: string }[]) =>
+    buildFlags({ runId: newId('run'), networkMode: 'stub', siteUrl: 'https://shop.example/', ...(trackers && { trackers }), requests: [request(url)], hits: [], routedRequestIds: new Set() });
+
+  test('marks only the whole-key removed line of a blocked vendor, and does not change its input', () => {
+    // describeDiff writes added first, then removed, then count.
+    const prefixes = ['added fixture-vendor ', 'removed fixture-vendor ', 'removed ga4 ', 'removed tuple fixture-vendor ', 'count fixture-vendor '];
+    prefixes.forEach((p, i) => expect(lines[i]!.startsWith(p)).toBe(true));
+    const before = [...lines];
+    expect(markBlockedRemovals(lines, new Set(['fixture-vendor']))).toEqual(lines.map((l, i) => (i === 1 ? `${l}${mark}` : l)));
+    expect(lines).toEqual(before);
+    expect(markBlockedRemovals(lines, new Set())).toEqual(lines);
+  });
+
+  test('reads the vendors from the detail buildFlags writes', () => {
+    const trackers = [{ vendor: 'fixture-vendor', host: 'blocked.localhost', source: 'https://example.com/fixture-vendor-docs' }];
+    const own = flagsOf('http://blocked.localhost:1/lib.js', trackers);
+    const gtm = flagsOf('https://www.googletagmanager.com/gtm.js');
+    expect(own.map((f) => f.kind)).toEqual(['vendorHostBlocked']);
+    expect(gtm.map((f) => f.kind)).toEqual(['vendorHostBlocked']);
+    expect([...blockedVendorsOf(own)].sort()).toEqual(['fixture-vendor']);
+    expect([...blockedVendorsOf(gtm)].sort()).toEqual(['ga4', 'google-ads']);
+    expect(blockedVendorsOf([{ kind: 'unknownDestination', detail: own[0]!.detail }]).size).toBe(0);
+  });
+
+  test('a detail or a line that does not parse gets no vendor and no mark', () => {
+    for (const detail of ['blocked.localhost: 1 request failed with net::ERR_CONNECTION_REFUSED.', 'blocked.localhost (): 1 request failed with net::ERR_CONNECTION_REFUSED.']) {
+      expect(detail).not.toMatch(/\(\S[^)]*\)/);
+      expect(blockedVendorsOf([{ kind: 'vendorHostBlocked', detail }]).size).toBe(0);
+    }
+    const odd = ['fixture-vendor removed', 'removed ', 'removed'];
+    expect(markBlockedRemovals(odd, new Set(['fixture-vendor']))).toEqual(odd);
   });
 });

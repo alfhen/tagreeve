@@ -142,6 +142,28 @@ export function foldRunPathWarnings(warnings: string[]): string[] {
   return parts.length > 0 ? [...rest, `dataLayer new or moved paths: ${parts.join(', ')}. Run with --json for the paths.`] : rest;
 }
 
+const BLOCKED_MARK = ' (vendor host blocked)';
+
+/** The vendors a run's `vendorHostBlocked` flags name. A detail that is not `<host> (<vendors>): ...` names none. */
+export function blockedVendorsOf(flags: readonly { kind: string; detail: string }[]): Set<string> {
+  const vendors = new Set<string>();
+  for (const f of flags) {
+    if (f.kind !== 'vendorHostBlocked') continue;
+    const m = /^\S+ \(([^)]+)\): /.exec(f.detail);
+    for (const v of m?.[1]?.split(', ') ?? []) if (v) vendors.add(v);
+  }
+  return vendors;
+}
+
+/** Text only: a whole-key `removed <vendor> ...` line of a blocked vendor gets a mark. A tuple, added or count line keeps hits of the vendor, so it gets none. Returns a copy. */
+export function markBlockedRemovals(changes: readonly string[], vendors: ReadonlySet<string>): string[] {
+  return changes.map((line) => {
+    if (vendors.size === 0 || !line.startsWith('removed ')) return line;
+    const vendor = line.slice('removed '.length).split(' ', 1)[0]!;
+    return vendor !== 'tuple' && vendors.has(vendor) ? `${line}${BLOCKED_MARK}` : line;
+  });
+}
+
 /** The part after the added and removed counts of a Baseline line. Empty at 0 count changes. */
 export function countChangeText(n: number): string {
   return n === 0 ? '' : `; ${n} count change${n === 1 ? '' : 's'}, not drift`;
