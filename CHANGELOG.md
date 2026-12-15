@@ -1,5 +1,63 @@
 # Changelog
 
+## 0.12.0
+
+`npm i -g tagreeve` installs this release. 0.12.0 adds everything in the 0.12.0 release candidates (below). It is 0.12.0-rc.3 plus release prep, with no code change. It adds one suite flag, `--pause`, one scenario option, `withdrawWait`, one flag kind, `vendorHostBlocked`, and two optional fields: `baseline.changes` on a `suite.json` cell and `realData` on a `possibleRealData` flag. It has no new command or check. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.11 record, a 0.11 `suite.json` and a baseline saved by 0.11 read as before. To upgrade from 0.11 or from 0.12.0-rc.3, read the next sections.
+
+### What 0.12.0 adds
+
+- `suite --baseline` lists the drifted keys of each cell. A compared cell in `suite.json` has `baseline.changes`, the change lines `run --baseline` prints, with names and never a value. The text output prints up to 20 of them under each drifted cell, and the HTML report lists them all (#1735, #1776).
+- `possibleRealData` groups its findings by place and host, as `<place> at <host> x<count>`, and shows five groups, then `and 1 more group` or `and <n> more groups`. A group whose findings are all first party ends with `(first party)`, in any place, and the message then ends `A value sent to a first-party host may come from the landing URL.` A request finding has the new optional field `Flag.realData` (#1758, #1777, #1782, #1789).
+- `suite --pause <duration>` waits before each cell after the first, for a store that rate-limits its cart requests. It takes `<n>ms`, `<n>s` or `<n>m`, from `0s` to `10m` (#1737, #1778, #1790).
+- The scenario option `withdrawWait` sets the gap of the `withdraw` cell of `suite --consent` between the accept and the `withdrawWith` click. It takes `<n>ms`, `<n>s` or `<n>m`, from `0s` to `60s`, and the default is `1s` (#1738, #1775, #1783, #1791).
+- A run flags a vendor host that the test machine blocks. A browser request to a known vendor host that fails with `net::ERR_CONNECTION_REFUSED`, `net::ERR_NAME_NOT_RESOLVED`, `net::ERR_ADDRESS_INVALID` or `net::ERR_BLOCKED_BY_CLIENT` adds to one `vendorHostBlocked` flag per host. `run` lists it under Flags, `suite` prints it as a warning and `baseline save` prints it and still writes the file. It never fails a run (#1780, #1793).
+- Baseline text is shorter. A `dataLayer` event that moved frame is one line in `run --baseline` text, and `run --baseline` text folds the new and moved key path lines into one `dataLayer new or moved paths` line. Missing paths and type changes still print one by one. `suite --baseline` prints one count line per cell for frame moves and path changes, in text and on `--json` stderr. `--json` stdout and `suite.json` keep their fields (#1781, #1792, #1796, #1797, #1803).
+- The `Baseline:` line keeps count changes out of the drift total, as `Baseline: drift (1 added, 2 removed; 2 count changes, not drift)`, and leaves the count-change part out at 0. The suite "Baseline drift" line and the HTML drift box use the same words (#1784, #1794, #1798, #1803).
+- Clearer messages: `--pause` out of range names the range and the value, and a Docker engine that does not answer gets `Docker is installed, but its engine does not answer. Start Docker and try again.` (#1784, #1788, #1790).
+- The docs say that a blocked vendor library host also stops the collection requests its library sends, and that platform telemetry can carry a vendor library URL with a hashed value (#1799, #1802).
+- 0.12.0 was field-tested on real stores through rc.1, rc.2 and rc.3. No field test found a regression.
+
+### Field test of 0.12.0-rc.3
+
+The field test ran 0.12.0-rc.3 on one development store and two production stores, as a read-only visitor on the production stores, with a consent banner and server-side tagging. It reran 0.12.0-rc.2 the same day.
+
+- **No regression.** On the production stores the rule results and hit counts match rc.2. The consent matrix matches in every cell. On the development store the drift keys and rule failures match. Server runs made the same number of container calls on both versions. rc.3 reads 0.11.0, rc.1 and rc.2 records with `report`, `diff` and `baseline save`.
+- **The rc.3 fixes work on a real store.** `run --baseline` text prints one `dataLayer new or moved paths` line and still prints each missing path, and `run --json` keeps every line. A development run printed 13 to 29 warning lines, where rc.2 printed 53 to 153. A one-cell `suite --baseline --json` printed 8 lines on stderr, where rc.2 printed 132, and its stdout and `suite.json` did not change (#1796, #1797). The `Baseline:` line, the suite text and the HTML drift box leave out a zero count-change part (#1798). The docs notes are present (#1799).
+- **`vendorHostBlocked` in a real case.** A DNS filter on the test machine blocked a vendor host. Every accept run flagged it, in `run`, in `suite` and on `suite --json` stderr. Runs where the vendor's library never loads had no flag. A run with the host reachable had the vendor's hits and no flag (#1780).
+- **Not seen in the field tests,** and covered by unit tests only: `1 count change`, `and 1 more group`, `net::ERR_ADDRESS_INVALID`, `net::ERR_BLOCKED_BY_CLIENT` and one host with two codes. The server reporter in a GTM workspace did not run in the 0.12 field tests.
+
+It filed one new issue: a server run in which no request reaches the container gets a note that blames the container config (#1805). It added a case to #1800.
+
+### Upgrading from 0.11
+
+- **The record stays at schema version 5, and `suite.json` at `suiteSchemaVersion: 3`.** `baselineSchemaVersion` and `configSchemaVersion` stay 1. A 0.11 record, a 0.11 `suite.json` and a baseline saved by 0.11 read as before.
+- **A new flag kind, `vendorHostBlocked`.** A reader that rejects unknown flag kinds changes. It never fails a run.
+- **New optional fields.** A compared `suite.json` cell has `baseline.changes`, a list of strings. A `possibleRealData` flag has `realData`. A reader that rejects unknown keys changes. With a baseline saved by `baseline save --by-page`, the lines in `baseline.changes` name the masked page path, so `suite.json` can hold a path. It still holds no host, query value or ID value.
+- **Text output changes.** The `possibleRealData` message lists groups, `<place> at <host> x<count>`, with a `(first party)` mark and a closing sentence, where it listed the detail of each finding. It shows five groups, then `and 1 more group` or `and <n> more groups`. The `Baseline:` line reads `(<a> added, <r> removed; <c> count changes, not drift)` and leaves out the part after the semicolon at 0. A frame move is one line, and new and moved key paths are one count line, in `run --baseline` text. `suite --baseline` text prints one count line per cell for them, lists up to 20 drift lines under each drifted cell, and `suite --baseline --json` prints the folded lines on stderr. A script that matches these texts changes, and so does one that matches the `possibleRealData` message in `--json`. Run `run --baseline --json` for every line. The other JSON fields keep their names and values.
+- **Durations need a unit.** `suite --pause` and `withdrawWait` refuse a bare number: write `--pause 30s` and `withdrawWait: 3s`. Without them a suite runs as before, and the `withdraw` cell waits `1s`.
+- **The Docker message changes** when Docker is installed but its engine does not answer.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. A run with `--server-container` exits 2 with "The image tagreeve-sgtm:<version> is not available" until the image for that version exists. On amd64 the command builds nothing.
+
+### Upgrading from 0.12.0-rc.3
+
+- **No code change.** Records, `suite.json`, baselines and output are as in rc.3.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. On amd64 the command builds nothing.
+
+### Known in 0.12.0
+
+The issues still open that you can meet are those under "Known in 0.11.0" below, except #1735, #1736, #1737, #1738, #1758 and #1765, which are fixed. In addition:
+
+- #1760: the tracker list matches Microsoft UET on `bat.bing.com` at `/action/0` only, because no Microsoft doc names the other UET paths. Add them with `--tracker-list`.
+- #1785: there is no documented way to pass a Chromium flag, such as one that maps a blocked host. The browser rule allows only `--net-log`.
+- #1787: a permission error on the Docker socket gets the "start Docker" message.
+- #1800: a drift line does not point at a `vendorHostBlocked` flag that may explain it. Read the flags of the same run.
+- #1805: when no request matches `serverHosts`, the server container gets no call, and the only hint is the `noServerTagReports` note, which names a config that serves the published version as the likely cause. Check that the site still sends to the hosts in `serverHosts`.
+- A vendor host outside the built-in table and the tracker list gets no `vendorHostBlocked` flag. Add a host of another vendor with `--tracker-list`. A vendor outage gives the same codes as a filter.
+- A finding with many places adds one group for each place. The message still shows five groups. A first-party group that is not among the five shown adds no closing sentence.
+- `--pause` waits up to 10 minutes before each cell, so a long pause makes a suite slow. It does not retry a cell that failed on a 429.
+- `withdrawWait` changes when the cell withdraws, not what counts as a failure to honour the withdraw. A hit in the withdrawn epoch whose tag the accept triggered has no mark.
+- The server reporter has field results from the 0.11 field tests only, on one store.
+
 ## 0.12.0-rc.3
 
 `npm i -g tagreeve@next` installs this release candidate. 0.12.0-rc.3 fixes what the field test of 0.12.0-rc.2 found: #1796, #1797, #1798 and #1799. It changes some text output and the docs. It has no new command, option, check or flag kind. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.0-rc.2 record and `suite.json` read as before.

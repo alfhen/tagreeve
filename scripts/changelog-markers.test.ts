@@ -124,6 +124,64 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.12.0', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const final = sectionOf('0.12.0');
+    const partOf = (heading: string) => {
+      const start = final.indexOf(`### ${heading}\n`);
+      const end = final.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : final.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.12.0 section above rc.3 with the final install line', () => {
+      expect(final).not.toBe('');
+      expect(text.indexOf('## 0.12.0\n')).toBeLessThan(text.indexOf('## 0.12.0-rc.3\n'));
+      expect(final).toContain('`npm i -g tagreeve`');
+      expect(final).not.toContain('@next');
+      expect(final).toContain('schema version 5');
+    });
+
+    it('has the adds, field test, upgrading and known parts', () => {
+      for (const heading of ['What 0.12.0 adds', 'Field test of 0.12.0-rc.3', 'Upgrading from 0.11', 'Upgrading from 0.12.0-rc.3', 'Known in 0.12.0']) {
+        expect(partOf(heading)).not.toBe('');
+      }
+    });
+
+    it('names the items of every release candidate in What 0.12.0 adds', () => {
+      const adds = partOf('What 0.12.0 adds');
+      for (const issue of ['#1735', '#1737', '#1738', '#1758', '#1780', '#1781', '#1782', '#1783', '#1784', '#1796', '#1797', '#1798', '#1799']) expect(adds).toContain(issue);
+    });
+
+    it('has an Upgrading from 0.11 part that adds up rc.1 to rc.3', () => {
+      const up = partOf('Upgrading from 0.11');
+      for (const note of ['`vendorHostBlocked`', '`baseline.changes`', '`realData`', 'Text output changes', 'Durations need a unit', 'Docker message changes', '`tagreeve server-container build`']) {
+        expect(up).toContain(note);
+      }
+      expect(partOf('Upgrading from 0.12.0-rc.3')).toContain('`tagreeve server-container build`');
+    });
+
+    it('has a Field test of 0.12.0-rc.3 part that names the new issue', () => {
+      expect(partOf('Field test of 0.12.0-rc.3')).toContain('#1805');
+    });
+
+    it('has a Known in 0.12.0 part that names the open issues', () => {
+      const known = partOf('Known in 0.12.0');
+      for (const issue of ['#1760', '#1785', '#1787', '#1800', '#1805']) expect(known).toContain(issue);
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.12.0')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.12.0', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.12.0')!))).toBe(false);
+    });
+  });
+
   describe('0.12.0-rc.3', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);
