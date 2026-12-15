@@ -2,7 +2,7 @@
 
 ## 0.12.1
 
-`npm i -g tagreeve` installs this release. 0.12.1 is a patch release after 0.12.0, with three fixes from the 0.12.0 release candidate field tests. It has no new command, option, check, flag kind or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.0 record reads as before.
+`npm i -g tagreeve` installs this release. 0.12.1 is a patch release after 0.12.0, with three fixes for items the 0.12.0 release candidates left open. It has no new command, option, check, flag kind or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.0 record reads as before.
 
 ### Fixes in 0.12.1
 
