@@ -1,9 +1,9 @@
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFakeDocker } from './fake-docker.test-helper.ts';
-import { BASE_ENV, DOCKER_NEEDED_MESSAGE, DISTROLESS_IMAGE, DOCKERFILE, GOOGLE_IMAGE, NODE_BUILD_IMAGE, baseImage, buildImage, imageTag, isDigestReference, PROBE_HOST, PROBE_SCRIPT } from './image.ts';
+import { BASE_ENV, DOCKER_NEEDED_MESSAGE, DOCKER_NO_ACCESS_MESSAGE, DISTROLESS_IMAGE, DOCKERFILE, GOOGLE_IMAGE, NODE_BUILD_IMAGE, baseImage, buildImage, imageTag, isDigestReference, PROBE_HOST, PROBE_SCRIPT, checkDockerPresent, runDocker } from './image.ts';
 
 const DIGEST = `gcr.io/example/image@sha256:${'b'.repeat(64)}`;
 const cleanup: string[] = [];
@@ -89,6 +89,53 @@ describe('buildImage', () => {
     expect(result).toEqual({ status: 'dockerMissing', message: 'Docker is installed, but its engine does not answer. Start Docker and try again.' });
     expect(DOCKER_NEEDED_MESSAGE).toBe('Docker is needed for --server-container. Install it from https://docs.docker.com/get-docker/');
     expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual(['version']);
+  });
+
+  it('says access was refused when docker prints permission denied and exits 1, and starts no build', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tagreeve-denied-docker-'));
+    cleanup.push(dir);
+    const log = join(dir, 'calls.log');
+    writeFileSync(join(dir, 'docker'), `#!/bin/sh\necho "$1" >> "${log}"\necho "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock" >&2\nexit 1\n`);
+    chmodSync(join(dir, 'docker'), 0o755);
+    const result = await buildImage({ version: '1.0.0', arch: 'arm64', env: { PATH: `${dir}:/usr/bin:/bin` } });
+    expect(result).toEqual({ status: 'dockerMissing', message: DOCKER_NO_ACCESS_MESSAGE });
+    expect(DOCKER_NO_ACCESS_MESSAGE).toBe('Docker is installed, but it refused access. Check that this user may run the docker command and use the Docker socket, then try again.');
+    expect(DOCKER_NO_ACCESS_MESSAGE).not.toMatch(/docker\.sock|permission denied/);
+    expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual(['version']);
+    const check = await checkDockerPresent({ PATH: `${dir}:/usr/bin:/bin` });
+    expect(Object.keys(check).sort()).toEqual(['denied', 'missing', 'ok', 'serverVersion']);
+    expect(check.denied).toBe(true);
+  });
+
+  it('keeps EACCES for a docker file that cannot run and says access was refused', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tagreeve-noexec-docker-'));
+    cleanup.push(dir);
+    writeFileSync(join(dir, 'docker'), '#!/bin/sh\nexit 0\n');
+    chmodSync(join(dir, 'docker'), 0o644);
+    expect(statSync(join(dir, 'docker')).mode & 0o111).toBe(0);
+    const result = await runDocker(['version'], { env: { PATH: dir } });
+    expect(result.spawnCode).toBe('EACCES');
+    expect(result.missing).toBe(false);
+    expect(await buildImage({ version: '1.0.0', arch: 'arm64', env: { PATH: dir } })).toEqual({ status: 'dockerMissing', message: DOCKER_NO_ACCESS_MESSAGE });
+  });
+
+  it.each([
+    ['Access is denied.', 'error during connect: open //./pipe/docker_engine: Access is denied.'],
+    ['mixed case', 'Permission Denied while trying to connect to the Docker daemon socket'],
+  ])('matches the stderr wording case-insensitively: %s', async (_name, line) => {
+    const dir = mkdtempSync(join(tmpdir(), 'tagreeve-denied-docker-'));
+    cleanup.push(dir);
+    writeFileSync(join(dir, 'docker'), `#!/bin/sh\necho "${line}" >&2\nexit 1\n`);
+    chmodSync(join(dir, 'docker'), 0o755);
+    expect((await checkDockerPresent({ PATH: `${dir}:/usr/bin:/bin` })).denied).toBe(true);
+  });
+
+  it('does not mark docker denied when version exits 0 with a denied line on stderr', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tagreeve-warn-docker-'));
+    cleanup.push(dir);
+    writeFileSync(join(dir, 'docker'), '#!/bin/sh\necho 27.0.1\necho "permission denied while trying to connect" >&2\nexit 0\n');
+    chmodSync(join(dir, 'docker'), 0o755);
+    expect(await checkDockerPresent({ PATH: `${dir}:/usr/bin:/bin` })).toEqual({ ok: true, denied: false, missing: false, serverVersion: '27.0.1' });
   });
 
   it('reports a failed build with the last lines of its error', async () => {

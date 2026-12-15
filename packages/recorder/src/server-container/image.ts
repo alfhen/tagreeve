@@ -88,6 +88,8 @@ export interface DockerResult {
   readonly stderr: string;
   /** The docker command was not found. */
   readonly missing: boolean;
+  /** The spawn error code, such as `EACCES`, when the command could not run. Not set for an exit code. */
+  readonly spawnCode?: string;
 }
 
 export interface DockerOptions {
@@ -104,7 +106,7 @@ export function runDocker(args: readonly string[], options: DockerOptions = {}):
         return;
       }
       const code = (error as { code?: number | string }).code;
-      resolve({ code: typeof code === 'number' ? code : 1, stdout, stderr, missing: code === 'ENOENT' });
+      resolve({ code: typeof code === 'number' ? code : 1, stdout, stderr, missing: code === 'ENOENT', ...(typeof code === 'string' ? { spawnCode: code } : {}) });
     });
   });
 }
@@ -114,8 +116,14 @@ export const DOCKER_NEEDED_MESSAGE = `Docker is needed for --server-container. I
 
 export const DOCKER_NOT_RUNNING_MESSAGE = 'Docker is installed, but its engine does not answer. Start Docker and try again.';
 
+export const DOCKER_NO_ACCESS_MESSAGE = 'Docker is installed, but it refused access. Check that this user may run the docker command and use the Docker socket, then try again.';
+
+const ACCESS_DENIED = /permission denied|access is denied/i;
+
 export interface DockerCheck {
   readonly ok: boolean;
+  /** The docker command cannot run, or Docker refused this user. Docker's stderr is matched and dropped. */
+  readonly denied: boolean;
   /** The docker command was not found. When false and `ok` is false, the command ran and the engine did not answer. */
   readonly missing: boolean;
   readonly serverVersion: string;
@@ -123,14 +131,16 @@ export interface DockerCheck {
 
 /** The message for a failed check. It never holds Docker's own stderr. */
 export function dockerUnavailableMessage(docker: DockerCheck): string {
-  return docker.missing ? DOCKER_NEEDED_MESSAGE : DOCKER_NOT_RUNNING_MESSAGE;
+  if (docker.missing) return DOCKER_NEEDED_MESSAGE;
+  return docker.denied ? DOCKER_NO_ACCESS_MESSAGE : DOCKER_NOT_RUNNING_MESSAGE;
 }
 
 /** Asks the Docker engine for its version. */
 export async function checkDockerPresent(env: NodeJS.ProcessEnv): Promise<DockerCheck> {
   const version = await runDocker(['version', '--format', '{{.Server.Version}}'], { env, timeoutMs: 30_000 });
   const ok = !version.missing && version.code === 0;
-  return { ok, missing: version.missing, serverVersion: ok ? version.stdout.trim() : '' };
+  const denied = !ok && !version.missing && (version.spawnCode === 'EACCES' || (version.spawnCode === undefined && ACCESS_DENIED.test(version.stderr)));
+  return { ok, denied, missing: version.missing, serverVersion: ok ? version.stdout.trim() : '' };
 }
 
 export function imageTag(version: string): string {

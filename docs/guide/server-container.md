@@ -6,7 +6,7 @@ The container is opt-in. A run without `--server-container` never looks for Dock
 
 ## Set up
 
-1. Install Docker and start it. If Docker is missing, a run with `--server-container` exits 2 before any browser starts and says `Docker is needed for --server-container`. If Docker is installed but not running, it exits 2 and says `Docker is installed, but its engine does not answer`. The build command on arm64 gives the same two messages.
+1. Install Docker and start it. If Docker is missing, a run with `--server-container` exits 2 before any browser starts and says `Docker is needed for --server-container`. If Docker is installed but not running, it exits 2 and says `Docker is installed, but its engine does not answer`. If Docker refuses this user, it exits 2 and says `Docker is installed, but it refused access`. The build command on arm64 gives the same three messages.
 2. Get the image. Run:
 
    ```bash
