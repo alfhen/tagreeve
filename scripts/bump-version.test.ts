@@ -69,8 +69,9 @@ describe('bump-version.sh', () => {
     expect(bump(dir, '0.7.0').status).toBe(0);
     const cli = read(dir, 'docs/cli.md');
     const line = cliText(dir);
-    expect(line).toBe(`${CLI_HEAD} The current release is \`0.7.0\`. The newest final release is 0.7.0. ${CLI_TAIL}`);
+    expect(line).toBe(`${CLI_HEAD} The current release is \`0.7.0\`. ${CLI_TAIL}`);
     expect(cli).not.toContain('The current release candidate is');
+    expect(cli).not.toContain('The newest final release is');
     expect(line.match(/`[^`]*`/g)).toEqual(['`npm i -g tagreeve`', '`npm i -g tagreeve@next`', '`0.7.0`']);
     expect(versionOf(dir)).toBe('0.7.0');
     expect(read(dir, 'README.md')).toContain('(`0.7.0`)');
