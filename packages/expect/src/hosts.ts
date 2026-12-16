@@ -1,4 +1,4 @@
-import { hostMatches, parseServerHostEntry } from '@tagreeve/core';
+import { hostMatches, parseServerHostEntry, serverHostOf } from '@tagreeve/core';
 import { refusedServerHostDomains, trackerList } from '@tagreeve/decoders';
 import { getDomain, getPublicSuffix } from 'tldts';
 
@@ -54,7 +54,7 @@ export function isServerHostPattern(value: unknown): value is string {
  * vendor or the tracker list owns, would pass vendor hits through while the run reports `server` mode.
  */
 export function isSpecificServerHost(entry: string): boolean {
-  const pattern = parseServerHostEntry(entry)?.host ?? entry;
+  const pattern = serverHostOf(entry);
   if (isLoopbackPattern(pattern)) return true;
   const domain = bareDomain(pattern);
   const wildcard = pattern.startsWith('*.');

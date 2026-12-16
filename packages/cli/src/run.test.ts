@@ -659,6 +659,8 @@ describe('--server-container with a bare serverHosts entry that is the site host
     expect(r.code).toBe(2);
     expect(r.err).toContain('Cannot read');
     expect(r.err).not.toContain('lists the site host');
+    expect(r.err).not.toContain('is not a valid scenario');
+    expect(r.err).toContain('Cannot read');
   });
 
   test('a prefixed entry is not refused', async () => {

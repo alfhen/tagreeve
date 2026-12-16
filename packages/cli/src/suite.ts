@@ -430,9 +430,10 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
     networks.set(s.name, network);
   }
   const serverHosts = [...new Set(scenarios.flatMap((s) => s.parsed.options.serverHosts ?? []))];
+  const targets: { store: Store | undefined; site: string }[] = stores.length ? stores.map((store) => ({ store, site: store.site })) : [{ store: undefined, site: site! }];
   for (const s of scenarios) {
-    for (const target of stores.length ? stores.map((store) => store.site) : [site!]) {
-      if (refuseSiteHostEntry(args, s.parsed.options.serverHosts ?? [], target, io)) return 2;
+    for (const target of targets) {
+      if (refuseSiteHostEntry(args, s.parsed.options.serverHosts ?? [], target.site, io)) return 2;
     }
   }
   const serverContainer = await prepareServerContainer(args, serverHosts, io);
@@ -442,7 +443,6 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
   warnTestGtmOrigin(io);
   warnTestLoopbackHosted(io);
 
-  const targets: { store: Store | undefined; site: string }[] = stores.length ? stores.map((store) => ({ store, site: store.site })) : [{ store: undefined, site: site! }];
   const allowedHost = args.allowTestPayment === undefined ? undefined : normalizeHost(args.allowTestPayment);
   const paymentKey = (scenario: string, store: Store | undefined) => JSON.stringify([scenario, store?.name]);
   const testPayments = new Map<string, TestPayment>();

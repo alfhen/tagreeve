@@ -1,6 +1,6 @@
 import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { canaryValues, CANARY_NAMES, fillVars, jsonLine, jsonText, parseServerHostEntry, readRun, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
+import { canaryValues, CANARY_NAMES, fillVars, jsonLine, jsonText, bareHost, parseServerHostEntry, readRun, serverHostOf, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
 import { parseTrackerList, type TrackerEntry } from '@tagreeve/decoders';
 import { DEFAULT_GRACE_MS, evaluate, hostMatches, isLoopbackPattern, mergeOptions, parseScenario, REJECT_CELL_SENTENCE, ScenarioError, serverHostRequestCount, type Scenario, type Viewport } from '@tagreeve/expect';
 import {
@@ -137,8 +137,6 @@ export function idleContainerWarning(records: Pick<RunRecords, 'run' | 'requests
   return `No request reached the server container. No request to serverHosts (${serverHosts.join(', ')}) was routed to it. Check that the site still sends to ${many ? 'those hosts' : 'that host'}.${reject}`;
 }
 
-const bracketless = (host: string) => host.replace(/^\[|\]$/g, '').toLowerCase();
-
 /**
  * The first bare `serverHosts` entry whose host pattern matches the site's host, or undefined. Under `--server-container` such an
  * entry would send every request to the site to the local container. An entry with a prefix never matches.
@@ -146,11 +144,14 @@ const bracketless = (host: string) => host.replace(/^\[|\]$/g, '').toLowerCase()
 export function siteHostServerEntry(serverHosts: readonly string[], siteUrl: string): string | undefined {
   let siteHost: string;
   try {
-    siteHost = bracketless(new URL(siteUrl).hostname);
+    siteHost = bareHost(new URL(siteUrl).hostname);
   } catch {
     return undefined;
   }
-  return serverHosts.find((entry) => !entry.includes('/') && hostMatches(siteHost, [bracketless(entry)]));
+  return serverHosts.find((entry) => {
+    const parsed = parseServerHostEntry(entry);
+    return parsed !== undefined && parsed.prefix === undefined && hostMatches(siteHost, [bareHost(parsed.host)]);
+  });
 }
 
 /** Writes the refusal and returns true when `--server-container` is set and a bare entry names the site host. The message holds the entry as written and no part of the site URL but its host, which is the entry's own match. */
@@ -178,7 +179,7 @@ export function resolveNetwork(args: Pick<RunArgs, 'network' | 'netLog' | 'serve
       io.stderr(`Network mode "server" needs options.serverHosts ${where}: the hosts whose requests pass through, such as sgtm.example.com.\n`);
       return undefined;
     }
-    const hosted = serverHosts.filter((host) => !isLoopbackPattern(parseServerHostEntry(host)?.host ?? host));
+    const hosted = serverHosts.filter((host) => !isLoopbackPattern(serverHostOf(host)));
     if (hosted.length) {
       io.stderr(
         args.serverContainer

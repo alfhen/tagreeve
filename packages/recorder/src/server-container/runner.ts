@@ -7,7 +7,7 @@ import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { hostname } from 'node:os';
 import { isAbsolute } from 'node:path';
-import { parseServerHostEntry, type ServerContainerErrorClass } from '@tagreeve/core';
+import { serverHostOf, type ServerContainerErrorClass } from '@tagreeve/core';
 import { isLoopbackHost } from '../guard.ts';
 import { Scrubber } from '../gtm-scrub.ts';
 import { baseImage, checkDockerPresent, dockerUnavailableMessage, IMAGE_REPOSITORY, imageTag, isDigestReference, NAME_PREFIX, NODE_BIN, OWNER_HOST_LABEL, OWNER_PID_LABEL, PROBE_HOST, PROBE_SCRIPT, RELAY_SCRIPT, runDocker } from './image.ts';
@@ -116,7 +116,7 @@ export function resolveStandInCommand(env: NodeJS.ProcessEnv, serverHosts: reado
     return reject('the file does not exist');
   }
   if ((mode & 0o002) !== 0) reject('the file must not be world-writable');
-  if (!serverHosts.every((entry) => isLoopbackHost(parseServerHostEntry(entry)?.host ?? entry))) reject('it works only when every serverHosts host is loopback');
+  if (!serverHosts.every((entry) => isLoopbackHost(serverHostOf(entry)))) reject('it works only when every serverHosts host is loopback');
   return value;
 }
 

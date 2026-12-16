@@ -12,7 +12,7 @@ export function hostMatches(host: string, patterns: readonly string[]): boolean 
 
 export const LOAD_RESOURCE_TYPES: ReadonlySet<string> = new Set(['script', 'stylesheet', 'font', 'document']);
 
-const bareHost = (h: string) => h.replace(/^\[|\]$/g, '');
+export const bareHost = (h: string) => h.replace(/^\[|\]$/g, '');
 
 const MAX_PREFIX_SEGMENTS = 4;
 const PREFIX_SEGMENT = /^[A-Za-z0-9._~-]+$/;
@@ -32,6 +32,11 @@ export function parseServerHostEntry(entry: string): ServerHostEntry | undefined
   if (host === '' || segments.length > MAX_PREFIX_SEGMENTS) return undefined;
   if (!segments.every((seg) => PREFIX_SEGMENT.test(seg) && seg !== '.' && seg !== '..')) return undefined;
   return { host, prefix: `/${segments.join('/')}` };
+}
+
+/** The host part of an entry, or the entry itself when it does not parse. Callers that look at hosts only use this. */
+export function serverHostOf(entry: string): string {
+  return parseServerHostEntry(entry)?.host ?? entry;
 }
 
 /**

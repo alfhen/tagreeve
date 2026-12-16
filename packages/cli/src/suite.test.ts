@@ -1881,6 +1881,8 @@ describe('--server-container with a bare serverHosts entry that is a site host',
     const c = capture();
     await suiteCommand(args(dir, out, { site: 'https://shop.example.com', serverContainer: true }), c.io, recorder());
     expect(c.err()).not.toContain(MESSAGE);
+    expect(c.err()).not.toContain('is not a valid scenario');
+    expect(c.err()).toContain('--server-container needs the container config');
     const bare = await workDir({ 'a.yml': BARE });
     const fake = recorder();
     expect(await suiteCommand(args(bare.dir, bare.out, { site: 'https://shop.example.com' }), capture().io, fake)).toBe(0);
