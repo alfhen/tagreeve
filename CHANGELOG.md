@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.12.2
+
+`npm i -g tagreeve` installs this release. 0.12.2 is a patch release after 0.12.1, with the fixes from its field test. It has no new command, option, check, flag kind or record field. A `serverHosts` entry may now end in a path prefix. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.1 record reads as before.
+
+### Fixes in 0.12.2
+
+- The custom loader may sit under a path prefix. A loader URL whose path has one or more segments, such as `/<prefix>/<loader id>?<key>=<base64>`, is decoded when its one base64 value decodes to a path that a decoder knows. Before, only a one-segment path was read, so these hits passed through in `stub` mode, with no flag on the site's own host. With `--server-container`, such a loader request for `/g/collect` or `/data` goes to the container at its decoded path and counts in `loaderUnwrapped`. A request that a direct decoder already matches, such as `/g/collect` or a `/data` POST whose JSON body has `event_name` and `page_location`, is not read as a loader. The GTM override `loader` way now answers only a script request, for a loader path of any length (#1813, #1821).
+- A `serverHosts` entry may end in a path prefix of one to four segments, such as `shop.example/path`, for a container that sits under a path on the site's own host. A segment holds letters, digits and `. _ ~ -`. An entry matches a URL when the host matches, case-blind, and the path equals the prefix or continues it after a `/`, case-sensitive. With `--server-container`, the longest matching prefix is removed before the request goes to the container, so `/path/g/collect` goes as `/g/collect` and `/path` goes as `/`. A loader under the prefix is unwrapped first. A request on the same host outside the prefix does not go to the container. The record keeps the browser's URL. With `--server-container`, an entry without a path that matches the site host, a wildcard included, exits 2 before the container or the browser starts: `options.serverHosts lists the site host <entry> without a path. --server-container would send every request to the site, the cart included, to the local container. Name the path the container is served under, such as <entry>/path.` `suite` checks the `serverHosts` of every scenario against every target site and runs no cell when one is refused (#1814, #1823).
+- For a server container that got no request, text output no longer prints the `note:` line above the `no request reached the server container` message, and the HTML report shows that message as the rule's note in place of the old hint. `run --json`, `suite.json` and the record keep `note: noServerTagReports` (#1816, #1822).
+- A `vendorHostBlocked` flag for a `facebook.net` host, such as `connect.facebook.net`, names `meta, meta-gateway`, because Meta's library sends the gateway hits. So a whole-key `removed meta-gateway ...` drift line gets the ` (vendor host blocked)` mark too. A `facebook.com` host keeps `meta` only (#1817, #1820).
+- `docs/cli.md` names the release once. For a final release, `scripts/bump-version.sh` no longer writes `The newest final release is <x>.` after `The current release is` (#1818, fixed in the release prep).
+
+### Field test of 0.12.1
+
+The field test ran 0.12.1 on one development store and two production stores, as a read-only visitor on the production stores, with a consent banner and server-side tagging. It reran 0.12.0-rc.3 for comparison.
+
+- **No regression.** The rule results and the consent matrix hit counts match 0.12.0-rc.3.
+- **The 0.12.1 fixes work on a real store.** The `No request reached the server container` warning prints in `run` and for each suite cell, with the reject sentence only on the reject cell, and does not print when requests reach the container (#1805). The Docker access message comes for a socket that refuses the user and for a `docker` command that cannot run, with exit 2, and the other two Docker messages do not change (#1787). The ` (vendor host blocked)` mark came on 8 of 8 whole-key `removed` lines of three blocked vendors, in `run` and suite text, and on none in `--json`, `suite.json` or the HTML report (#1800). A forced failure was flagged with `net::ERR_NAME_NOT_RESOLVED`.
+- **Not exercised in the field test:** the server reporter in a GTM workspace, a service worker that takes server requests, checkout with payment, a docker group permission error on Linux, `net::ERR_ADDRESS_INVALID`, `net::ERR_BLOCKED_BY_CLIENT` and one host with two codes.
+
+It filed #1813 to #1818. 0.12.2 fixes all of them except #1815.
+
+### Upgrading from 0.12.1
+
+- **The record stays at schema version 5.** No record field, command or option is added. `suite.json` does not change, and `baselineSchemaVersion` and `configSchemaVersion` stay 1.
+- **More hits in `stub` mode.** On a site whose custom loader sits under a path prefix, the loader hits are now decoded and stubbed. They no longer reach the server container in `stub` mode. A baseline saved on 0.12.1 lacks those keys, so the first compared run shows them as `added`. Save the baseline again. The other readers of the same unwrap function follow: the GTM override, the `dataLayerNotHooked` flag, and the GA4 ID and click ID reads of `idHandover`, `clickIdHandover` and `doubleSend` now see those loader requests.
+- **The GTM override `loader` way needs a script request.** A loader request that decodes to `/gtm.js?id=<container>` is answered with the preview build only when it is a script request, for a one-segment loader path too. A `fetch` or other data request is no longer answered or counted as applied.
+- **A new refusal.** `--server-container` with a `serverHosts` entry without a path that matches the site host, a wildcard included, now exits 2 with `options.serverHosts lists the site host <entry> without a path. ...`. On 0.12.1 such a run sent the cart to the container and failed later. Without `--server-container` the entry works as before.
+- **A new `serverHosts` form.** An entry may end in a path prefix, such as `shop.example/path`. A tool that reads the scenario file or `tagreeve/config.yml` and expects hosts only changes. A bare entry matches as before.
+- **The idle note changes in text and HTML.** For a server container that got no request, text output drops the `note:` line above the message, and the HTML report shows the message as its note in place of the old hint. `--json` keeps `note: noServerTagReports`.
+- **A changed flag detail.** A `vendorHostBlocked` flag for a `facebook.net` host names `meta, meta-gateway`. A script that matches the detail changes.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. On amd64 the command builds nothing.
+
+### Known in 0.12.2
+
+The issues still open that you can meet are those under "Known in 0.12.1" below. In addition:
+
+- #1815: a Meta web tag that sends `/s?a=<base64 JSON>` to the server host is not decoded. `stub` mode lets it through. On a first-party subdomain it gets a `firstPartySubdomain` flag, and on the site's own host it gets no flag.
+- A `serverHosts` path prefix has no wildcard, such as `shop.example/*/collect`. List each prefix.
+- The custom loader under a path prefix and the `serverHosts` path prefix have unit and fixture tests only. There is no field test of 0.12.2 yet.
+
 ## 0.12.1
 
 `npm i -g tagreeve` installs this release. 0.12.1 is a patch release after 0.12.0, with three fixes for items the 0.12.0 release candidates left open. It has no new command, option, check, flag kind or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.0 record reads as before.
