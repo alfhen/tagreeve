@@ -19,6 +19,11 @@ describe('vendorsOfHost', () => {
     expect(vendorsOfHost(host, trackerList)).toEqual(vendors);
   });
 
+  test('the www.facebook.com and notfacebook.net inputs are not under facebook.net', () => {
+    expect('www.facebook.com'.endsWith('.facebook.net')).toBe(false);
+    expect('notfacebook.net'.endsWith('.facebook.net')).toBe(false);
+  });
+
   test('a tracker list entry adds its host', () => {
     const list = [{ vendor: 'fixture-vendor', host: 'blocked.localhost', source: 'https://vendor.example/docs' }];
     expect(vendorsOfHost('blocked.localhost', list)).toEqual(['fixture-vendor']);
