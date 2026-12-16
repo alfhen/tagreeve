@@ -1,16 +1,18 @@
-import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseScenario } from '@tagreeve/expect';
 import { expect, test } from 'vitest';
 import { acceptsDeclaration, checkTestPaymentGates, readTestPaymentHosts, testPaymentHostsPath } from './test-payment-hosts.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const scenario = (provider = 'shopify-bogus') =>
   parseScenario(`start: /\nsteps:\n  - payment: { provider: ${provider}, card: "${provider === 'shopify-bogus' ? '1' : '4242424242424242'}" }\n`);
 const plain = parseScenario('start: /\nsteps:\n  - visit: /\n');
 
 async function configDir(content: string | undefined, mode = 0o600): Promise<NodeJS.ProcessEnv> {
-  const root = await mkdtemp(join(tmpdir(), 'pw-tph-'));
+  const root = await tempDir('pw-tph-');
   if (content !== undefined) {
     await mkdir(join(root, 'tagreeve'));
     const file = join(root, 'tagreeve', 'test-payment-hosts.json');

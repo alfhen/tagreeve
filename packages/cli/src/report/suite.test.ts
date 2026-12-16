@@ -600,12 +600,16 @@ test('report reads a suite.json without changes, lists the lines, and refuses ch
   const line = 'added ga4 page_view [epoch undecided]: analytics=denied; ids: none';
   const run = async (changes: unknown) => {
     const d = await mkdtemp(join(tmpdir(), 'pw-suite-changes-'));
-    const baseline = { file: 'checkout.json', drift: true, added: 1, removed: 0, countChanges: 0, ...(changes !== undefined && { changes }) };
-    await writeFile(join(d, 'suite.json'), JSON.stringify(driftManifest([{ scenario: 'checkout', variant: 'published', labels: {}, status: 'fail', exitCode: 1, baseline } as SuiteManifest['cells'][number]])));
-    const out = join(d, 'out.html');
-    const capture = io();
-    const code = await main(['report', d, '--html', out], capture.io);
-    return { code, err: capture.err.join(''), html: code === 0 ? await readFile(out, 'utf8') : '', written: JSON.parse(await readFile(join(d, 'suite.json'), 'utf8')) as SuiteManifest };
+    try {
+      const baseline = { file: 'checkout.json', drift: true, added: 1, removed: 0, countChanges: 0, ...(changes !== undefined && { changes }) };
+      await writeFile(join(d, 'suite.json'), JSON.stringify(driftManifest([{ scenario: 'checkout', variant: 'published', labels: {}, status: 'fail', exitCode: 1, baseline } as SuiteManifest['cells'][number]])));
+      const out = join(d, 'out.html');
+      const capture = io();
+      const code = await main(['report', d, '--html', out], capture.io);
+      return { code, err: capture.err.join(''), html: code === 0 ? await readFile(out, 'utf8') : '', written: JSON.parse(await readFile(join(d, 'suite.json'), 'utf8')) as SuiteManifest };
+    } finally {
+      await rm(d, { recursive: true, force: true });
+    }
   };
   const absent = await run(undefined);
   expect(absent.written.cells[0]!.baseline).not.toHaveProperty('changes');

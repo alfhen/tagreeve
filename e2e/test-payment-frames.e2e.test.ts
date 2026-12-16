@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
 import { readRun } from '../packages/core/src/index.ts';
 import { runCli, scenario, site, outDir, SANDBOX } from './cli-helpers.ts';
+import { useTempDirs } from '../packages/cli/src/temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const CARD = '4242424242424242';
 const CARD_SPACED = '4242 4242 4242 4242';
@@ -14,7 +16,7 @@ const COOKIE_VALUE = 'pw-fixture-cookie-value';
 const SEAM = 'TAGREEVE_TEST_LOOPBACK_IS_HOSTED';
 
 async function env(): Promise<Record<string, string>> {
-  const root = await mkdtemp(join(tmpdir(), 'pw-e2e-xdg-'));
+  const root = await tempDir('pw-e2e-xdg-');
   await mkdir(join(root, 'tagreeve'));
   const file = join(root, 'tagreeve', 'test-payment-hosts.json');
   await writeFile(file, JSON.stringify(['localhost']));

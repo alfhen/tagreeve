@@ -1,14 +1,16 @@
-import { chmod, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { defaultScenarioDir, defaultStores, formatDefaultsLine, resolveAutoconsentRules, resolveTrackerList, type DefaultUsed } from './defaults.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const original = process.cwd();
 let root: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'pw-defaults-'));
+  root = await tempDir('pw-defaults-');
   await mkdir(join(root, 'tagreeve'));
   process.chdir(root);
 });

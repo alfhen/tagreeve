@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test } from 'vitest';
 import { root, scenario, site } from './cli-helpers.ts';
+import { useTempDirs } from '../packages/cli/src/temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const cli = join(root, 'dist/cli.js');
 
@@ -37,7 +39,7 @@ let scenarioFile: string;
 let strictFile: string;
 
 beforeAll(async () => {
-  cwd = await mkdtemp(join(tmpdir(), 'tagreeve-config-'));
+  cwd = await tempDir('tagreeve-config-');
   await mkdir(join(cwd, 'tagreeve'));
   scenarioFile = join(cwd, 'third-party-ip.yml');
   await copyFile(scenario('third-party-ip'), scenarioFile);
@@ -50,16 +52,11 @@ beforeAll(async () => {
   );
 });
 
-afterAll(async () => {
-  await rm(cwd, { recursive: true, force: true });
-});
-
 test('precondition: without the config the scenario fails on unknownDestination', async () => {
-  const bare = await mkdtemp(join(tmpdir(), 'tagreeve-config-bare-'));
+  const bare = await tempDir('tagreeve-config-bare-');
   const r = await tagreeve(bare, ['run', scenarioFile, '--site', site.url, '--json']);
   expect(r.code, r.stderr).toBe(1);
   expect(failedChecks(JSON.parse(r.stdout) as Summary)).toContain(UNKNOWN);
-  await rm(bare, { recursive: true, force: true });
 }, 90_000);
 
 test('the config supplies site, out and options, and the summary names it', async () => {
@@ -104,7 +101,7 @@ test('a config in a parent folder is not read', async () => {
 });
 
 test('a refused key exits 2 with the file, key and line and never the value', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'tagreeve-config-refuse-'));
+  const dir = await tempDir('tagreeve-config-refuse-');
   await mkdir(join(dir, 'tagreeve'));
   await writeFile(
     join(dir, 'tagreeve/config.yml'),
@@ -115,7 +112,6 @@ test('a refused key exits 2 with the file, key and line and never the value', as
   expect(r.stderr).toContain('tagreeve/config.yml: line 3, gtmOverride: not allowed');
   expect(r.stderr).toContain('tagreeve/config.yml: line 4, serverContainerConfig: not allowed');
   expect(r.stdout + r.stderr).not.toMatch(/FAKE-/);
-  await rm(dir, { recursive: true, force: true });
 });
 
 test.each([
@@ -124,7 +120,7 @@ test.each([
   ['a collection key', '? { gtmOverride: "gtm_auth=FAKE-AUTH-VALUE" }\n: x\n', 3],
   ['an alias key', 'gtmOverride: &g "gtm_auth=FAKE-AUTH"\noptions:\n  *g : true\n', 3],
 ])('%s exits 2 with the file and line and never the text', async (_, body, line) => {
-  const dir = await mkdtemp(join(tmpdir(), 'tagreeve-config-yaml-'));
+  const dir = await tempDir('tagreeve-config-yaml-');
   await mkdir(join(dir, 'tagreeve'));
   await writeFile(join(dir, 'tagreeve/config.yml'), `configSchemaVersion: 1\nsite: ${site.url}\n${body}`);
   const r = await tagreeve(dir, ['run', scenarioFile, '--json']);
@@ -132,7 +128,6 @@ test.each([
   expect(r.stderr).toContain(`tagreeve/config.yml: line ${line}: anchors, aliases, tags and merge keys are not allowed in the project config`);
   expect(r.stderr).not.toMatch(/Warning/);
   expect(r.stdout + r.stderr).not.toMatch(/FAKE-/);
-  await rm(dir, { recursive: true, force: true });
 });
 
 test('--allow-test-payment needs --site on the command line, also when the config has a site', async () => {

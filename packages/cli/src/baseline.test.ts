@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId, readRun, type Hit, type RunRecords } from '@tagreeve/core';
@@ -7,6 +7,9 @@ import { parseCli, UsageError } from './args.ts';
 import { baselineCommand, buildBaseline, compareBaseline, defaultBaselineName, insideBaselines, parseBaseline } from './baseline.ts';
 import { main } from './main.ts';
 import { formatSummary, type Summary } from './summary.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const state = { analytics: 'denied', ads: 'denied', adUserData: 'denied', adPersonalization: 'denied' } as const;
 
@@ -98,7 +101,7 @@ test('parses baseline save and run --baseline', () => {
 });
 
 test('run exits 2 for a missing or invalid baseline before the browser launches', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const dir = await tempDir('pw-baseline-');
   const scenario = join(dir, 's.yml');
   await writeFile(scenario, 'start: /\nsteps: []\n');
   const bad = join(dir, 'bad.json');
@@ -113,7 +116,7 @@ test('run exits 2 for a missing or invalid baseline before the browser launches'
 });
 
 test('baseline save writes a sorted file and exits 2 for a missing run', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const dir = await tempDir('pw-baseline-');
   const err: string[] = [];
   expect(await main(['baseline', 'save', join(dir, 'none.jsonl'), join(dir, 'b.json')], { stdout: () => {}, stderr: (t) => err.push(t) })).toBe(2);
   expect(err.join('')).toContain('none.jsonl');
@@ -265,7 +268,7 @@ test('defaultBaselineName refuses names that could leave the folder', () => {
 });
 
 test('baseline save with a crafted scenario name exits 2 and writes nothing outside the folder', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const work = join(root, 'work');
   await mkdir(work);
   const record = join(work, 'run.jsonl');
@@ -313,7 +316,7 @@ test('a cell path stays inside tagreeve/baselines', () => {
 });
 
 test('baseline save of a consent cell record writes tagreeve/baselines/consent/<state>/<name>.json', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const record = join(root, 'run.jsonl');
   const records = makeRun(['page_view']);
   records.run.scenario = 'checkout';
@@ -337,7 +340,7 @@ test('a suite cell record of schema version 3 has no store, so it needs an expli
 });
 
 test('baseline save with one path writes tagreeve/baselines/<name> and makes the folder', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const record = join(root, 'run.jsonl');
   const records = makeRun(['page_view']);
   await writeFile(record, [records.run, ...records.consentEpochs, ...records.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -355,7 +358,7 @@ test('baseline save with one path writes tagreeve/baselines/<name> and makes the
 });
 
 test('baseline save with a path in a missing folder makes the folder', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const dir = await tempDir('pw-baseline-');
   const run = makeRun(['a_event']);
   const path = join(dir, 'run.jsonl');
   await writeFile(path, [run.run, ...run.consentEpochs, ...run.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -364,7 +367,7 @@ test('baseline save with a path in a missing folder makes the folder', async () 
 });
 
 test('baseline save exits 2 with a short message when the folder cannot be made', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const dir = await tempDir('pw-baseline-');
   const run = makeRun(['a_event']);
   const path = join(dir, 'run.jsonl');
   await writeFile(path, [run.run, ...run.consentEpochs, ...run.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -376,7 +379,7 @@ test('baseline save exits 2 with a short message when the folder cannot be made'
 });
 
 test('baseline save with a relative path shows the relative path and no tmpdir prefix when the folder cannot be made', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const run = makeRun(['a_event']);
   const path = join(root, 'run.jsonl');
   await writeFile(path, [run.run, ...run.consentEpochs, ...run.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -397,7 +400,7 @@ test('baseline save with a relative path shows the relative path and no tmpdir p
 });
 
 test('readBaseline marks a missing file by its errno code, not by its message', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const dir = await tempDir('pw-baseline-');
   const { readBaseline } = await import('./baseline.ts');
   await expect(readBaseline(join(dir, 'ENOENT.json'))).rejects.toMatchObject({ code: 'missing' });
   await writeFile(join(dir, 'bad.json'), '{bad');
@@ -478,7 +481,7 @@ test('defaultBaselineName names the key that cannot make a file name, and no val
 });
 
 test('baseline save with one path puts the record path in front of a refusal', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const record = join(root, 'run.jsonl');
   const records = makeRun(['page_view']);
   records.run.store = '../pw-secret-value';
@@ -490,7 +493,7 @@ test('baseline save with one path puts the record path in front of a refusal', a
 });
 
 test('baseline save with one path puts the record path in front of the suite-record refusal', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const record = join(root, 'run.jsonl');
   const records = makeRun(['page_view']);
   records.run.recordSchemaVersion = 3;
@@ -513,7 +516,7 @@ test('insideBaselines accepts a file in tagreeve/baselines only', () => {
 });
 
 test('baseline save with one path wraps a failing folder or write', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const record = join(root, 'run.jsonl');
   const records = makeRun(['page_view']);
   await writeFile(record, [records.run, ...records.consentEpochs, ...records.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
@@ -690,7 +693,7 @@ test('a --by-page baseline key keeps the raw non-URL page, query included', () =
 });
 
 test('baseline save warns about a vendorHostBlocked flag, writes the file and exits 0', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const record = join(root, 'run.jsonl');
   const output = join(root, 'out', 'b.json');
   const records = makeRun(['page_view']);
@@ -707,7 +710,7 @@ test('baseline save warns about a vendorHostBlocked flag, writes the file and ex
 });
 
 test('baseline save of a record without the flag prints no warning', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-baseline-'));
+  const root = await tempDir('pw-baseline-');
   const record = join(root, 'run.jsonl');
   const records = makeRun(['page_view']);
   await writeFile(record, [records.run, ...records.consentEpochs, ...records.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');

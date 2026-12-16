@@ -1,11 +1,13 @@
-import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { readStores, StoresError } from './stores.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 async function write(content: unknown): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-stores-'));
+  const dir = await tempDir('pw-stores-');
   const path = join(dir, 'stores.json');
   await writeFile(path, typeof content === 'string' ? content : JSON.stringify(content));
   return path;

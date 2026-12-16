@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseScenario, mergeOptions } from '@tagreeve/expect';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -7,12 +6,15 @@ import { UsageError } from './args.ts';
 import { loadProjectConfig, ProjectConfigLoadError, siteMissingMessage } from './project-config.ts';
 import { resolveNetwork, runCommand, type RunOutcome, type RunSpec } from './run.ts';
 import { suiteCommand } from './suite.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const original = process.cwd();
 let root: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'pw-config-'));
+  root = await tempDir('pw-config-');
   await mkdir(join(root, 'tagreeve'));
   process.chdir(root);
 });
