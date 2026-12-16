@@ -790,6 +790,7 @@ describe('the idle server container note in the model', () => {
 
   test('keeps the note of another kind with the idle message', () => {
     const r = result('must: x', false, { note: 'noTagReports', message: `${SERVER_CONTAINER_IDLE_MESSAGE}, so x` });
+    expect(r.message!.startsWith(SERVER_CONTAINER_IDLE_MESSAGE)).toBe(true);
     expect(buildReportModel(records({ results: [r] })).expectations[0]!.note).toBe(NOTE_TEXT.noTagReports);
   });
 });
