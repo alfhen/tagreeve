@@ -1,10 +1,11 @@
 import type { Hit, Request } from '@tagreeve/core';
 import { decodeBase64Text } from './base64.ts';
+import { directDecoders } from './direct-decoders.ts';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 
 export const STAPE_LOADER_TRANSPORT = 'stape-loader';
 
-/** Rewrites `[/<prefix>]/<id>?<key>=<base64 path>` to the decoded path and query on the same host. */
+/** Rewrites `[/<prefix>]/<id>?<key>=<base64 path>` to the decoded path and query on the same host. A request a direct decoder already matches is not a loader. */
 export function unwrapStapeLoader(req: Request): Request | undefined {
   let url: URL;
   try {
@@ -13,6 +14,9 @@ export function unwrapStapeLoader(req: Request): Request | undefined {
     return undefined;
   }
   if (!/^(?:\/[^/]+)+$/.test(url.pathname)) return undefined;
+  // Callers that hold only a URL pass no method.
+  const asRequest: Request = { ...req, method: req.method ?? 'GET' };
+  if (directDecoders().some((d) => d.match(asRequest))) return undefined;
   const real: string[] = [];
   for (const [, value] of url.searchParams) {
     const decoded = decodeBase64Text(value);

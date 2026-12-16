@@ -22,6 +22,12 @@ describe('containerPathFor', () => {
     expect(containerPathFor(other)).toEqual({ pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false });
   });
 
+  test('sends a direct /g/collect request with an encoded path value unchanged', () => {
+    const url = `https://sgtm.example.invalid/g/collect?v=2&tid=G-PWTEST0001&ep.payload=${encodeURIComponent(b64('/data?event=purchase'))}`;
+    const live = new URL(url);
+    expect(containerPathFor(url)).toEqual({ pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false });
+  });
+
   test('keeps no other query parameter', () => {
     expect(containerPathFor(loader('/g/collect?v=2&tid=G-PWTEST0001', '&x=1'))).toEqual({ pathAndQuery: '/g/collect?v=2&tid=G-PWTEST0001', unwrapped: true });
   });
