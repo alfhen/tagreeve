@@ -1,6 +1,6 @@
 import { newId, type Request } from '@tagreeve/core';
 import { expect, test } from 'vitest';
-import { decodeRequest, isCollectionEndpoint, unwrapStapeLoader } from './index.ts';
+import { STAPE_LOADER_TRANSPORT, decodeRequest, isCollectionEndpoint, unwrapStapeLoader } from './index.ts';
 
 const PAGE = 'http://localhost:3000/products/fake-tee';
 const HOST = 'http://127.0.0.1:4000';
@@ -106,11 +106,48 @@ test('decodes standard base64 with a raw plus sign in the query', () => {
   expect(hit?.event).toBe('view_item');
 });
 
+const GA = '/g/collect?v=2&tid=G-PWTEST0001&cid=1111111111.2222222222&en=page_view';
+const DATA = '/data?v=2&tid=G-PWTEST0001&event=purchase';
+const one = decodeRequest(req(`${HOST}/pwloader?k=${encodeURIComponent(b64(GA))}`))[0]!.transport;
+
+test.each([
+  ['two segments', '/pwpath/pwloader'],
+  ['three segments', '/a/b/pwloader'],
+  ['two segments with .js', '/pwpath/pwloader.js'],
+])('decodes a GA4 hit under a path prefix: %s', (_name, path) => {
+  const r = req(`${HOST}${path}?k=${encodeURIComponent(b64(GA))}`);
+  expect(isCollectionEndpoint(r)).toBe(true);
+  const hits = decodeRequest(r);
+  expect(hits).toHaveLength(1);
+  expect(hits[0]).toMatchObject({ vendor: 'ga4', event: 'page_view' });
+  expect(hits[0]!.transport).toBe(one);
+  expect(hits[0]!.transport.endsWith('via stape-loader')).toBe(true);
+});
+
+test.each(['/pwpath/pwloader', '/a/b/pwloader'])('decodes a Data Client hit under %s', (path) => {
+  const r = req(`${HOST}${path}?k=${encodeURIComponent(b64(DATA))}`);
+  const hits = decodeRequest(r);
+  expect(hits).toHaveLength(1);
+  expect(hits[0]).toMatchObject({ vendor: 'sgtm', event: 'purchase' });
+  expect(hits[0]!.transport.endsWith('via stape-loader')).toBe(true);
+});
+
+test.each([
+  ['a prefixed loader with an unknown decoded path', `${HOST}/pwpath/pwloader?k=${encodeURIComponent(b64('/not-a-collection'))}`],
+  ['the prefixed loader script without a value', `${HOST}/pwpath/pwloader.js`],
+  ['a prefixed loader URL with no value', `${HOST}/pwpath/pwloader`],
+  ['a prefixed loader URL that ends in a slash', `${HOST}/pwpath/pwloader/?k=${encodeURIComponent(b64(GA))}`],
+  ['a prefixed loader URL with two values', `${HOST}/pwpath/pwloader?k=${encodeURIComponent(b64(GA))}&j=${encodeURIComponent(b64(DATA))}`],
+])('does not match %s', (_name, url) => {
+  const r = req(url);
+  expect(decodeRequest(r)).toEqual([]);
+  expect(isCollectionEndpoint(r)).toBe(false);
+});
+
 test.each([
   ['a token that is not a path', `${HOST}/app?token=${b64('hello world')}`],
   ['plain text values', `${HOST}/app?a=hello&b=world`],
   ['two values that decode to paths', `${HOST}/pwstape?a=${b64('/g/collect?v=2')}&b=${b64('/data?dtdc=e30')}`],
-  ['a multi-segment path', `${HOST}/a/b?pk=${b64('/g/collect?v=2&tid=G-PWTEST0001')}`],
   ['binary that decodes to junk', `${HOST}/app?pk=${Buffer.from([0x2f, 0xff, 0xfe, 0x00]).toString('base64')}`],
   ['a decoded protocol-relative url', `${HOST}/app?pk=${b64('//evil.example.com/g/collect?v=2')}`],
 ])('does not match %s', (_name, url) => {
@@ -219,4 +256,15 @@ test('unwrapStapeLoader returns the inner /gtm.js request for the fixture loader
   expect(unwrapStapeLoader(disguised(real))?.url).toBe(`${HOST}${real}`);
   expect(unwrapStapeLoader(disguised(real, urlSafe))?.url).toBe(`${HOST}${real}`);
   expect(unwrapStapeLoader(req(`${HOST}/gtm.js?id=GTM-PWTEST1`))).toBeUndefined();
+});
+
+test('a direct GA4 collect request with one encoded path value is not read as a loader', () => {
+  const r = req(
+    `${HOST}/g/collect?v=2&tid=G-PWTEST0001&en=page_view&ep.payload=${encodeURIComponent(b64('/data?event=purchase'))}`,
+  );
+  expect(unwrapStapeLoader(r)).toBeUndefined();
+  const hits = decodeRequest(r);
+  expect(hits).toHaveLength(1);
+  expect(hits[0]!.vendor).toBe('ga4');
+  expect(hits[0]!.transport).not.toContain(STAPE_LOADER_TRANSPORT);
 });

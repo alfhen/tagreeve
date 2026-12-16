@@ -11,8 +11,8 @@ export interface ContainerPath {
   unwrapped: boolean;
 }
 
-/** The path and query to send to the local container for a live request URL. Never throws. */
-export function containerPathFor(url: string): ContainerPath {
+/** The path and query to send to the local container for a live request. The method and body decide whether a direct decoder owns the request, as they do for the hit registry. Never throws. */
+export function containerPathFor(url: string, method?: string, postData?: string | null): ContainerPath {
   let live: URL;
   try {
     live = new URL(url);
@@ -20,7 +20,7 @@ export function containerPathFor(url: string): ContainerPath {
     return { pathAndQuery: url, unwrapped: false };
   }
   const unchanged = { pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false };
-  const real = unwrapStapeLoader({ url } as Request);
+  const real = unwrapStapeLoader({ url, method, postData: postData ?? null } as Request);
   if (!real) return unchanged;
   try {
     const target = new URL(real.url);

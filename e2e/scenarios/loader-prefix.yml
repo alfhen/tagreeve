@@ -1,0 +1,7 @@
+start: /loader-prefix
+steps:
+  - wait: 2s
+expect:
+  must: []
+  mustNot: []
+options: { seed: 1, network: stub, serverHosts: [127.0.0.1], allowUnknownDestination: true, builtins: { possibleRealData: warn } }

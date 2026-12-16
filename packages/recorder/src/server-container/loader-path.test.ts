@@ -13,6 +13,29 @@ describe('containerPathFor', () => {
     expect(containerPathFor(loader('/data?v=2&tid=G-PWTEST0001'))).toEqual({ pathAndQuery: '/data?v=2&tid=G-PWTEST0001', unwrapped: true });
   });
 
+  test.each(['https://sgtm.example.invalid/pwpath/pwloader', 'https://sgtm.example.invalid/a/b/pwloader'])('unwraps a loader under a path prefix: %s', (base) => {
+    const wrap = (inner: string) => `${base}?k=${encodeURIComponent(b64(inner))}`;
+    expect(containerPathFor(wrap('/g/collect?x=1'))).toEqual({ pathAndQuery: '/g/collect?x=1', unwrapped: true });
+    expect(containerPathFor(wrap('/data?x=1'))).toEqual({ pathAndQuery: '/data?x=1', unwrapped: true });
+    const other = wrap('/s?v=2');
+    const live = new URL(other);
+    expect(containerPathFor(other)).toEqual({ pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false });
+  });
+
+  test('sends a direct /g/collect request with an encoded path value unchanged', () => {
+    const url = `https://sgtm.example.invalid/g/collect?v=2&tid=G-PWTEST0001&ep.payload=${encodeURIComponent(b64('/data?event=purchase'))}`;
+    const live = new URL(url);
+    expect(containerPathFor(url)).toEqual({ pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false });
+  });
+
+  test('sends a POST whose body is a Data Tag hit to /data unchanged, as the hit registry reads it', () => {
+    const url = `https://sgtm.example.invalid/data?k=${encodeURIComponent(b64('/g/collect?v=2&tid=G-PWTEST0001'))}`;
+    const live = new URL(url);
+    const body = JSON.stringify({ event_name: 'purchase', page_location: 'https://shop.example.invalid/' });
+    expect(containerPathFor(url, 'POST', body)).toEqual({ pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false });
+    expect(containerPathFor(url, 'POST', '')).toEqual({ pathAndQuery: '/g/collect?v=2&tid=G-PWTEST0001', unwrapped: true });
+  });
+
   test('keeps no other query parameter', () => {
     expect(containerPathFor(loader('/g/collect?v=2&tid=G-PWTEST0001', '&x=1'))).toEqual({ pathAndQuery: '/g/collect?v=2&tid=G-PWTEST0001', unwrapped: true });
   });

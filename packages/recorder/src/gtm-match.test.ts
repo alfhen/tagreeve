@@ -5,7 +5,7 @@ const valid = { container: 'GTM-PWTEST1', gtmAuth: 'pwfake-auth-0001', gtmPrevie
 const replaceUrl = 'https://sgtm.example.com/opaque-loader.js';
 const withReplace = { ...valid, loader: { replace: replaceUrl } };
 
-const request = (url: string) => ({ type: 'request', url, method: 'GET', headers: {}, postData: null }) as never;
+const request = (url: string, resourceType = 'script') => ({ type: 'request', url, method: 'GET', headers: {}, postData: null, resourceType }) as never;
 
 test('loader.replace matches a URL that the Stape loader matcher cannot unwrap', () => {
   const override = parseGtmOverride(withReplace);
@@ -51,4 +51,12 @@ test('the failure message covers all three ways and fails an unused loader.repla
   expect(gtmFailureMessage(override, [direct, { way: 'replace', url: replaceUrl, status: 200 }])).toBeUndefined();
   expect(gtmFailureMessage(parseGtmOverride(valid), [direct])).toBeUndefined();
   expect(gtmFailureMessage(parseGtmOverride(valid), [])).not.toContain(', or ');
+});
+
+test('a data request whose value decodes to the container is not a loader', () => {
+  const override = parseGtmOverride(valid);
+  const pk = encodeURIComponent(Buffer.from('/gtm.js?id=GTM-PWTEST1').toString('base64'));
+  const url = `https://sgtm.example.com/pwpath/pwloader?pk=${pk}`;
+  expect(matchGtmRequest(url, request(url), override)?.applied.way).toBe('loader');
+  expect(matchGtmRequest(url, request(url, 'fetch'), override)).toBeUndefined();
 });
