@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loader prefix</title>
+<script src="/fixture-config.js"></script>
+</head>
+<body>
+<h1>Loader prefix</h1>
+<p>Sends three requests to the mock server container host through a custom loader under a path prefix: <code>/pwpath/pwloader?k=&lt;base64 of the real path and query&gt;</code>. The real paths are a GA4 <code>/g/collect</code> hit, a <code>/data</code> hit and <code>/not-a-collection</code>.</p>
+<script>
+(function () {
+  var paths = [
+    '/g/collect?v=2&tid=G-PWTEST0001&cid=1111111111.2222222222&en=page_view&ep.event_id=pw-eid-prefix-1',
+    '/data?v=2&tid=G-PWTEST0001&cid=1111111111.2222222222&event=purchase&event_id=pw-eid-prefix-2',
+    '/not-a-collection'
+  ];
+  paths.reduce(function (chain, real) {
+    return chain.then(function () {
+      return fetch(window.__PW_FIXTURE.sgtmUrl + '/pwpath/pwloader?k=' + encodeURIComponent(btoa(real)), {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain' },
+        body: ''
+      }).catch(function () {});
+    });
+  }, Promise.resolve());
+})();
+</script>
+</body>
+</html>

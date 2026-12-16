@@ -270,6 +270,7 @@ Two plain pages that load `assets/banner.js`. They need no network.
 | `/vendor-blocked` | `?port=<port>` | Loads a script from `http://blocked.localhost:<port>/lib.js?v=1`. A test closes the loopback port first, so the load fails with `net::ERR_CONNECTION_REFUSED`. Sends no data. | None. |
 | `/datalayer-frame-gain` | `?v=a` (default), `?v=b` | Loads neither `site.js` nor `banner.js`. Version a pushes a short `view_item` with an old `legacy` key from the top frame, and the full `view_item` with its `ecommerce` keys from an embedded frame (`?child=1`). Version b drops `legacy` and pushes the full `view_item` from the top frame, so the event keeps a top-frame push on both sides. | None. |
 | `/vendor-blocked-hit` | `?port=<port>` | Loads a script from `http://blocked.localhost:<port>/lib.js`. A test serves that script, which sends one pixel to its own host. With the port closed, the load fails with `net::ERR_CONNECTION_REFUSED` and no pixel is sent. | None. |
+| `/loader-prefix` | none | Loads neither `site.js` nor `banner.js`. POSTs three requests to `sgtmUrl` at `/pwpath/pwloader?k=<base64 of the real path and query>`, one after another. The real paths are a GA4 `/g/collect` hit, a `/data` hit and `/not-a-collection`. | None. |
 
 ## Stand-in server container
 

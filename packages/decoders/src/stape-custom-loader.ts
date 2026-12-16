@@ -4,7 +4,7 @@ import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 
 export const STAPE_LOADER_TRANSPORT = 'stape-loader';
 
-/** Rewrites `/<id>?<key>=<base64 path>` to the decoded path and query on the same host. */
+/** Rewrites `[/<prefix>]/<id>?<key>=<base64 path>` to the decoded path and query on the same host. */
 export function unwrapStapeLoader(req: Request): Request | undefined {
   let url: URL;
   try {
@@ -12,7 +12,7 @@ export function unwrapStapeLoader(req: Request): Request | undefined {
   } catch {
     return undefined;
   }
-  if (!/^\/[^/]+$/.test(url.pathname)) return undefined;
+  if (!/^(?:\/[^/]+)+$/.test(url.pathname)) return undefined;
   const real: string[] = [];
   for (const [, value] of url.searchParams) {
     const decoded = decodeBase64Text(value);
