@@ -172,7 +172,7 @@ export function matchGtmRequest(liveUrl: string, record: Request, override: GtmO
       pageParams: new URL(liveUrl).searchParams,
     };
   }
-  const inner = unwrapStapeLoader({ ...record, url: liveUrl });
+  const inner = record.resourceType === 'script' ? unwrapStapeLoader({ ...record, url: liveUrl }) : undefined;
   if (inner && matchesLoaderContainer(inner.url, override.container)) {
     return {
       applied: { way: 'loader', loader: 'stape', url: record.url, loses: 'nothing known; the loader script runs unchanged' },
