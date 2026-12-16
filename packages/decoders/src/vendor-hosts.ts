@@ -19,7 +19,7 @@ export const vendorDomains: readonly VendorDomain[] = [
   { domain: 'googlesyndication.com', vendors: ['google-ads'], refusedAsServerHost: true },
   { domain: 'google.com', vendors: ['ga4', 'google-ads'], refusedAsServerHost: true },
   { domain: 'facebook.com', vendors: ['meta'], refusedAsServerHost: true },
-  { domain: 'facebook.net', vendors: ['meta'], refusedAsServerHost: true },
+  { domain: 'facebook.net', vendors: ['meta', 'meta-gateway'], refusedAsServerHost: true },
   { domain: 'pinterest.com', vendors: ['pinterest'], refusedAsServerHost: true },
   { domain: 'pinimg.com', vendors: ['pinterest'] },
   { domain: 'licdn.com', vendors: ['linkedin'] },

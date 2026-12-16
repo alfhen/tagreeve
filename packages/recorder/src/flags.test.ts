@@ -520,3 +520,20 @@ describe('possibleRealData realData', () => {
     expect('realData' in flags[0]!).toBe(false);
   });
 });
+
+describe('vendorHostBlocked for Meta hosts', () => {
+  const failed = (url: string) =>
+    buildFlags({ runId: newId('run'), networkMode: 'stub', siteUrl: 'https://shop.example/', requests: [req(url, { resourceType: 'script', outcome: 'failed', failure: 'net::ERR_CONNECTION_REFUSED' })], hits: [], routedRequestIds: new Set() })
+      .filter((f) => f.kind === 'vendorHostBlocked');
+
+  test('the Meta library host names meta and meta-gateway', () => {
+    const flags = failed('https://connect.facebook.net/en_US/fbevents.js');
+    expect(flags).toHaveLength(1);
+    expect(flags[0]!.detail.startsWith('connect.facebook.net (meta, meta-gateway): ')).toBe(true);
+  });
+
+  test('www.facebook.com names meta only', () => {
+    const flags = failed('https://www.facebook.com/en_US/fbevents.js');
+    expect(flags[0]!.detail.startsWith('www.facebook.com (meta): ')).toBe(true);
+  });
+});

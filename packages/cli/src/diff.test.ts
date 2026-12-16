@@ -465,4 +465,17 @@ describe('markBlockedRemovals and blockedVendorsOf', () => {
     const odd = ['fixture-vendor removed', 'removed ', 'removed'];
     expect(markBlockedRemovals(odd, new Set(['fixture-vendor']))).toEqual(odd);
   });
+
+  test('a blocked Meta library host marks a whole-key meta-gateway line, and www.facebook.com does not', () => {
+    const gateway = describeDiff({
+      added: [], removed: [{ key: dk('meta-gateway', 'PageView'), wholeKey: true, ...tuple }], countChanges: [], gcdLetters: [], moved: [], drift: true,
+    });
+    expect(gateway[0]!.startsWith('removed meta-gateway ')).toBe(true);
+    const lib = flagsOf('https://connect.facebook.net/en_US/fbevents.js');
+    expect([...blockedVendorsOf(lib)].sort()).toEqual(['meta', 'meta-gateway']);
+    expect(markBlockedRemovals(gateway, blockedVendorsOf(lib))).toEqual([`${gateway[0]}${mark}`]);
+    const www = flagsOf('https://www.facebook.com/en_US/fbevents.js');
+    expect(blockedVendorsOf(www).has('meta-gateway')).toBe(false);
+    expect(markBlockedRemovals(gateway, blockedVendorsOf(www))).toEqual(gateway);
+  });
 });
