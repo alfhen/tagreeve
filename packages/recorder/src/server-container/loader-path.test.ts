@@ -28,6 +28,14 @@ describe('containerPathFor', () => {
     expect(containerPathFor(url)).toEqual({ pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false });
   });
 
+  test('sends a POST whose body is a Data Tag hit to /data unchanged, as the hit registry reads it', () => {
+    const url = `https://sgtm.example.invalid/data?k=${encodeURIComponent(b64('/g/collect?v=2&tid=G-PWTEST0001'))}`;
+    const live = new URL(url);
+    const body = JSON.stringify({ event_name: 'purchase', page_location: 'https://shop.example.invalid/' });
+    expect(containerPathFor(url, 'POST', body)).toEqual({ pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false });
+    expect(containerPathFor(url, 'POST', '')).toEqual({ pathAndQuery: '/g/collect?v=2&tid=G-PWTEST0001', unwrapped: true });
+  });
+
   test('keeps no other query parameter', () => {
     expect(containerPathFor(loader('/g/collect?v=2&tid=G-PWTEST0001', '&x=1'))).toEqual({ pathAndQuery: '/g/collect?v=2&tid=G-PWTEST0001', unwrapped: true });
   });

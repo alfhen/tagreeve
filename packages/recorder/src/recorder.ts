@@ -781,7 +781,7 @@ export class Recorder {
     try {
       client = await playwrightRequest.newContext();
       const sentAt = nodeNow();
-      const { pathAndQuery, unwrapped } = containerPathFor(original.url());
+      const { pathAndQuery, unwrapped } = containerPathFor(original.url(), original.method(), original.postData());
       // Counted before the fetch: a failed fetch of a translated request is still a translated request.
       if (unwrapped) this.loaderUnwrapped += 1;
       const response = await client.fetch(`${origin}${pathAndQuery}`, {

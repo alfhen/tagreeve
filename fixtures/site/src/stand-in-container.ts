@@ -295,6 +295,12 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
       res.writeHead(ready ? 200 : 503).end();
       return;
     }
+    // Answers 202 to a marked POST /data, so a test can tell it from the 404 any other path gets.
+    if (req.method === 'POST' && url.pathname === '/data' && url.searchParams.get('standin') === 'data') {
+      req.resume();
+      res.writeHead(202).end();
+      return;
+    }
     if (req.method !== 'POST' || !TRIGGER_PATHS.has(url.pathname)) {
       res.writeHead(404).end();
       return;

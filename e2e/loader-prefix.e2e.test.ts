@@ -72,6 +72,11 @@ describe('server mode with the stand-in container', () => {
     const records = r.records!;
     expectThreeRequests(records);
     expect(records.run.serverContainer!.loaderUnwrapped!.requests).toBe(2);
+    // The stand-in answers 200 to POST /g/collect and 202 to the marked POST /data. A loader path it got unchanged would be a 404.
+    const statusOf = (q: Request) => records.responses.find((s) => s.requestId === q.id)!.status;
+    const requests = loaderRequests(records);
+    expect(requests.map(statusOf)).toEqual([200, 202, expect.any(Number)]);
+    expect(statusOf(requests[2]!)).not.toBe(200);
     expect((JSON.parse(r.stdout) as { serverContainer: { loaderUnwrapped: number } }).serverContainer.loaderUnwrapped).toBe(2);
     expect(records.run.recordSchemaVersion).toBe(5);
     expect(recordText).not.toContain(FIXTURE_CONFIG);
