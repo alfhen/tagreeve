@@ -1879,7 +1879,14 @@ describe('--server-container with a bare serverHosts entry that is a site host',
   test('a prefixed entry is not refused, and the same scenario without --server-container runs', async () => {
     const { dir, out } = await workDir({ 'a.yml': PREFIXED });
     const c = capture();
-    await suiteCommand(args(dir, out, { site: 'https://shop.example.com', serverContainer: true }), c.io, recorder());
+    const saved = process.env.TAGREEVE_SERVER_CONTAINER_CONFIG;
+    delete process.env.TAGREEVE_SERVER_CONTAINER_CONFIG;
+    try {
+      await suiteCommand(args(dir, out, { site: 'https://shop.example.com', serverContainer: true }), c.io, recorder());
+    } finally {
+      if (saved === undefined) delete process.env.TAGREEVE_SERVER_CONTAINER_CONFIG;
+      else process.env.TAGREEVE_SERVER_CONTAINER_CONFIG = saved;
+    }
     expect(c.err()).not.toContain(MESSAGE);
     expect(c.err()).not.toContain('is not a valid scenario');
     expect(c.err()).toContain('--server-container needs the container config');
