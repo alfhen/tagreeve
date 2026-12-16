@@ -1,8 +1,8 @@
 import { newId, type ConsentEpoch, type ConsentState, type Flag, type Hit, type Request, type Result, type RunRecords } from '@tagreeve/core';
 import { decodeRequest } from '@tagreeve/decoders';
-import { TAG_REPORTER_HINT } from '@tagreeve/expect';
+import { evaluateTagRule, parseScenario, SERVER_CONTAINER_IDLE_MESSAGE, TAG_REPORTER_HINT } from '@tagreeve/expect';
 import { describe, expect, test } from 'vitest';
-import { buildReportModel, type ReportModel } from './model.ts';
+import { NOTE_TEXT, buildReportModel, type ReportModel } from './model.ts';
 
 const runId = newId('run');
 const state = (over: Partial<ConsentState> = {}): ConsentState => ({ analytics: 'unknown', ads: 'unknown', adUserData: 'unknown', adPersonalization: 'unknown', ...over });
@@ -758,5 +758,38 @@ describe('a not-judged note under a passing result', () => {
   test('a rule pass never carries its message', () => {
     expect(view('must: {"vendor":"ga4"}', NOTE).message).toBeUndefined();
     expect(view('builtin: consentModeOrder', NOTE).message).toBe(NOTE);
+  });
+});
+
+describe('the idle server container note in the model', () => {
+  const rule = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n').expect.must[0]!;
+  const base = { reports: [], expected: undefined, serverContainerRan: true };
+  const asResult = (o: ReturnType<typeof evaluateTagRule>, expectation: string) => result(expectation, false, { message: o.message, note: o.note, severity: 'warn' });
+
+  test('the idle message is the note, the ran result keeps the NOTE_TEXT note', () => {
+    const idle = evaluateTagRule(rule, { ...base, serverContainerIdle: true });
+    const ran = evaluateTagRule(rule, base);
+    expect(idle.note).toBe('noServerTagReports');
+    expect(idle.message?.startsWith(SERVER_CONTAINER_IDLE_MESSAGE)).toBe(true);
+    const [a, b] = buildReportModel(records({ results: [asResult(idle, 'must: idle'), asResult(ran, 'must: ran')] })).expectations;
+    expect(a!.note).toBe(idle.message);
+    expect(a!.note).not.toContain('tagreeve template server --json');
+    expect(a!.note).not.toContain('published version');
+    expect(a!.status).toBe('CANNOT EVALUATE');
+    expect(b!.note).toBe(NOTE_TEXT.noServerTagReports);
+    expect(b!.status).toBe('CANNOT EVALUATE');
+  });
+
+  test.each([
+    ['the generic message', 'cannot evaluate: no tag report from any container on the server side.'],
+    ['no message', undefined],
+  ])('keeps the NOTE_TEXT note for %s', (_n, message) => {
+    const r = result('must: x', false, { note: 'noServerTagReports', ...(message && { message }) });
+    expect(buildReportModel(records({ results: [r] })).expectations[0]!.note).toBe(NOTE_TEXT.noServerTagReports);
+  });
+
+  test('keeps the note of another kind with the idle message', () => {
+    const r = result('must: x', false, { note: 'noTagReports', message: `${SERVER_CONTAINER_IDLE_MESSAGE}, so x` });
+    expect(buildReportModel(records({ results: [r] })).expectations[0]!.note).toBe(NOTE_TEXT.noTagReports);
   });
 });

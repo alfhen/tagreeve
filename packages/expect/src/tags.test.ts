@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { evaluate } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 import { isValueSegment } from '@tagreeve/decoders';
-import { evaluateTagRule, expectedTagsOf, listWithMore, maskTagName, summarizeTags } from './tags.ts';
+import { evaluateTagRule, expectedTagsOf, SERVER_CONTAINER_IDLE_MESSAGE, listWithMore, maskTagName, summarizeTags } from './tags.ts';
 
 const runId = newId('run');
 
@@ -284,6 +284,12 @@ describe('a server rule when no request reached the container', () => {
   const IDLE = 'cannot evaluate: no request reached the server container, so there is no tag report from any container on the server side. Check that options.serverHosts names the host the site sends to.';
   const RAN = 'cannot evaluate: the server container ran and sent no tag report from any container on the server side. The likely cause is a config that serves the published version, not the workspace preview.';
   const input = { reports: [], expected: undefined, serverContainerRan: true, serverContainerIdle: true };
+
+  test('the idle message starts with the exported constant and the ran message does not', () => {
+    expect(SERVER_CONTAINER_IDLE_MESSAGE).toBe('cannot evaluate: no request reached the server container');
+    expect(evaluateTagRule(server, input).message?.startsWith(SERVER_CONTAINER_IDLE_MESSAGE)).toBe(true);
+    expect(evaluateTagRule(server, { reports: [], expected: undefined, serverContainerRan: true }).message?.startsWith(SERVER_CONTAINER_IDLE_MESSAGE)).toBe(false);
+  });
 
   test('gives the idle message, with no cause named', () => {
     const out = evaluateTagRule(server, input);

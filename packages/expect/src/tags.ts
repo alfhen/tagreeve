@@ -34,6 +34,7 @@ export interface TagRuleInput {
   rejectCell?: boolean;
 }
 
+export const SERVER_CONTAINER_IDLE_MESSAGE = 'cannot evaluate: no request reached the server container';
 export const REJECT_CELL_SENTENCE = 'A reject cell may send nothing by design.';
 
 const COARSE_SEPARATORS = /[\s/=:?&#|,;]+/;
@@ -89,7 +90,7 @@ export function evaluateTagRule(rule: Rule, input: TagRuleInput): TagRuleOutcome
       return {
         pass: false,
         evidence: [],
-        message: `cannot evaluate: no request reached the server container, so there is no tag report from ${from} on the server side. Check that options.serverHosts names the host the site sends to.${input.rejectCell ? ` ${REJECT_CELL_SENTENCE}` : ''}`,
+        message: `${SERVER_CONTAINER_IDLE_MESSAGE}, so there is no tag report from ${from} on the server side. Check that options.serverHosts names the host the site sends to.${input.rejectCell ? ` ${REJECT_CELL_SENTENCE}` : ''}`,
         note: 'noServerTagReports',
       };
     if (selector.side === 'server' && input.serverContainerRan)
