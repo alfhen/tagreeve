@@ -1,8 +1,10 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import type { RunArgs } from './args.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const auth = 'pwfake-auth-0001';
 
@@ -34,7 +36,7 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
 const { runCommand } = await import('./run.ts');
 
 test('result records, the summary and the output do not repeat the gtmAuth', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-scrub-'));
+  const dir = await tempDir('pw-scrub-');
   const scenario = join(dir, 's.yml');
   const override = join(dir, 'override.json');
   await writeFile(scenario, 'start: /\nexpect:\n  must: []\n  mustNot: []\n');

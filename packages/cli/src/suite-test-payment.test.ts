@@ -1,11 +1,13 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { parseScenario } from '@tagreeve/expect';
 import { UsageError, type SuiteArgs } from './args.ts';
 import type { RunOutcome, RunSpec } from './run.ts';
 import { suiteCommand } from './suite.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 type Failure = string | [label: string, message: string];
 let recordFailure: Failure = ['payment-1', 'test mode not detected'];
@@ -34,7 +36,7 @@ async function usageMessage(run: Promise<number>): Promise<string> {
 }
 
 async function workDir(files: Record<string, string>): Promise<{ dir: string; out: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'pw-suite-pay-'));
+  const root = await tempDir('pw-suite-pay-');
   const dir = join(root, 'scenarios');
   await mkdir(dir);
   for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
@@ -78,7 +80,7 @@ function recorder() {
 }
 
 async function withAllowlist<T>(hosts: string[], body: () => Promise<T>): Promise<T> {
-  const root = await mkdtemp(join(tmpdir(), 'pw-suite-xdg-'));
+  const root = await tempDir('pw-suite-xdg-');
   await mkdir(join(root, 'tagreeve'));
   await writeFile(join(root, 'tagreeve', 'test-payment-hosts.json'), JSON.stringify(hosts), { mode: 0o600 });
   const before = process.env.XDG_CONFIG_HOME;
@@ -181,7 +183,7 @@ test('a declared host reaches the run as a declared provider', async () => {
   const { dir, out } = await workDir({ 'a-card.yml': PAYMENT });
   const fake = recorder();
   const a = args(dir, out, { withTestPayment: true, allowTestPayment: 'localhost' });
-  const root = await mkdtemp(join(tmpdir(), 'pw-suite-xdg-'));
+  const root = await tempDir('pw-suite-xdg-');
   await mkdir(join(root, 'tagreeve'));
   await writeFile(join(root, 'tagreeve', 'test-payment-hosts.json'), JSON.stringify(['localhost', { host: 'localhost', testMode: 'fixture' }]), { mode: 0o600 });
   const before = process.env.XDG_CONFIG_HOME;

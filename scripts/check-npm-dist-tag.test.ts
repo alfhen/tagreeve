@@ -1,4 +1,4 @@
-import { mkdtempSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -54,10 +54,15 @@ describe('CLI', () => {
   });
 
   it('runs main when started through a symlink', () => {
-    const link = join(mkdtempSync(join(tmpdir(), 'dist-tag-')), 'check.ts');
-    symlinkSync(script, link);
-    const r = spawnSync(process.execPath, [link, 'v0.7.0'], { encoding: 'utf8', env: { ...process.env, PATH: '/nonexistent' } });
-    expect(r.status).toBe(1);
-    expect(r.stderr).toContain('Not a release version');
+    const dir = mkdtempSync(join(tmpdir(), 'dist-tag-'));
+    try {
+      const link = join(dir, 'check.ts');
+      symlinkSync(script, link);
+      const r = spawnSync(process.execPath, [link, 'v0.7.0'], { encoding: 'utf8', env: { ...process.env, PATH: '/nonexistent' } });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('Not a release version');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

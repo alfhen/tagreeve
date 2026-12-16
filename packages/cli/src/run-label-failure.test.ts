@@ -1,9 +1,11 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { parseScenario } from '@tagreeve/expect';
 import type { RunSpec } from './run.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 vi.mock('@tagreeve/recorder', async (importOriginal) => {
   const original = await importOriginal<typeof import('@tagreeve/recorder')>();
@@ -22,7 +24,7 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
 const { executeRun } = await import('./run.ts');
 
 async function failedRun(extra: Partial<RunSpec>) {
-  const out = await mkdtemp(join(tmpdir(), 'pw-label-fail-'));
+  const out = await tempDir('pw-label-fail-');
   const spec = {
     parsed: parseScenario('start: /\nsteps:\n  - visit: /\n'),
     scenarioName: 's',

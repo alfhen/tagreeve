@@ -1,5 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { newId, type Request, type RunRecords } from '@tagreeve/core';
 import { diffPushes, diffRuns, type DiffResult, type PushGroup } from '@tagreeve/expect';
@@ -9,6 +8,9 @@ import { buildFlags } from '../../recorder/src/flags.ts';
 import { buildBaseline, compareBaseline, describeDiff } from './baseline.ts';
 import { blockedVendorsOf, describePushDiff, flagChangeLabel, foldFrameMoves, foldPathWarnings, foldRunPathWarnings, formatDiff, markBlockedRemovals } from './diff.ts';
 import { main } from './main.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const empty: DiffResult = { warnings: [], added: [], removed: [], changed: [], countMismatches: [], flags: [] };
 const key = (epoch: string, vendor: string, event: string) => ({ epoch, vendor, event });
@@ -65,7 +67,7 @@ test('reports no differences', () => {
 });
 
 test('a missing file and an invalid file both exit 2 with a message', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-diff-'));
+  const dir = await tempDir('pw-diff-');
   const bad = join(dir, 'bad.jsonl');
   await writeFile(bad, '{"type":"request"}\n');
   const err: string[] = [];
@@ -78,7 +80,7 @@ test('a missing file and an invalid file both exit 2 with a message', async () =
 });
 
 test('warns when an input file is cut off', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-diff-'));
+  const dir = await tempDir('pw-diff-');
   const run = {
     type: 'run',
     id: 'run_0123456789ABCDEFGHJKMNPQRS',

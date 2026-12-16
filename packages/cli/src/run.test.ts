@@ -1,10 +1,12 @@
-import { chmod, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import type { RunArgs } from './args.ts';
 import { parseScenario, serverHostRequestCount } from '@tagreeve/expect';
 import { executeRun, idleContainerWarning, prepareServerContainer, resolveNetwork, runCommand, type RunSpec } from './run.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined }));
 
@@ -26,7 +28,7 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
 });
 
 test('--var for an inherited name exits 2 as undeclared', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yaml');
   await writeFile(scenario, 'start: /\nvars:\n  product: tee\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
   const err: string[] = [];
@@ -39,7 +41,7 @@ test('--var for an inherited name exits 2 as undeclared', async () => {
 });
 
 async function netLogRun(options: string, extra: Partial<RunArgs>) {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yaml');
   await writeFile(scenario, `start: /\n${options}steps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n`);
   const err: string[] = [];
@@ -103,7 +105,7 @@ test('--net-log stays live-only in server mode', () => {
 const FAKE_CONFIG = Buffer.from('id=GTM-PWTEST1&env=1&auth=pw-fixture-auth').toString('base64');
 
 async function fakeDockerPath(body: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-docker-'));
+  const dir = await tempDir('pw-docker-');
   const bin = join(dir, 'docker');
   await writeFile(bin, `#!/bin/sh\n${body}\n`);
   await chmod(bin, 0o755);
@@ -149,7 +151,7 @@ test('the config comes from the environment variable and is validated before any
 });
 
 test('a config file readable by others is refused and the message holds neither the config nor the path', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-config-'));
+  const dir = await tempDir('pw-config-');
   const file = join(dir, 'secret-name-config.txt');
   await writeFile(file, FAKE_CONFIG);
   await chmod(file, 0o644);
@@ -175,7 +177,7 @@ test('the stand-in seam needs no config, and a bad seam value exits 2 without pr
 });
 
 test('without Docker the check exits before any browser, names the install page and holds no config', async () => {
-  const empty = await mkdtemp(join(tmpdir(), 'pw-nodocker-'));
+  const empty = await tempDir('pw-nodocker-');
   const r = await prepare({ serverContainer: true }, ['sgtm.example.com'], { TAGREEVE_SERVER_CONTAINER_CONFIG: FAKE_CONFIG, PATH: empty });
   expect(r.spec).toBeUndefined();
   expect(r.err).toContain('Docker is needed for --server-container');
@@ -199,7 +201,7 @@ test('a bad digest override of the base image exits 2', async () => {
 });
 
 test('canaries refuse a start URL whose variable resolves to a canary name, and allow a case variant', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yaml');
   await writeFile(scenario, 'start: /plain/product?{key}=pw-1\nvars: { key: gclid }\noptions: { canaries: true }\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
   const err: string[] = [];
@@ -218,7 +220,7 @@ test('canaries refuse a start URL whose variable resolves to a canary name, and 
 });
 
 test.each(['gclid', 'ttclid'])('canaries refuse a start URL that holds %s, name it and echo no value', async (name) => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yaml');
   const start = `/plain/product?${name}=pw-1`;
   await writeFile(scenario, `start: ${start}\noptions: { canaries: true }\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n`);
@@ -234,7 +236,7 @@ test.each(['gclid', 'ttclid'])('canaries refuse a start URL that holds %s, name 
 });
 
 test('a failed start visit of a canary run prints and records no canary value', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yml');
   await writeFile(scenario, 'start: /plain/product\noptions: { canaries: true, seed: 7 }\nsteps:\n  - wait: 1s\nexpect:\n  must: []\n  mustNot: []\n');
   const err: string[] = [];
@@ -254,7 +256,7 @@ test('a failed start visit of a canary run prints and records no canary value', 
 });
 
 test('a failed canary run names the base64 forms of a canary value too', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yml');
   await writeFile(scenario, 'start: /plain/product\noptions: { canaries: true, seed: 7 }\nsteps:\n  - wait: 1s\nexpect:\n  must: []\n  mustNot: []\n');
   const value = 'TEST-GCLID-7-RUN-0001';
@@ -274,7 +276,7 @@ test('a failed canary run names the base64 forms of a canary value too', async (
 });
 
 test('a canary run whose var value holds a placeholder plants the canaries on the fully filled start', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yml');
   await writeFile(scenario, 'start: /p/{key}\nvars:\n  key: x\n  next: y\noptions: { canaries: true, seed: 7 }\nsteps:\n  - wait: 1s\nexpect:\n  must: []\n  mustNot: []\n');
   failStart.on = true;
@@ -289,7 +291,7 @@ test('a canary run whose var value holds a placeholder plants the canaries on th
 });
 
 test('a canary run runs a var value that holds a placeholder and a #, with the canaries before the #', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yml');
   await writeFile(scenario, "start: /p/{key}\nvars:\n  key: '{next}'\n  next: 'y#z'\noptions: { canaries: true, seed: 7 }\nsteps:\n  - wait: 1s\nexpect:\n  must: []\n  mustNot: []\n");
   expect(parseScenario(await readFile(scenario, 'utf8')).vars.next).toContain('#');
@@ -310,7 +312,7 @@ test('a canary run runs a var value that holds a placeholder and a #, with the c
 const CANARY_TAIL = 'options: { canaries: true, seed: 7 }\nsteps:\n  - wait: 1s\nexpect:\n  must: []\n  mustNot: []\n';
 
 async function canaryRun(head: string, check: (text: string) => void, stopAtStart = true) {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yml');
   await writeFile(scenario, head + CANARY_TAIL);
   check(await readFile(scenario, 'utf8'));
@@ -384,7 +386,7 @@ test.each([
   ['a visit step', `start: /\n${CYCLE}`, '  - wait: 1s\n  - visit: /p/{loopone}\n', {}, /steps\[1\]/],
   ['the start, made by a --var value', "start: /p/{loopone}\nvars:\n  loopone: 'pw-v1-{looptwo}'\n  looptwo: 'pw-v2'\n", '  - wait: 1s\n', { looptwo: '{loopone}' }, /start/],
 ])('a variable cycle in %s exits 2 before the recorder starts, with no value', async (_label, head, steps, cliVars, where) => {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yml');
   await writeFile(scenario, `${head}steps:\n${steps}expect:\n  must: []\n  mustNot: []\n`);
   expect((await readFile(scenario, 'utf8')) + JSON.stringify(cliVars)).toContain('pw-v1-');
@@ -417,7 +419,7 @@ test('with no refill a direct # variable is not refused and the canaries go befo
 });
 
 async function warnRun(head: string, steps: string, extra: Record<string, unknown> = {}, cliVars: Record<string, string> = {}, file?: string) {
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const scenario = file ?? join(dir, 's.yml');
   if (!file) await writeFile(scenario, `${head}steps:\n${steps}expect:\n  must: []\n  mustNot: []\n`);
   const err: string[] = [];
@@ -459,7 +461,7 @@ test('the error names steps[N] for a visit path, and a --var or store override b
   expect(b.err).toBe('start: variable path uses {nope} but vars has no "nope".\n');
   expect(b.seen).toBeUndefined();
   // A store override reaches executeRun as a changed parsed.vars, like a --var value.
-  const dir = await mkdtemp(join(tmpdir(), 'pw-run-'));
+  const dir = await tempDir('pw-run-');
   const store = parseScenario(`${text}steps:\n${WAIT}expect:\n  must: []\n  mustNot: []\n`);
   failStart.on = true;
   failStart.seen = undefined as typeof failStart.seen;

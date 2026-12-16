@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { copyFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { copyFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newId, RunWriter, type Run } from '@tagreeve/core';
@@ -13,13 +12,16 @@ import { main } from './main.ts';
 import { labelRecord, type RunOutcome, type RunSpec } from './run.ts';
 import { buildBaseline, compareBaseline, readBaseline } from './baseline.ts';
 import { cellText, formatSuiteTable, suiteCommand, suiteExitCode, type SuiteManifest } from './suite.ts';
+import { useTempDirs } from './temp-dir.test-helper.ts';
+
+const tempDir = useTempDirs();
 
 const VALID = 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n';
 const HANDOFF = 'start: /\nsteps:\n  - handoff: Pay with the test card\nexpect:\n  must: []\n  mustNot: []\n';
 const FAKE_AUTH = 'pw-fake-auth-value-0001';
 
 async function workDir(files: Record<string, string>): Promise<{ dir: string; out: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'pw-suite-'));
+  const root = await tempDir('pw-suite-');
   const dir = join(root, 'scenarios');
   await mkdir(dir);
   for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
@@ -619,7 +621,7 @@ test('--server-container passes the same spec to every run', async () => {
   const fake = recorder();
   const saved = process.env.TAGREEVE_SERVER_CONTAINER_CONFIG;
   const savedSeam = process.env.TAGREEVE_TEST_SERVER_CONTAINER_CMD;
-  const standIn = join(await mkdtemp(join(tmpdir(), 'pw-standin-')), 'standin');
+  const standIn = join(await tempDir('pw-standin-'), 'standin');
   await writeFile(standIn, '#!/bin/sh\nexit 0\n');
   await chmod(standIn, 0o755);
   process.env.TAGREEVE_TEST_SERVER_CONTAINER_CMD = standIn;
@@ -650,6 +652,7 @@ test('--server-container with a missing image exits 2 before any scenario and pr
   } finally {
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
     Object.assign(process.env, saved);
+    await rm(docker.dir, { recursive: true, force: true });
   }
   expect(fake.specs).toEqual([]);
   expect(Buffer.from(env.TAGREEVE_SERVER_CONTAINER_CONFIG, 'base64').toString()).toContain('pw-fixture-auth');
@@ -688,7 +691,7 @@ test('--label goes to the manifest, the out folder and every spec', async () => 
 });
 
 test('labelRecord writes the label, the store and the variant on the run line and renames only a variant cell', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-label-'));
+  const root = await tempDir('pw-label-');
   const writeRun = async (name: string): Promise<string> => {
     const path = join(root, name);
     await writeFile(path, `${JSON.stringify({ type: 'run', id: 'run_1', scenario: 's' })}\n{"type":"step","id":"step_1"}\n`);
@@ -712,7 +715,7 @@ test('labelRecord writes the label, the store and the variant on the run line an
 });
 
 test('labelRecord writes U+2028 and U+2029 in the run line as escapes', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-label-sep-'));
+  const root = await tempDir('pw-label-sep-');
   const path = join(root, 'a.jsonl');
   const LS = String.fromCharCode(0x2028);
   const PS = String.fromCharCode(0x2029);
@@ -818,7 +821,7 @@ test('--consent with --stores makes a cell per store and state and names the rec
   const manifest = await manifestOf(out);
   expect(manifest.cells.map((c) => [c.labels.store, c.labels.consent])).toEqual([['se', 'accept'], ['se', 'reject'], ['de', 'accept'], ['de', 'reject']]);
   expect(fake.specs.map((s) => [s.store, s.consentCell, s.variant?.fileStem])).toEqual([['se', 'accept', 'a.se'], ['se', 'reject', 'a.se'], ['de', 'accept', 'a.de'], ['de', 'reject', 'a.de']]);
-  const root = await mkdtemp(join(tmpdir(), 'pw-label-'));
+  const root = await tempDir('pw-label-');
   const path = join(root, 'x.jsonl');
   await writeFile(path, `${JSON.stringify({ type: 'run', id: 'run_1', scenario: 'a' })}\n`);
   const moved = await labelRecord(path, { store: 'se', consentCell: 'reject', variant: { name: 'published', fileStem: 'a.se' }, out: root, site: 'https://shop.example.se/p' });
@@ -827,7 +830,7 @@ test('--consent with --stores makes a cell per store and state and names the rec
 });
 
 test('labelRecord without a consent state writes no consentCell and keeps the file name', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'pw-label-'));
+  const root = await tempDir('pw-label-');
   const path = join(root, 'x.jsonl');
   await writeFile(path, `${JSON.stringify({ type: 'run', id: 'run_1', scenario: 'a' })}\n`);
   const moved = await labelRecord(path, { variant: { name: 'published', fileStem: 'a' }, out: root, site: 'https://x.example.com' });
@@ -836,7 +839,7 @@ test('labelRecord without a consent state writes no consentCell and keeps the fi
 });
 
 async function inProject<T>(files: Record<string, string>, body: (root: string) => Promise<T>): Promise<T> {
-  const root = await mkdtemp(join(tmpdir(), 'pw-suite-proj-'));
+  const root = await tempDir('pw-suite-proj-');
   for (const [name, text] of Object.entries(files)) {
     await mkdir(join(root, name, '..'), { recursive: true });
     await writeFile(join(root, name), text);
@@ -961,7 +964,7 @@ async function cellRecord(root: string, name: string, events: string[], ids: Rec
 }
 
 async function saveBaseline(folder: string, file: string, events: string[]) {
-  const record = await cellRecord(await mkdtemp(join(tmpdir(), 'pw-base-rec-')), 'base', events);
+  const record = await cellRecord(await tempDir('pw-base-rec-'), 'base', events);
   const { readRun } = await import('@tagreeve/core');
   await mkdir(folder, { recursive: true });
   await writeFile(join(folder, file), JSON.stringify(buildBaseline(await readRun(record), false)));
@@ -1188,7 +1191,7 @@ async function pathSuite(json: boolean, extraBaselinePush: Record<string, unknow
   const same = [{ event: 'purchase', value: 1 }];
   await mkdir(folder, { recursive: true });
   for (const [name, pushes] of [['a', before], ['b', same]] as const) {
-    const record = await pushRecord(await mkdtemp(join(tmpdir(), 'pw-base-rec-')), 'base', [...pushes], name === 'a' ? options.baselineEmbedded : []);
+    const record = await pushRecord(await tempDir('pw-base-rec-'), 'base', [...pushes], name === 'a' ? options.baselineEmbedded : []);
     await writeFile(join(folder, `${name}.json`), JSON.stringify(buildBaseline(await read(record), false)));
   }
   const rec = recorder(async (spec) => ({ code: 0, summary: pass.summary, path: await pushRecord(spec.out, spec.scenarioName, spec.scenarioName === 'a' ? now : same) }));
@@ -1551,7 +1554,7 @@ test('formatSuiteTable prints one line for each vendor of the consent matrix, af
 async function consentRun(extra: Partial<SuiteArgs>) {
   const { dir, out } = await workDir({ 'a.yml': consentScenario() });
   const rec = recorder(async (spec) => {
-    const path = await cellRecord(await mkdtemp(join(tmpdir(), 'pw-cell-')), spec.scenarioName, ['page_view']);
+    const path = await cellRecord(await tempDir('pw-cell-'), spec.scenarioName, ['page_view']);
     const { readRun } = await import('@tagreeve/core');
     expect((await readRun(path)).hits.some((h) => h.vendor === 'ga4')).toBe(true);
     return { code: 0, summary: pass.summary, path };
@@ -1580,7 +1583,7 @@ test('a consent suite with two stores has one consentMatrix entry for each store
   const rec = recorder(async (spec) => ({
     code: 0,
     summary: pass.summary,
-    path: await cellRecord(await mkdtemp(join(tmpdir(), 'pw-cell-')), spec.scenarioName, spec.store === 'de' ? ['page_view', 'add_to_cart'] : ['page_view']),
+    path: await cellRecord(await tempDir('pw-cell-'), spec.scenarioName, spec.store === 'de' ? ['page_view', 'add_to_cart'] : ['page_view']),
   }));
   expect(await suiteCommand(args(dir, out, { site: undefined, stores, consent: ['accept', 'reject'] }), capture().io, rec)).toBe(0);
   const matrix = (await manifestOf(out)).consentMatrix!;
@@ -1592,7 +1595,7 @@ test('a consent suite with two stores has one consentMatrix entry for each store
 });
 
 test('report refuses a malformed consentMatrix as a bad manifest, and reads a good one', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'pw-suite-matrix-'));
+  const folder = await tempDir('pw-suite-matrix-');
   const base = {
     suiteSchemaVersion: 3,
     id: 'suite_X',
@@ -1624,7 +1627,7 @@ test('a consent suite keeps spaced event names apart and stores no value from a 
   const phone = '4512 3456 78';
   const hash = 'd41d8cd9 8f00b204 e9800998 ecf8427e';
   const rec = recorder(async (spec) => {
-    const root = await mkdtemp(join(tmpdir(), 'pw-cell-'));
+    const root = await tempDir('pw-cell-');
     const events = spec.consentCell === 'reject' ? ['page_view', 'Add To Wishlist', phone, hash] : ['page_view', 'Start Trial'];
     const path = join(root, `${spec.consentCell}.jsonl`);
     await rename(await cellRecord(root, spec.scenarioName, events), path);
@@ -1739,7 +1742,7 @@ describe('suite --baseline frame moves', () => {
   async function runFrameSuite(json: boolean) {
     const { dir, out } = await workDir({ 'a.yml': VALID });
     const folder = join(dir, '..', 'baselines');
-    const record = await frameRecord(await mkdtemp(join(tmpdir(), 'pw-frame-rec-')), 'a');
+    const record = await frameRecord(await tempDir('pw-frame-rec-'), 'a');
     const baseline = buildBaseline(await readRun(record), false);
     baseline.dataLayer = [
       ...names('ev_main', 19).map((e) => group(e, 'undecided', 'embedded')),
