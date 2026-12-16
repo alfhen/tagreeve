@@ -1,6 +1,6 @@
 import { guardFieldName, maskValuePath, OTHER_NAME, platformHostFor } from '@tagreeve/decoders';
 import { canaryPool, type FlagKind, type HitLinkMiss, type Result, type ResultNote, type RunRecords, type ServerContainerErrorClass, type Severity } from '@tagreeve/core';
-import { expectedTagsOf, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, hasNotJudgedNote, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
+import { expectedTagsOf, SERVER_CONTAINER_IDLE_MESSAGE, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, hasNotJudgedNote, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
 import { blockedVendorsOf, countChangeText, foldRunPathWarnings, markBlockedRemovals } from './diff.ts';
 import { formatDefaultsLine, type DefaultUsed } from './defaults.ts';
 import { NOTE_TEXT } from './report/model.ts';
@@ -377,7 +377,8 @@ export function formatSummary(summary: Summary): string {
   lines.push('Expectations');
   for (const r of summary.results) {
     lines.push(`  ${r.pass ? 'PASS' : r.severity === 'warn' ? 'WARN' : 'FAIL'} ${r.expectation}`);
-    if (r.note) lines.push(`       note: ${NOTE_TEXT[r.note]}`);
+    // The idle message already names the cause, so the generic hint above it would point elsewhere.
+    if (r.note && !(r.note === 'noServerTagReports' && r.message?.startsWith(SERVER_CONTAINER_IDLE_MESSAGE))) lines.push(`       note: ${NOTE_TEXT[r.note]}`);
     const shown = r.pass ? (hasNotJudgedNote(r) ? r.message : undefined) : r.message;
     if (shown) lines.push(`       ${shown}`);
     if (r.evidence.length) {

@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { createIdentity, newId } from '@tagreeve/core';
-import { idHandover } from '@tagreeve/expect';
+import { evaluateTagRule, idHandover, parseScenario, SERVER_CONTAINER_IDLE_MESSAGE } from '@tagreeve/expect';
 import { applyBaseline, buildSummary, dataLayerLabelRank, redactFlagDetail, countHits, exitCodeFor, formatDuration, formatSummary, type Summary } from './summary.ts';
+import { NOTE_TEXT } from './report/model.ts';
 import { main } from './main.ts';
 import { runCommand } from './run.ts';
 import { readVersion } from './version.ts';
@@ -972,5 +973,47 @@ describe('baseline path warnings in text', () => {
   test('the fold line names only the kinds above 0', () => {
     const text = formatSummary(withWarnings(kinds.slice(2, 4)));
     expect(text.split('\n')).toContain('  Warning: dataLayer new or moved paths: 2 new. Run with --json for the paths.');
+  });
+});
+
+describe('the idle server container note', () => {
+  const rule = parseScenario('start: /\nsteps:\n  - visit: /\nexpect:\n  must:\n    - { tag: { id: "11", side: server } }\n').expect.must[0]!;
+  const base = { reports: [], expected: undefined, serverContainerRan: true };
+  const asResult = (o: ReturnType<typeof evaluateTagRule>, expectation: string): Result => ({ expectation, pass: o.pass, evidence: [], message: o.message, note: o.note, severity: 'warn' }) as unknown as Result;
+  const linesOf = (results: Result[]) => formatSummary(buildSummary({ run: { id: 'run_1' }, hits: [], consentEpochs: [], flags: [] } as unknown as RunRecords, results, 'runs/run_1.jsonl')).split('\n');
+
+  test.each([false, true])('leaves out the old note for the idle container, reject cell %s', (rejectCell) => {
+    const idle = evaluateTagRule(rule, { ...base, serverContainerIdle: true, rejectCell });
+    const ran = evaluateTagRule(rule, base);
+    expect(idle.note).toBe('noServerTagReports');
+    expect(ran.note).toBe('noServerTagReports');
+    expect(idle.message?.startsWith(SERVER_CONTAINER_IDLE_MESSAGE)).toBe(true);
+    expect(ran.message?.startsWith(SERVER_CONTAINER_IDLE_MESSAGE)).toBe(false);
+    const results = [asResult(idle, 'idle'), asResult(ran, 'ran')];
+    const summary = buildSummary({ run: { id: 'run_1' }, hits: [], consentEpochs: [], flags: [] } as unknown as RunRecords, results, 'runs/run_1.jsonl');
+    expect(summary.results.map((r) => r.note)).toEqual(['noServerTagReports', 'noServerTagReports']);
+    const lines = formatSummary(summary).split('\n');
+    const at = lines.indexOf('  WARN idle');
+    expect(lines[at + 1]).toBe(`       ${idle.message}`);
+    const next = lines.findIndex((l, i) => i > at && l.startsWith('  WARN'));
+    expect(lines.slice(at, next).some((l) => l.startsWith('       note:'))).toBe(false);
+    const ranAt = lines.indexOf('  WARN ran');
+    expect(lines[ranAt + 1]).toBe(`       note: ${NOTE_TEXT.noServerTagReports}`);
+    expect(lines[ranAt + 2]).toBe(`       ${ran.message}`);
+  });
+
+  test.each([
+    ['the generic message', 'cannot evaluate: no tag report from any container on the server side.'],
+    ['no message', undefined],
+  ])('keeps the note for %s', (_name, message) => {
+    const r = { expectation: 'x', pass: false, evidence: [], note: 'noServerTagReports', message, severity: 'warn' } as unknown as Result;
+    expect(linesOf([r])).toContain(`       note: ${NOTE_TEXT.noServerTagReports}`);
+  });
+
+  test('keeps the note of another kind, even with the idle message', () => {
+    const message = `${SERVER_CONTAINER_IDLE_MESSAGE}, so x`;
+    expect(message.startsWith(SERVER_CONTAINER_IDLE_MESSAGE)).toBe(true);
+    const r = { expectation: 'x', pass: false, evidence: [], note: 'noTagReports', message, severity: 'warn' } as unknown as Result;
+    expect(linesOf([r])).toContain(`       note: ${NOTE_TEXT.noTagReports}`);
   });
 });
