@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { trackerList, trackerVendorKeys, vendorKeys, vendorsOfHost } from './index.ts';
-import { vendorDomains } from './vendor-hosts.ts';
+import { refusedServerHostDomains, vendorDomains } from './vendor-hosts.ts';
 
 describe('vendorsOfHost', () => {
   test.each([
@@ -10,8 +10,11 @@ describe('vendorsOfHost', () => {
     ['snap.licdn.com', ['linkedin']],
     ['www.redditstatic.com', ['reddit']],
     ['bat.bing.com', ['microsoft-uet']],
+    ['connect.facebook.net', ['meta', 'meta-gateway']],
+    ['www.facebook.com', ['meta']],
     ['shop.example', []],
     ['notpinimg.com', []],
+    ['notfacebook.net', []],
   ])('%s', (host, vendors) => {
     expect(vendorsOfHost(host, trackerList)).toEqual(vendors);
   });
@@ -32,5 +35,12 @@ describe('vendorsOfHost', () => {
     for (const { domain, vendors } of vendorDomains) {
       for (const v of vendors) expect(known.has(v), `${domain}: ${v}`).toBe(true);
     }
+  });
+
+  test('refusedServerHostDomains keeps its list', () => {
+    expect(refusedServerHostDomains).toEqual([
+      'google-analytics.com', 'analytics.google.com', 'googletagmanager.com', 'doubleclick.net', 'googleadservices.com',
+      'googlesyndication.com', 'google.com', 'facebook.com', 'facebook.net', 'pinterest.com',
+    ]);
   });
 });
