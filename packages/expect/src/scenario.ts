@@ -372,7 +372,7 @@ export function parseOptions(raw: unknown, path: Path, fail: (path: Path, messag
           fail(p, `each name must be a plain identifier of at most 64 characters (letters, digits, _ and $), and not ${NEVER_TRAPPED_NAMES.join(', ')}`);
         } else options.dataLayerNames = [...new Set(v as string[])];
       } else if (k === 'serverHosts') {
-        if (!Array.isArray(v) || v.length === 0 || !v.every(isServerHostPattern)) fail(p, `must be a non-empty list of hosts${HOST_HINT}`);
+        if (!Array.isArray(v) || v.length === 0 || !v.every(isServerHostPattern)) fail(p, `must be a non-empty list of hosts${HOST_HINT}, each optionally followed by a path prefix such as sgtm.example.com/path`);
         else {
           const bad = v.find((host: string) => !isSpecificServerHost(host));
           if (bad !== undefined) fail(p, `${echo ? `"${bad}"` : 'a host in the list'} is a vendor host or a wildcard on a public suffix. List the server container's own host, such as sgtm.example.com or *.example.com`);

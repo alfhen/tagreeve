@@ -1845,3 +1845,45 @@ describe('serverContainerWarning', () => {
     }
   });
 });
+
+describe('--server-container with a bare serverHosts entry that is a site host', () => {
+  const BARE = 'start: /\noptions:\n  network: server\n  serverHosts: [shop.example.com]\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n';
+  const PREFIXED = BARE.replace('[shop.example.com]', '[shop.example.com/path]');
+  const MESSAGE = 'options.serverHosts lists the site host shop.example.com without a path.';
+
+  test('a store whose host equals the entry refuses the suite and no cell runs', async () => {
+    const { dir, out } = await workDir({ 'a.yml': BARE });
+    const stores = await storesFile(dir, [
+      { name: 'one', site: 'https://one.example.com' },
+      { name: 'two', site: 'https://shop.example.com' },
+    ]);
+    expect(new URL('https://one.example.com').hostname).not.toBe('shop.example.com');
+    expect(new URL('https://shop.example.com').hostname).toBe('shop.example.com');
+    const fake = recorder();
+    const c = capture();
+    expect(await suiteCommand(args(dir, out, { site: undefined, stores, serverContainer: true }), c.io, fake)).toBe(2);
+    expect(fake.specs).toEqual([]);
+    expect(c.err()).toContain(MESSAGE);
+  });
+
+  test('--site with the entry host refuses the same way', async () => {
+    const { dir, out } = await workDir({ 'a.yml': BARE });
+    const fake = recorder();
+    const c = capture();
+    expect(await suiteCommand(args(dir, out, { site: 'https://shop.example.com', serverContainer: true }), c.io, fake)).toBe(2);
+    expect(fake.specs).toEqual([]);
+    expect(c.err()).toContain(MESSAGE);
+    expect(c.err()).not.toContain('token=abc');
+  });
+
+  test('a prefixed entry is not refused, and the same scenario without --server-container runs', async () => {
+    const { dir, out } = await workDir({ 'a.yml': PREFIXED });
+    const c = capture();
+    await suiteCommand(args(dir, out, { site: 'https://shop.example.com', serverContainer: true }), c.io, recorder());
+    expect(c.err()).not.toContain(MESSAGE);
+    const bare = await workDir({ 'a.yml': BARE });
+    const fake = recorder();
+    expect(await suiteCommand(args(bare.dir, bare.out, { site: 'https://shop.example.com' }), capture().io, fake)).toBe(0);
+    expect(fake.specs).toHaveLength(1);
+  });
+});

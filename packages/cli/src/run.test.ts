@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import type { RunArgs } from './args.ts';
 import { parseScenario, serverHostRequestCount } from '@tagreeve/expect';
-import { executeRun, idleContainerWarning, prepareServerContainer, resolveNetwork, runCommand, type RunSpec } from './run.ts';
+import { executeRun, idleContainerWarning, prepareServerContainer, resolveNetwork, runCommand, siteHostServerEntry, type RunSpec } from './run.ts';
 import { useTempDirs } from './temp-dir.test-helper.ts';
 
 const tempDir = useTempDirs();
@@ -609,5 +609,108 @@ describe('idleContainerWarning', () => {
     expect(none.run.consentCell).toBeUndefined();
     expect(idleContainerWarning(accept, ['old.shop.example'])).not.toContain('reject cell');
     expect(idleContainerWarning(none, ['old.shop.example'])).not.toContain('reject cell');
+  });
+});
+
+describe('siteHostServerEntry', () => {
+  test.each([
+    [['shop.example'], 'https://shop.example/', 'shop.example'],
+    [['*.shop.example'], 'https://www.shop.example/', '*.shop.example'],
+    [['::1'], 'http://[::1]:4000/', '::1'],
+  ])('%j on %s gives %j', (hosts, site, expected) => {
+    expect(siteHostServerEntry(hosts, site)).toBe(expected);
+  });
+
+  test.each([
+    [['shop.example'], 'https://www.shop.example/'],
+    [['shop.example/path'], 'https://shop.example/'],
+    [['sgtm.shop.example'], 'https://shop.example/'],
+  ])('%j on %s gives undefined', (hosts, site) => {
+    expect(hosts[0]!.includes('/') || new URL(site).hostname !== hosts[0]).toBe(true);
+    expect(siteHostServerEntry(hosts, site)).toBeUndefined();
+  });
+});
+
+describe('--server-container with a bare serverHosts entry that is the site host', () => {
+  const scenarioOf = (hosts: string) => `start: /\noptions:\n  network: server\n  serverHosts: [${hosts}]\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n`;
+  const DECISION =
+    'options.serverHosts lists the site host shop.example without a path. --server-container would send every request to the site, the cart included, to the local container. Name the path the container is served under, such as shop.example/path.';
+
+  async function runWith(hosts: string, extra: Partial<RunArgs>, site = 'https://shop.example/') {
+    const dir = await tempDir('pw-run-');
+    const scenario = join(dir, 's.yaml');
+    await writeFile(scenario, scenarioOf(hosts));
+    const err: string[] = [];
+    const args = { scenario, site, vars: {}, out: dir, gtmOverride: join(dir, 'missing.json'), ...extra } as unknown as RunArgs;
+    const code = await runCommand(args, { stdout: () => undefined, stderr: (t) => err.push(t) });
+    return { code, err: err.join('') };
+  }
+
+  test('is refused with exit 2 before the container config is read and before the override', async () => {
+    const r = await runWith('shop.example', { serverContainer: true });
+    expect(r.code).toBe(2);
+    expect(r.err).toContain(DECISION);
+    expect(r.err).not.toContain('Cannot read');
+    expect(r.err).not.toContain('--server-container needs the container config');
+  });
+
+  test('is kept without --server-container', async () => {
+    const r = await runWith('shop.example', {});
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('Cannot read');
+    expect(r.err).not.toContain('lists the site host');
+  });
+
+  test('a prefixed entry is not refused', async () => {
+    const r = await runWith('shop.example/path', { serverContainer: true });
+    expect(r.code).toBe(2);
+    expect(r.err).not.toContain('lists the site host');
+  });
+
+  test('the message holds the entry and the host only, never the site path, query or config', async () => {
+    const site = 'https://shop.example.com/some/path?token=abc';
+    expect(site).toContain('/some/path');
+    expect(site).toContain('token=abc');
+    expect(Buffer.from(FAKE_CONFIG, 'base64').toString()).toContain('pw-fixture-auth');
+    vi.stubEnv('TAGREEVE_SERVER_CONTAINER_CONFIG', FAKE_CONFIG);
+    vi.stubEnv('PATH', await tempDir('pw-nodocker-'));
+    try {
+      const r = await runWith('shop.example.com', { serverContainer: true }, site);
+      expect(r.code).toBe(2);
+      expect(r.err).toContain('the site host shop.example.com without a path');
+      for (const text of ['Docker is needed for --server-container', '/some/path', 'token=abc', FAKE_CONFIG, 'pw-fixture-auth']) expect(r.err).not.toContain(text);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test('the server mode warning names a prefixed entry as written, and a loopback host with a prefix gives none', () => {
+    const warn = (hosts: string, serverContainer: boolean) => {
+      const parsed = parseScenario(`start: /\noptions:\n  network: server\n  serverHosts: [${hosts}]\nsteps:\n  - visit: /\n`);
+      const err: string[] = [];
+      resolveNetwork({ network: undefined, netLog: false, serverContainer }, parsed, { stdout: () => undefined, stderr: (t) => err.push(t) });
+      return err.join('');
+    };
+    expect(warn('shop.example/path', false)).toBe('Warning: server mode. Requests to shop.example/path reach the network.\n');
+    expect(warn('127.0.0.1/pwsgtm', true)).toBe('');
+  });
+});
+
+describe('idleContainerWarning with a prefix', () => {
+  const container = { image: 'ok', startedAt: 0, requests: 0, passThrough: { serverjs: 0, config: 0, destination: 0 }, refused: 0, unlinked: 0 };
+  const records = (url: string) =>
+    ({ run: { type: 'run', serverContainer: container }, requests: [{ type: 'request', id: 'request_idle2', method: 'GET', resourceType: 'fetch', url, outcome: 'stubbed' }] }) as unknown as Parameters<typeof idleContainerWarning>[0];
+
+  test('names the entry as written and no request path or query', () => {
+    const outside = records('https://shop.example/cart/add.js?x=1');
+    expect(new URL(outside.requests[0]!.url).host).toBe('shop.example');
+    const warning = idleContainerWarning(outside, ['shop.example/path'])!;
+    expect(warning).toContain('serverHosts (shop.example/path)');
+    expect(warning).not.toContain('/cart');
+    expect(warning).not.toContain('x=1');
+  });
+
+  test('a request under the prefix gives no warning', () => {
+    expect(idleContainerWarning(records('https://shop.example/path/g/collect'), ['shop.example/path'])).toBeUndefined();
   });
 });

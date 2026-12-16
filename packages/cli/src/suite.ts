@@ -12,7 +12,7 @@ import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
 import { checkTestPaymentGates } from './test-payment-hosts.ts';
-import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, resolveNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunOutcome, type RunSpec } from './run.ts';
+import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunOutcome, type RunSpec } from './run.ts';
 
 export type CellStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
@@ -430,6 +430,11 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
     networks.set(s.name, network);
   }
   const serverHosts = [...new Set(scenarios.flatMap((s) => s.parsed.options.serverHosts ?? []))];
+  for (const s of scenarios) {
+    for (const target of stores.length ? stores.map((store) => store.site) : [site!]) {
+      if (refuseSiteHostEntry(args, s.parsed.options.serverHosts ?? [], target, io)) return 2;
+    }
+  }
   const serverContainer = await prepareServerContainer(args, serverHosts, io);
   if (serverContainer === undefined) return 2;
   const overrides = await readOverrides(args, io);

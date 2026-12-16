@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest';
+import type { Request } from '@tagreeve/core';
+import { unwrapStapeLoader } from '@tagreeve/decoders';
 import { containerPathFor } from './loader-path.ts';
 
 const b64 = (text: string) => Buffer.from(text).toString('base64');
@@ -58,5 +60,44 @@ describe('containerPathFor', () => {
 
   test('does not throw on a bad URL', () => {
     expect(containerPathFor('not a url').unwrapped).toBe(false);
+  });
+});
+
+describe('containerPathFor with serverHosts', () => {
+  const key = (inner: string) => encodeURIComponent(b64(inner));
+  const shop = ['shop.example/path'];
+  const dataTagBody = JSON.stringify({ event_name: 'purchase', page_location: 'https://shop.example/' });
+
+  test('strips the prefix from a plain request, and a bare prefix is the root', () => {
+    expect(containerPathFor('https://shop.example/path/g/collect?v=2', 'GET', null, shop)).toEqual({ pathAndQuery: '/g/collect?v=2', unwrapped: false });
+    expect(containerPathFor('https://shop.example/path', 'GET', null, shop).pathAndQuery).toBe('/');
+  });
+
+  test('strips the longest matching prefix', () => {
+    expect(containerPathFor('https://shop.example/a/b/c?x=1', 'GET', null, ['shop.example/a', 'shop.example/a/b']).pathAndQuery).toBe('/c?x=1');
+  });
+
+  test('unwraps a loader under the prefix first', () => {
+    const url = `https://shop.example/path/pwloader?k=${key('/g/collect?x=1')}`;
+    expect(containerPathFor(url, 'GET', null, shop)).toEqual({ pathAndQuery: '/g/collect?x=1', unwrapped: true });
+  });
+
+  test('a loader value that is not a client path goes with the prefix stripped', () => {
+    for (const inner of ['/not-a-client', '/path/g/collect']) {
+      const k = key(inner);
+      expect(containerPathFor(`https://shop.example/path/pwloader?k=${k}`, 'GET', null, shop)).toEqual({ pathAndQuery: `/pwloader?k=${k}`, unwrapped: false });
+    }
+  });
+
+  test.each([dataTagBody, ''])('a POST to /data under the prefix unwraps, and the hit registry decodes it too (body %j)', (body) => {
+    const url = `https://shop.example/path/data?k=${key('/g/collect?v=2')}`;
+    expect(unwrapStapeLoader({ url, method: 'POST', postData: body } as Request)).toBeDefined();
+    expect(containerPathFor(url, 'POST', body, shop)).toEqual({ pathAndQuery: '/g/collect?v=2', unwrapped: true });
+  });
+
+  test('a bare entry keeps the path, as without serverHosts', () => {
+    const k = key('/g/collect?v=2');
+    expect(containerPathFor(`https://shop.example/data?k=${k}`, 'POST', dataTagBody, ['shop.example'])).toEqual({ pathAndQuery: `/data?k=${k}`, unwrapped: false });
+    expect(containerPathFor(`https://shop.example/data?k=${k}`, 'POST', '', ['shop.example'])).toEqual({ pathAndQuery: '/g/collect?v=2', unwrapped: true });
   });
 });

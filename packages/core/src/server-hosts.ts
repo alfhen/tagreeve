@@ -14,13 +14,52 @@ export const LOAD_RESOURCE_TYPES: ReadonlySet<string> = new Set(['script', 'styl
 
 const bareHost = (h: string) => h.replace(/^\[|\]$/g, '');
 
-/** True when the URL's host is one of `serverHosts`, with or without IPv6 brackets. An unparsable URL is on none. */
-export function isServerHostUrl(url: string, serverHosts: readonly string[]): boolean {
+const MAX_PREFIX_SEGMENTS = 4;
+const PREFIX_SEGMENT = /^[A-Za-z0-9._~-]+$/;
+
+/** A `serverHosts` entry split into its host pattern and its optional path prefix, such as `/a/b`. */
+export interface ServerHostEntry {
+  host: string;
+  prefix?: string;
+}
+
+/** Splits an entry at its first `/`. Returns undefined for an empty host or a prefix that is not 1 to 4 plain segments. The host part is not checked here. */
+export function parseServerHostEntry(entry: string): ServerHostEntry | undefined {
+  const slash = entry.indexOf('/');
+  if (slash === -1) return entry === '' ? undefined : { host: entry };
+  const host = entry.slice(0, slash);
+  const segments = entry.slice(slash + 1).split('/');
+  if (host === '' || segments.length > MAX_PREFIX_SEGMENTS) return undefined;
+  if (!segments.every((seg) => PREFIX_SEGMENT.test(seg) && seg !== '.' && seg !== '..')) return undefined;
+  return { host, prefix: `/${segments.join('/')}` };
+}
+
+/**
+ * The entry of `serverHosts` that the URL matches, or undefined. The host matches case-blind and without IPv6 brackets.
+ * A prefix matches the path when it equals it or continues it after a slash, case-sensitive. The longest prefix wins, and a bare entry has none.
+ */
+export function serverHostEntryFor(url: string, serverHosts: readonly string[]): ServerHostEntry | undefined {
+  let live: URL;
   try {
-    return hostMatches(bareHost(new URL(url).hostname), serverHosts.map(bareHost));
+    live = new URL(url);
   } catch {
-    return false;
+    return undefined;
   }
+  const host = bareHost(live.hostname);
+  let best: ServerHostEntry | undefined;
+  for (const raw of serverHosts) {
+    const entry = parseServerHostEntry(raw);
+    if (!entry || !hostMatches(host, [bareHost(entry.host)])) continue;
+    const { prefix } = entry;
+    if (prefix !== undefined && live.pathname !== prefix && !live.pathname.startsWith(`${prefix}/`)) continue;
+    if (best === undefined || (prefix?.length ?? 0) > (best.prefix?.length ?? 0)) best = entry;
+  }
+  return best;
+}
+
+/** True when the URL is on a host of `serverHosts` and, for an entry with a prefix, under it. An unparsable URL is on none. */
+export function isServerHostUrl(url: string, serverHosts: readonly string[]): boolean {
+  return serverHostEntryFor(url, serverHosts) !== undefined;
 }
 
 /**

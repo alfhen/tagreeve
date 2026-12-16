@@ -41,6 +41,8 @@ The container is opt-in. A run without `--server-container` never looks for Dock
      - wait: 4s
    ```
 
+   If the container sits under a path on the site's own host, add a path prefix to the entry, such as `serverHosts: [shop.example/path]`. A request under the prefix goes to the container with the prefix removed, so `/path/g/collect` goes as `/g/collect`. A request on that host outside the prefix does not. An entry without a path that matches the site host makes `--server-container` exit 2, because it would send the whole site to the container, the cart included.
+
 6. Run it:
 
    ```bash
