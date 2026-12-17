@@ -36,6 +36,7 @@ export interface CaptureCoverage {
  * 0.9.0 adds, within version 5, the optional `Request.frame.page`.
  * 0.11.0 adds, within version 5, the note `noServerTagReports`.
  * 0.12.0 adds, within version 5, the optional field `Flag.realData` and the flag kind `vendorHostBlocked`.
+ * 0.13.0 adds, within version 5, the flag kind `undecodedPayload`.
  * A new flag kind or a new optional field that an older reader of the same version reads correctly does not bump
  * the version. A new required field, or a changed meaning, does.
  * A record with no version is version 0.
@@ -416,6 +417,8 @@ export type FlagKind =
   | 'canarySearch'
   // A browser request to a vendor host failed with a code that a DNS or ad-block filter on the test machine gives. One per host, with no path or query.
   | 'vendorHostBlocked'
+  // A passed request to the site host has an encoded query payload that no decoder claims, in `stub` mode. One per masked path, masked name and payload kind. The detail holds no value.
+  | 'undecodedPayload'
   | (string & {});
 
 /** Where a planted value came from. Names only: a canary name, or `email` or `phone` for the identity. */

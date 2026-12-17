@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Undecoded payload</title>
+</head>
+<body>
+<h1>Undecoded payload</h1>
+<p>On load the page sends one image request to its own host at /pwpath/t. The query holds a base64 JSON object with a fake value. No decoder knows the path.</p>
+<script>
+  var payload = btoa(JSON.stringify({ pw_fake_key: 'pw-fake-value-0001' }));
+  new Image().src = '/pwpath/t?d=' + encodeURIComponent(payload);
+</script>
+</body>
+</html>

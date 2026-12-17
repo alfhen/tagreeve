@@ -908,6 +908,22 @@ test('redactFlagDetail returns a vendorHostBlocked detail unchanged', () => {
   expect(redactFlagDetail(one, 'vendorHostBlocked')).toBe(one);
 });
 
+test('an undecodedPayload detail is shown word for word and not grouped', () => {
+  const details = [
+    'shop.example/path/t: 3 request(s) with an encoded payload in "d" matched no decoder, so stub mode did not stub them. A tracker list entry for this path stubs them, and every other request to the path or under it (--tracker-list).',
+    'shop.example/path/l: 1 request(s) with an encoded payload in "k" matched no decoder, so stub mode did not stub them. It looks like a custom loader request for a path that no decoder knows.',
+    'shop.example/path/(other)/t: 2 request(s) with an encoded payload in "(other)" matched no decoder, so stub mode did not stub them.',
+  ];
+  for (const detail of details) {
+    expect(redactFlagDetail(detail, 'undecodedPayload')).toBe(detail);
+    const text = formatSummary({ ...base, flags: [{ kind: 'undecodedPayload', detail }] });
+    const lines = text.split('\n');
+    expect(lines.filter((l) => l.includes(`undecodedPayload: ${detail}`))).toHaveLength(1);
+    expect(lines.indexOf('Flags')).toBeGreaterThanOrEqual(0);
+    expect(lines.findIndex((l) => l.includes('undecodedPayload:'))).toBeGreaterThan(lines.indexOf('Flags'));
+  }
+});
+
 test('the Baseline line puts count changes after a semicolon, outside the drift part', () => {
   const line = (drift: boolean, added: number, removed: number) => {
     const s = { ...base };
