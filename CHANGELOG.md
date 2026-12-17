@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.13.0-rc.1
+
+`npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.12.2. 0.13.0-rc.1 is a minor release after 0.12.2. It adds one vendor key, `meta-sgtm`, and one flag kind, `undecodedPayload`. It has no new command, option, check or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.2 record reads as before. It fixes what the field test of 0.12.2 found, and closes the largest gap that was left in `stub` mode.
+
+### New in 0.13.0-rc.1
+
+- A Meta web tag that sends its events to the server container is decoded. A request whose last path segment is `s`, under any path, with a base64 JSON object in the query parameter `a` that holds an event name, an event ID and a pixel ID in `meta_data`, gives one `meta-sgtm` hit, named `Meta event to the server container`. In `stub` mode it is now stubbed, so it no longer reaches the server container. With `--server-container` it still reaches the container, with the `serverHosts` path prefix removed. The pixel hit keeps the exact event ID link, and a `meta-sgtm` request counts as another request to the container for the `concurrentRequest` reason. `clickIdHandover` reads its `fbp` and `fbc`. `body.only` ignores `user_agent`, `meta_data.ad_storage` and `meta_data.ad_user_data`. For a `POST`, the field names of the body are read too. A body that does not parse, or a payload nested too deep to read, makes the hit's fields incomplete, so `body.only` says `cannot evaluate`. A scenario may name `meta-sgtm` as a vendor. A `--tracker-list` entry with that key exits 2. The format comes from recorded requests, and no public doc was found (#1815, #1832).
+- In `stub` mode, a request to the site's own host that carries a base64 JSON object, or a base64 path with a query, in a query value, and that no decoder or tracker list entry matches, gets an `undecodedPayload` flag. There is one flag per masked path, parameter name and kind. It holds no part of the payload, and it is a warning only: it never fails a run. `suite` prints it as a warning of the cell. A tracker list entry for the path stubs the request and removes the flag. The detail says so for a JSON payload, and says that a path payload looks like a custom loader request (#1828, #1835).
+
+### Fixes in 0.13.0-rc.1
+
+- `possibleRealData` no longer flags the event ID that Meta's gateway plugin makes, `ob3_plugin-set_` and 64 hex characters, in any letter case. The rule applies only in the event ID field of a `meta` request (`eid`) and of a `meta-gateway` request (the top-level `event_id`). Another value, another field, another vendor, a nested `event_id` and a `dataLayer` push are scanned as before (#1825, #1831).
+- A `possibleRealData` finding inside an encoded query value names the inner field, such as `uid` or `items[].item_id`, in place of the outer key, in the flag detail, in `realData.places` and in the check's message. The outer key stays when no inner field holds the value. It finds no new value (#1826, #1834).
+- The network warnings print after the startup checks. A run or suite that is refused at startup exits 2 with its refusal text and prints no warning. Each warning keeps its text and still prints before the recording starts. A suite prints it once for each scenario. `docs/cli.md` says that GTM's sampled usage pings hold no events, get a 400 from the local container, count as rejected and are harmless (#1827, #1830).
+
+### Field test of 0.12.2
+
+The field test ran 0.12.2 on one development store and two production stores, the production stores as a read-only visitor. It reran 0.12.1 for comparison. Two of the stores serve the server container under a path on the store's own host.
+
+- **No regression.** The rule results, the consent matrix counts and the container call counts match on the store that uses a subdomain, except Google Ads `page_view`, 5 hits against 3.
+- **The 0.12.2 fixes work on a real store.** #1813 works: 218 loader requests in 15 runs under a path prefix were all decoded, and none passed through. #1814 works in `run` and `suite`: the cart still gets its answer from the store, a bare site host exits with code 2, and 12 malformed entries were refused. #1816, #1817 and #1818 work as documented.
+- **Not exercised in the field test:** the GTM override loader way under a path prefix, the server reporter in a GTM workspace, overlapping `serverHosts` prefixes, a wildcard host with a path, a prefix of more than one segment on a real store, checkout with payment, and a docker group permission error on Linux.
+
+It filed #1825 to #1827, and it led to #1828. 0.13.0-rc.1 fixes all of them, and #1815.
+
+### Upgrading from 0.12.2
+
+- **The record stays at schema version 5.** No record field, command or option is added. `suite.json` does not change, and `baselineSchemaVersion` and `configSchemaVersion` stay 1.
+- **New hits in `stub` mode.** On a site with this Meta web tag, its requests are now decoded and stubbed as `meta-sgtm` hits. They no longer reach the server container in `stub` mode. A baseline from 0.12.2 lacks the `meta-sgtm` keys, so the first compared run shows them as `added`. Save the baseline again. A rule with no `vendor` may count them.
+- **A tracker list entry for that path stops matching.** A decoder wins over the tracker list, so a rule or a baseline on the custom vendor key finds no hits. Use `meta-sgtm`. An entry that uses `meta-sgtm` as its own key exits 2.
+- **`clickIdHandover` reads one more vendor.** A run whose new `meta-sgtm` hits hold another `fbp` or `fbc` than the pixel can now fail or warn.
+- **A changed place name.** `possibleRealData` details and `realData.places` name the inner field of an encoded value in place of the outer key. A script that matches the old key changes.
+- **Old records keep their flags.** A 0.12.2 record still holds the flag for the plugin's event ID, because the flag is stored. Run again to clear it.
+- **A new flag kind.** A script that fails on any flag sees `undecodedPayload`. `diff` counts flags by host and kind, so a 0.12.2 record compared with a new one can show it as a change.
+- **The stderr order changes.** The network warnings come after the startup checks.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. On amd64 the command builds nothing.
+
+### Known in 0.13.0-rc.1
+
+The issues still open that you can meet are those under "Known in 0.12.2" and "Known in 0.12.1" below, except #1815, which is fixed. In addition:
+
+- A `serverHosts` path prefix has no wildcard, such as `shop.example/*/collect`. List each prefix.
+- The `meta-sgtm` match rests on recorded requests, not on a vendor doc. It needs four fields, so a change by the tag's author makes the requests unmatched again. In `stub` mode the request then gets an `undecodedPayload` flag on the site's own host.
+- `undecodedPayload` may fire on a site's own encoded parameters. It is a warning only. It covers `stub` mode, the site's own host and a request URL, not `server` mode, a subdomain or a request body.
+- The event ID rule trusts the plugin's prefix. Data put behind that exact prefix in an event ID field would be missed.
+- The items listed as not exercised in the field test of 0.12.2 have unit and fixture tests only. The changes of 0.13.0-rc.1 have no field test yet.
+
 ## 0.12.2
 
 `npm i -g tagreeve` installs this release. 0.12.2 is a patch release after 0.12.1, with the fixes from its field test. It has no new command, option, check, flag kind or record field. A `serverHosts` entry may now end in a path prefix. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.1 record reads as before.
