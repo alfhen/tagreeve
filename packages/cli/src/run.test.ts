@@ -3,12 +3,12 @@ import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import type { RunArgs } from './args.ts';
 import { parseScenario, serverHostRequestCount } from '@tagreeve/expect';
-import { executeRun, idleContainerWarning, prepareServerContainer, resolveNetwork, runCommand, siteHostServerEntry, type RunSpec } from './run.ts';
+import { executeRun, idleContainerWarning, prepareServerContainer, resolveNetwork, runCommand, siteHostServerEntry, warnNetwork, type RunSpec } from './run.ts';
 import { useTempDirs } from './temp-dir.test-helper.ts';
 
 const tempDir = useTempDirs();
 
-const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined }));
+const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false }));
 
 vi.mock('@tagreeve/recorder', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tagreeve/recorder')>();
@@ -16,6 +16,9 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
     ...actual,
     recordScenario: async (opts: Parameters<typeof actual.recordScenario>[0]) => {
       failStart.seen = { start: opts.parsed.start, vars: opts.parsed.vars };
+      failStart.calls++;
+      failStart.atRecord?.();
+      if (failStart.containerFail) throw new actual.ServerContainerFailure('container did not start', { path: join(opts.outDir!, 'x.jsonl') } as never);
       if (!failStart.on) return actual.recordScenario(opts);
       const path = join(opts.outDir!, 'failed-start.jsonl');
       const step = JSON.stringify({ type: 'step', index: 0, label: 'start', error: `navigation to ${opts.parsed.start} failed` });
@@ -64,10 +67,11 @@ test('a scenario with network: live exits 2 and names --network live, also with 
   }
 });
 
-test('--net-log with --network live starts in live mode when the scenario sets no network', async () => {
+test('--net-log with --network live is accepted when the scenario sets no network, and a missing override file is refused with no warning', async () => {
   const { err } = await netLogRun('', { network: 'live' });
   expect(err).not.toContain('--net-log needs --network live');
-  expect(err).toContain('live mode');
+  expect(err).toContain('Cannot read');
+  expect(err).not.toContain('Warning: live mode');
 });
 
 function resolve(options: string, args: { network?: RunArgs['network']; netLog?: boolean }) {
@@ -89,12 +93,28 @@ test('server mode with a loopback host is accepted without a warning', () => {
   expect(err).toBe('');
 });
 
-test('server mode with a hosted host warns on stderr', () => {
-  const { network, err } = resolve('options:\n  network: server\n  serverHosts: [sgtm.example.com]\n', {});
-  expect(network).toBe('server');
-  expect(err).toContain('Warning: server mode');
-  expect(err).toContain('sgtm.example.com');
+test('resolveNetwork prints no warning, and warnNetwork prints it', () => {
+  const server = resolve('options:\n  network: server\n  serverHosts: [sgtm.example.com]\n', {});
+  expect(server.network).toBe('server');
+  expect(server.err).toBe('');
+  const live = resolve('', { network: 'live' });
+  expect(live.network).toBe('live');
+  expect(live.err).toBe('');
+  expect(warned('options:\n  network: server\n  serverHosts: [sgtm.example.com]\n', {})).toBe(PLAIN);
+  expect(warned('', { network: 'live' })).toBe(LIVE);
 });
+
+const PLAIN = 'Warning: server mode. Requests to sgtm.example.com reach the network.\n';
+const CONTAINER =
+  'Warning: server mode. Of the requests to sgtm.example.com, library loads and script, stylesheet, font and document loads reach the network. The other requests go to the local container.\n';
+const LIVE = 'Warning: live mode. Hits reach real vendor accounts.\n';
+
+function warned(options: string, args: { network?: RunArgs['network']; serverContainer?: boolean }) {
+  const parsed = parseScenario(`start: /\n${options}steps:\n  - visit: /\n`);
+  const err: string[] = [];
+  warnNetwork(args, parsed, { stdout: () => undefined, stderr: (t) => err.push(t) });
+  return err.join('');
+}
 
 test('--net-log stays live-only in server mode', () => {
   const { network, err } = resolve('options:\n  serverHosts: [127.0.0.1]\n', { network: 'server', netLog: true });
@@ -545,19 +565,15 @@ test('the real scenario tiles-any.yml exits 2 only for a --var value with an und
   expect(b.seen).toBeUndefined();
 });
 
-test('the server mode warning with --server-container says what reaches the network and what the container gets', () => {
-  const warn = (hosts: string, serverContainer: boolean) => {
-    const parsed = parseScenario(`start: /\noptions:\n  network: server\n  serverHosts: [${hosts}]\nsteps:\n  - visit: /\n`);
-    const err: string[] = [];
-    resolveNetwork({ network: undefined, netLog: false, serverContainer }, parsed, { stdout: () => undefined, stderr: (t) => err.push(t) });
-    return err.join('');
-  };
-  const withContainer = warn('sgtm.example.com', true);
-  expect(withContainer).toContain('Warning: server mode.');
-  for (const word of ['sgtm.example.com', 'library', 'script', 'stylesheet', 'font', 'document', 'local container']) expect(withContainer).toContain(word);
-  expect(withContainer).not.toContain('Requests to sgtm.example.com reach the network.');
-  expect(warn('sgtm.example.com', false)).toBe('Warning: server mode. Requests to sgtm.example.com reach the network.\n');
-  expect(warn('127.0.0.1', true)).toBe('');
+test('warnNetwork texts for a hosted host with and without --server-container, a prefix and a loopback host', () => {
+  const server = (hosts: string, serverContainer: boolean) => warned(`options:\n  network: server\n  serverHosts: [${hosts}]\n`, { serverContainer });
+  expect(server('sgtm.example.com', true)).toBe(CONTAINER);
+  expect(server('sgtm.example.com', false)).toBe(PLAIN);
+  expect(server('shop.example/path', false)).toBe('Warning: server mode. Requests to shop.example/path reach the network.\n');
+  expect(server('sgtm.example.com, 127.0.0.1', false)).toBe(PLAIN);
+  expect(server('127.0.0.1', false)).toBe('');
+  expect(server('127.0.0.1/path', false)).toBe('');
+  expect(warned('', { network: 'live' })).toBe(LIVE);
 });
 
 describe('idleContainerWarning', () => {
@@ -693,17 +709,6 @@ describe('--server-container with a bare serverHosts entry that is the site host
       vi.unstubAllEnvs();
     }
   });
-
-  test('the server mode warning names a prefixed entry as written, and a loopback host with a prefix gives none', () => {
-    const warn = (hosts: string, serverContainer: boolean) => {
-      const parsed = parseScenario(`start: /\noptions:\n  network: server\n  serverHosts: [${hosts}]\nsteps:\n  - visit: /\n`);
-      const err: string[] = [];
-      resolveNetwork({ network: undefined, netLog: false, serverContainer }, parsed, { stdout: () => undefined, stderr: (t) => err.push(t) });
-      return err.join('');
-    };
-    expect(warn('shop.example/path', false)).toBe('Warning: server mode. Requests to shop.example/path reach the network.\n');
-    expect(warn('127.0.0.1/pwsgtm', true)).toBe('');
-  });
 });
 
 describe('idleContainerWarning with a prefix', () => {
@@ -722,5 +727,147 @@ describe('idleContainerWarning with a prefix', () => {
 
   test('a request under the prefix gives no warning', () => {
     expect(idleContainerWarning(records('https://shop.example/path/g/collect'), ['shop.example/path'])).toBeUndefined();
+  });
+});
+
+describe('network warnings come after the startup checks', () => {
+  const HOSTED = 'options:\n  network: server\n  serverHosts: [sgtm.example.com]\n';
+  const body = 'steps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n';
+  const SITE = 'https://shop.example';
+
+  async function start(text: string, extra: Partial<RunArgs>, env: Record<string, string | undefined> = {}) {
+    const dir = await tempDir('pw-run-');
+    const scenario = join(dir, 's.yaml');
+    await writeFile(scenario, text);
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v as string);
+    const args = { scenario, site: SITE, vars: {}, out: dir, ...extra } as unknown as RunArgs;
+    const err: string[] = [];
+    const atRecord: string[] = [];
+    failStart.calls = 0;
+    failStart.atRecord = () => atRecord.push(err.join(''));
+    failStart.containerFail = true;
+    try {
+      const code = await runCommand(args, { stdout: () => undefined, stderr: (t) => err.push(t) });
+      return { code, err: err.join(''), atRecord, calls: failStart.calls, args, text, dir };
+    } finally {
+      failStart.atRecord = undefined;
+      failStart.containerFail = false;
+      vi.unstubAllEnvs();
+    }
+  }
+
+  function inputIsServerMode(text: string, args: Partial<RunArgs>, host: string) {
+    const parsed = parseScenario(text);
+    expect(parsed.options.network).toBe('server');
+    expect(parsed.options.serverHosts).toContain(host);
+    const separate: string[] = [];
+    warnNetwork({ network: args.network, serverContainer: args.serverContainer }, parsed, { stdout: () => undefined, stderr: (t) => separate.push(t) });
+    expect(separate.join('')).toContain('Warning: server mode');
+  }
+
+  const missingConfigEnv = { TAGREEVE_SERVER_CONTAINER_CONFIG: '' };
+
+  test('a bare site host with --server-container is refused with no warning', async () => {
+    const text = `start: /\noptions:\n  network: server\n  serverHosts: [shop.example]\n${body}`;
+    inputIsServerMode(text, { serverContainer: true }, 'shop.example');
+    const r = await start(text, { serverContainer: true });
+    expect(r.code).toBe(2);
+    expect(r.calls).toBe(0);
+    expect(r.err).not.toContain('Warning: server mode');
+    expect(r.err).toContain('options.serverHosts lists the site host shop.example without a path.');
+  });
+
+  test('a missing container config is refused with no warning', async () => {
+    const text = `start: /\n${HOSTED}${body}`;
+    inputIsServerMode(text, { serverContainer: true }, 'sgtm.example.com');
+    const r = await start(text, { serverContainer: true }, missingConfigEnv);
+    expect(r.code).toBe(2);
+    expect(r.calls).toBe(0);
+    expect(r.err).not.toContain('Warning: server mode');
+    expect(r.err).toContain('--server-container needs the container config');
+  });
+
+  test('a missing override file is refused with no warning', async () => {
+    const text = `start: /\n${HOSTED}${body}`;
+    const missing = join(await tempDir('pw-run-'), 'missing-override.json');
+    inputIsServerMode(text, {}, 'sgtm.example.com');
+    const r = await start(text, { gtmOverride: missing });
+    expect(r.code).toBe(2);
+    expect(r.calls).toBe(0);
+    expect(r.err).not.toContain('Warning: server mode');
+    expect(r.err).toContain(`Cannot read ${missing}`);
+  });
+
+  test('a missing baseline file is refused with no warning', async () => {
+    const text = `start: /\n${HOSTED}${body}`;
+    const missing = join(await tempDir('pw-run-'), 'missing-baseline.json');
+    inputIsServerMode(text, {}, 'sgtm.example.com');
+    const r = await start(text, { baseline: missing });
+    expect(r.code).toBe(2);
+    expect(r.calls).toBe(0);
+    expect(r.err).not.toContain('Warning: server mode');
+    expect(r.err).toContain(`Cannot read ${missing}`);
+  });
+
+  test('a refused test payment gate is refused with no warning', async () => {
+    const text = `start: /\n${HOSTED}steps:\n  - payment: { provider: shopify-bogus, card: "1" }\nexpect:\n  must: []\n  mustNot: []\n`;
+    inputIsServerMode(text, {}, 'sgtm.example.com');
+    const r = await start(text, {});
+    expect(r.code).toBe(2);
+    expect(r.calls).toBe(0);
+    expect(r.err).not.toContain('Warning: server mode');
+    expect(r.err).toContain('The scenario has a payment step. Test payments need --allow-test-payment');
+  });
+
+  test('a variable cycle is refused with no warning', async () => {
+    const text = `start: /{a}\nvars:\n  a: "{b}"\n  b: "{a}"\n${HOSTED}${body}`;
+    inputIsServerMode(text, {}, 'sgtm.example.com');
+    const r = await start(text, {});
+    expect(r.code).toBe(2);
+    expect(r.calls).toBe(0);
+    expect(r.err).not.toContain('Warning: server mode');
+    expect(r.err).toContain('Break the cycle.');
+  });
+
+  test('canaries with a click ID in the start URL are refused with no warning', async () => {
+    const text = `start: /?gclid=1\n${HOSTED}  canaries: true\n${body}`;
+    inputIsServerMode(text, {}, 'sgtm.example.com');
+    expect(parseScenario(text).options.canaries).toBe(true);
+    const r = await start(text, {});
+    expect(r.code).toBe(2);
+    expect(r.calls).toBe(0);
+    expect(r.err).not.toContain('Warning: server mode');
+    expect(r.err).toContain('options.canaries: the start URL already holds the gclid parameter.');
+  });
+
+  test('live mode with a missing baseline file is refused with no warning', async () => {
+    const text = `start: /\n${body}`;
+    const missing = join(await tempDir('pw-run-'), 'missing-baseline.json');
+    const args = { network: 'live' as const };
+    expect(args.network).toBe('live');
+    const separate: string[] = [];
+    warnNetwork(args, parseScenario(text), { stdout: () => undefined, stderr: (t) => separate.push(t) });
+    expect(separate.join('')).toContain('Warning: live mode');
+    const r = await start(text, { ...args, baseline: missing });
+    expect(r.code).toBe(2);
+    expect(r.calls).toBe(0);
+    expect(r.err).not.toContain('Warning: live mode');
+    expect(r.err).toContain(`Cannot read ${missing}`);
+  });
+
+  test.each([
+    ['server mode', `start: /\n${HOSTED}${body}`, {}, {}, PLAIN],
+    ['server mode with --server-container', `start: /\n${HOSTED}${body}`, { serverContainer: true }, { TAGREEVE_SERVER_CONTAINER_CONFIG: FAKE_CONFIG, TAGREEVE_TEST_SERVER_CONTAINER_CMD: undefined }, CONTAINER],
+    ['live mode', `start: /\n${body}`, { netLog: true, network: 'live' as const }, {}, LIVE],
+  ])('a started run prints the %s warning once, before the recording, and the container failure follows it', async (label, text, extra, env, line) => {
+    const withDocker = label.includes('--server-container') ? { ...env, PATH: await fakeDockerPath('exit 0') } : env;
+    const r = await start(text, extra as Partial<RunArgs>, withDocker as Record<string, string | undefined>);
+    expect(r.calls).toBe(1);
+    expect(r.atRecord).toHaveLength(1);
+    expect(r.atRecord[0]!.split(line)).toHaveLength(2);
+    expect(r.err.split(line)).toHaveLength(2);
+    if (label.includes('--server-container')) expect(r.err).not.toContain(PLAIN);
+    expect(r.err).toContain('Run failed: Server container: ');
+    expect(r.err.indexOf(line)).toBeLessThan(r.err.indexOf('Run failed: Server container: '));
   });
 });

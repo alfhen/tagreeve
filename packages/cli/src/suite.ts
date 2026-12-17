@@ -12,7 +12,7 @@ import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
 import { checkTestPaymentGates } from './test-payment-hosts.ts';
-import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunOutcome, type RunSpec } from './run.ts';
+import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunOutcome, type RunSpec } from './run.ts';
 
 export type CellStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
@@ -98,7 +98,7 @@ export interface SuiteManifest {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface SuiteDeps {
-  run: (spec: RunSpec, io: Io) => Promise<RunOutcome>;
+  run: (spec: RunSpec, io: Io, beforeRecord?: () => void) => Promise<RunOutcome>;
   /** The wait of `--pause`. Tests replace it. */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -523,6 +523,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
   const combos = states.flatMap((state) => variants.map((variant) => ({ state, variant })));
 
   let ranCells = 0;
+  const warned = new Set<string>();
   const ordered = [...scenarios.filter((s) => !s.handoff), ...scenarios.filter((s) => s.handoff)];
   for (const s of ordered) {
     const seed = args.seed ?? s.parsed.options.seed ?? Math.floor(Math.random() * 2 ** 31);
@@ -569,6 +570,11 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
             variant: { name: variant, fileStem: store ? `${s.name}.${store.name}` : s.name },
           },
           io,
+          () => {
+            if (warned.has(s.name)) return;
+            warned.add(s.name);
+            warnNetwork({ network: args.network, serverContainer: args.serverContainer }, s.parsed, io);
+          },
         );
         for (const f of outcome.summary?.flags ?? []) {
           if (f.kind === 'vendorHostBlocked') io.stderr(`Warning: ${cellName(cell)}: ${f.detail}\n`);
