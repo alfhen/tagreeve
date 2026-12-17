@@ -1991,7 +1991,8 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
       return [
         ...[u, ...pathSegments(u)].map((text) => ({ text, where: 'the URL' })),
         ...leafTexts(queryOf(u)).map((t) => {
-          const inner = innerByName.get(t.where);
+          // Only a pair that is itself encoded gets inner texts, so a plain pair of the same name keeps its own place.
+          const inner = encodedQueryValues(`https://x.example/?${t.text}`).length > 0 ? innerByName.get(t.where) : undefined;
           return { ...t, url: true as const, ...(inner ? { inner } : {}) };
         }),
         ...bodyTexts(request.headers, body),
@@ -2019,15 +2020,16 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
   const pushStable = stableFrom(byRequest);
   const out: ForeignData[] = [];
   for (const [requestId, entry] of byRequest) {
-    const found = new Map<string, { kind: string; where: Map<string, number>; urlOnly: boolean }>();
-    for (const { text, where, leaf, name, url } of entry.texts) {
+    const found = new Map<string, { kind: string; where: Map<string, number>; urlOnly: boolean; plain: Set<string> }>();
+    for (const { text, where, leaf, name, url, inner } of entry.texts) {
       const tier = where === 'the URL' || where === 'the body' ? 2 : leaf ? 1 : 0;
       for (const m of scan(text, identity, { stableHashes: entry.push ? pushStable : requestStable })) {
         if (name && m.kind === 'phone') continue;
         const key = `${m.kind}:${m.value}`;
-        const seen = found.get(key) ?? { kind: m.kind, where: new Map<string, number>(), urlOnly: true };
+        const seen = found.get(key) ?? { kind: m.kind, where: new Map<string, number>(), urlOnly: true, plain: new Set<string>() };
         if (!url && tier < 2) seen.urlOnly = false;
         seen.where.set(where, Math.min(tier, seen.where.get(where) ?? tier));
+        if (!inner) seen.plain.add(where);
         found.set(key, seen);
       }
     }
@@ -2037,6 +2039,8 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
       if (!inner) continue;
       const named = new Map<string, Set<string>>();
       for (const { text, where, name } of inner) {
+        // A pair with no name is not a field, so the outer key stays.
+        if (where === 'the body') continue;
         for (const m of scan(text, identity, { stableHashes: entry.push ? pushStable : requestStable })) {
           if (name && m.kind === 'phone') continue;
           const key = `${m.kind}:${m.value}`;
@@ -2047,7 +2051,8 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
       for (const [key, names] of named) {
         const seen = found.get(key)!;
         const tier = seen.where.get(outer)!;
-        seen.where.delete(outer);
+        // A plain field or hit parameter with this name that holds the value keeps its place.
+        if (!seen.plain.has(outer)) seen.where.delete(outer);
         for (const n of names) seen.where.set(n, Math.min(tier, seen.where.get(n) ?? tier));
       }
     }

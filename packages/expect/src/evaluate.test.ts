@@ -1769,6 +1769,14 @@ describe('the place of a value inside an encoded query parameter', () => {
     const text = message(records);
     expect(text).toContain('uid at shop.example x8');
     expect(text).not.toContain('k1');
+    const flags = findForeignData(records, [], identity).map((l) => ({
+      type: 'flag', id: newId('flag'), runId, kind: 'possibleRealData', recordIds: l.evidence, detail: l.detail,
+      realData: { host: l.host, places: l.places, firstParty: l.firstParty },
+    }));
+    expect(flags).toHaveLength(8);
+    const stored = find(evaluate([run, ...records, ...flags] as never, parseScenario('start: /'), { identity })).message;
+    expect(stored).toContain('uid at shop.example x8');
+    expect(stored).not.toContain('k1');
     const same = [1, 2, 3, 4].map((n) => loader(`${GA}&uid=${hash(1)}`, '', `req_L${n}`));
     const sameDirect = [5, 6, 7, 8].map((n) => direct(1, `req_D${n}`));
     expect(find(evaluate([run, ...same, ...sameDirect] as never, parseScenario('start: /'), { identity })).pass).toBe(true);
@@ -1790,6 +1798,13 @@ describe('the place of a value inside an encoded query parameter', () => {
     const [f] = findForeignData([loader(`/g/${hash(1)}/collect?v=2&uid=${hash(2)}`)], [], identity);
     expect(f!.places).toEqual(['k1', 'uid']);
     expect(f!.detail).toContain('carries 2 hash value(s)');
+  });
+
+  test('a plain field with the outer name keeps its place, and an unnamed inner pair keeps the outer key', () => {
+    const r = loader(`${GA}&uid=${hash(1)}`, `&k1=${hash(1)}`);
+    expect(findForeignData([r], [], identity)[0]!.places).toEqual(['k1', 'uid']);
+    const [f] = findForeignData([loader(`${GA}&=${hash(1)}`)], [], identity);
+    expect(f!.places).toEqual(['k1']);
   });
 
   test('a value-like inner name prints as (other)', () => {
