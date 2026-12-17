@@ -77,11 +77,18 @@ describe('undecodedPayload: no flag', () => {
 
   pair('a tracker list entry lists the path', () => {
     const entry = (paths: string[]): TrackerEntry[] => [{ vendor: 'fixture-vendor', host: 'shop.example', paths, source: 'https://example.com/docs' }];
-    return { control: [control()], negative: [control()], controlOpts: { trackers: entry(['/other']) }, opts: { trackers: entry(['/path/t']) } };
+    const opts = { trackers: entry(['/path/t']) };
+    const negative = control();
+    return { control: [control()], negative: [negative], controlOpts: { trackers: entry(['/other']) }, opts, check: () => {
+      expect(new URL(negative.url).pathname).toBe(opts.trackers[0]?.paths?.[0]);
+    } };
   });
 
   for (const resourceType of ['script', 'document', 'stylesheet']) {
-    pair(`a ${resourceType} load`, () => ({ control: [control()], negative: [json('/path/t', 'd', { resourceType })], check: () => expect(resourceType).not.toBe('image') }));
+    pair(`a ${resourceType} load`, () => {
+      const negative = json('/path/t', 'd', { resourceType });
+      return { control: [control()], negative: [negative], check: () => expect(negative.resourceType).toBe(resourceType) };
+    });
   }
 
   test('a subdomain of the site keeps firstPartySubdomain', () => {
@@ -106,16 +113,29 @@ describe('undecodedPayload: no flag', () => {
     expect(flags.filter((f) => f.kind === 'undecodedPayload')).toHaveLength(0);
   });
 
-  pair('a server container call', () => ({ control: [control()], negative: [json('/path/t', 'd', { captured: 'serverContainer' })] }));
+  pair('a server container call', () => {
+    const negative = json('/path/t', 'd', { captured: 'serverContainer' });
+    return { control: [control()], negative: [negative], check: () => expect(negative.captured).toBe('serverContainer') };
+  });
 
-  pair('an unload beacon that was stubbed', () => ({
-    control: [json('/path/t', 'd', { resourceType: 'ping', outcome: 'passed' })],
-    negative: [json('/path/t', 'd', { resourceType: 'ping', outcome: 'stubbed' })],
-  }));
+  pair('an unload beacon that was stubbed', () => {
+    const negative = json('/path/t', 'd', { resourceType: 'ping', outcome: 'stubbed' });
+    return {
+      control: [json('/path/t', 'd', { resourceType: 'ping', outcome: 'passed' })],
+      negative: [negative],
+      check: () => { expect(negative.resourceType).toBe('ping'); expect(negative.outcome).toBe('stubbed'); },
+    };
+  });
 
-  pair('a failed request', () => ({ control: [control()], negative: [json('/path/t', 'd', { outcome: 'failed' })] }));
+  pair('a failed request', () => {
+    const negative = json('/path/t', 'd', { outcome: 'failed' });
+    return { control: [control()], negative: [negative], check: () => expect(negative.outcome).toBe('failed') };
+  });
 
-  pair('a plain value', () => ({ control: [control()], negative: [req(`https://shop.example/path/t?d=shoes`)] }));
+  pair('a plain value', () => {
+    const negative = req(`https://shop.example/path/t?d=shoes`);
+    return { control: [control()], negative: [negative], check: () => expect(new URL(negative.url).searchParams.get('d')).toBe('shoes') };
+  });
 
   pair('a base64 path with no query', () => {
     const bare = req(`https://shop.example/path/t?${q('d', enc('/x/yz'))}`);

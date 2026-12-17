@@ -163,9 +163,9 @@ The diff groups hits by epoch, vendor and event. A changed hit is a paired hit w
 
 ## A request to your own host was not stubbed
 
-In `stub` mode, the text summary lists an `undecodedPayload` flag under `Flags` when a request to the site's own host carries an encoded payload in a query value, no decoder knows it, and so it went to the network. For example: `shop.example/api/collect: 2 request(s) with an encoded payload in "d" matched no decoder, so stub mode did not stub them.` The flag holds no value and no decoded text. A path or a name that looks like a value shows as `(other)`.
+In `stub` mode, the text summary lists an `undecodedPayload` flag under `Flags` when a request to the site's own host carries an encoded payload in a query value, no decoder knows it, and so it went to the network. For example: `shop.example/api/collect: 2 request(s) with an encoded payload in "d" matched no decoder, so stub mode did not stub them. A tracker list entry for this path stubs them, and every other request to the path or under it (--tracker-list).` The flag holds no value and no decoded text. A path or a name that looks like a value shows as `(other)`.
 
-- If the detail names `--tracker-list`, the payload is JSON. Add an entry for the site's own host with `paths`, as the [CLI page](../cli.md) shows. The entry matches the path and every path under it, so `/api` also stubs `/api/cart`.
+- If the detail names `--tracker-list`, the payload is JSON. A path that holds `(other)` or ends in `/` gets no advice, so the detail ends after `so stub mode did not stub them.` Add an entry for the site's own host with `paths`, as the [CLI page](../cli.md) shows. The entry matches the path and every path under it, so `/api` also stubs `/api/cart`.
 - If the detail says the request looks like a custom loader request, do not list its path. The loader may serve the tag manager library from it.
 - An entry without `paths` would stub every data request to the site.
 - `localhost` cannot be listed. Run a local site on `127.0.0.1`.
