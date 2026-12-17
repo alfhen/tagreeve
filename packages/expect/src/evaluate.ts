@@ -1843,6 +1843,91 @@ function mergeEdgeReadings(found: Map<string, { kind: string; where: Map<string,
   }
 }
 
+// The event ID that Meta's gateway plugin makes. Only this exact form is skipped, and only in the event ID field of the vendor.
+const PLUGIN_EVENT_ID = /^ob3_plugin-set_[0-9a-f]{64}$/i;
+
+function isPluginEventIdField(vendor: string, name: string, value: string): boolean {
+  return PLUGIN_EVENT_ID.test(value) && ((vendor === 'meta' && name === 'eid') || (vendor === 'meta-gateway' && name === 'event_id'));
+}
+
+function decodedForm(text: string): string {
+  try {
+    return decodeURIComponent(text.replace(/\+/g, ' '));
+  } catch {
+    return text;
+  }
+}
+
+// Replaces the value of each `eid` pair with nothing and keeps every other byte.
+function blankedEidPairs(text: string): string {
+  return text
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      return eq > 0 && decodedForm(pair.slice(0, eq)) === 'eid' && PLUGIN_EVENT_ID.test(decodedForm(pair.slice(eq + 1))) ? pair.slice(0, eq + 1) : pair;
+    })
+    .join('&');
+}
+
+// Blanks the top-level `event_id` string of a JSON object body, found by a scan of the raw text so a nested `event_id` is not touched.
+function blankedTopLevelEventId(body: string): string {
+  let depth = 0;
+  let lastKey: string | undefined;
+  let out = '';
+  for (let i = 0; i < body.length; ) {
+    const ch = body[i]!;
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < body.length && body[j] !== '"') j += body[j] === '\\' ? 2 : 1;
+      const token = body.slice(i, j + 1);
+      let value: unknown;
+      try {
+        value = JSON.parse(token);
+      } catch {
+        return body;
+      }
+      const isValue = depth === 1 && lastKey !== undefined;
+      if (isValue && lastKey === 'event_id' && typeof value === 'string' && PLUGIN_EVENT_ID.test(value)) out += '""';
+      else out += token;
+      if (depth === 1 && !isValue && /^\s*:/.test(body.slice(j + 1))) lastKey = value as string;
+      else if (isValue) lastKey = undefined;
+      i = j + 1;
+      continue;
+    }
+    if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') depth--;
+    else if (ch === ',' && depth === 1) lastKey = undefined;
+    else if (depth === 1 && lastKey !== undefined && !/[\s:]/.test(ch)) lastKey = undefined;
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function withoutPluginEventId(url: string, postData: string, headers: Record<string, string>, vendors: ReadonlySet<string> | undefined): { url: string; postData: string } {
+  if (!vendors) return { url, postData };
+  let nextUrl = url;
+  let nextBody = postData;
+  if (vendors.has('meta')) {
+    const start = url.indexOf('?');
+    if (start >= 0) {
+      const end = url.indexOf('#', start);
+      nextUrl = url.slice(0, start + 1) + blankedEidPairs(url.slice(start + 1, end < 0 ? undefined : end)) + (end < 0 ? '' : url.slice(end));
+    }
+    const split = postData === '' ? null : splitMultipart(postData, headers);
+    if (split?.parts.length) {
+      nextBody = split.chunks
+        .map(({ raw, part }) => {
+          if (!part || multipartPartName(part) !== 'eid' || !PLUGIN_EVENT_ID.test(part.body)) return raw;
+          return raw.slice(0, part.bodyStart) + raw.slice(part.bodyStart + part.body.length);
+        })
+        .join(`--${split.boundary}`);
+    } else if (!/^\s*[[{]/.test(postData) && !/[\r\n]/.test(postData.trim())) nextBody = blankedEidPairs(postData);
+  }
+  if (vendors.has('meta-gateway') && /^\s*\{/.test(nextBody)) nextBody = blankedTopLevelEventId(nextBody);
+  return { url: nextUrl, postData: nextBody };
+}
+
 export interface ForeignData {
   /** `push` findings come from a `dataLayer` push, `request` findings from a request and its hits. */
   source: 'request' | 'push';
@@ -1866,17 +1951,25 @@ export interface ForeignDataOptions {
 
 /** Finds email, phone and hash values in requests and hits that are not the identity's own. Takes raw records. */
 export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[], identity: Identity, dataLayerEvents: readonly DataLayerEvent[] = [], options: ForeignDataOptions = {}): ForeignData[] {
-  const byRequest = new Map<string, { texts: ScanText[]; hitIds: string[]; stepId: string | null; push?: true; host?: string; firstParty?: boolean }>();
+  // `stable` holds the texts before the plugin event ID is blanked, because findStableHashes must not change with the blanking.
+  const byRequest = new Map<string, { texts: ScanText[]; stable: ScanText[]; hitIds: string[]; stepId: string | null; push?: true; host?: string; firstParty?: boolean }>();
   const slot = (key: string, stepId: string | null) => {
     let entry = byRequest.get(key);
-    if (!entry) byRequest.set(key, (entry = { texts: [], hitIds: [], stepId }));
+    if (!entry) byRequest.set(key, (entry = { texts: [], stable: [], hitIds: [], stepId }));
     return entry;
   };
+  const vendorsByRequest = new Map<string, Set<string>>();
+  for (const hit of hits) {
+    const set = vendorsByRequest.get(hit.requestId) ?? new Set<string>();
+    set.add(hit.vendor);
+    vendorsByRequest.set(hit.requestId, set);
+  }
   for (const event of dataLayerEvents) {
     const entry = slot(event.id, event.stepId);
     entry.push = true;
     const body = JSON.stringify(event.args);
     entry.texts.push({ text: body, where: 'the body' }, ...leafTexts(body));
+    entry.stable.push(...entry.texts);
   }
   const hitRequests = new Set(hits.map((h) => h.requestId));
   for (const request of requests) {
@@ -1886,18 +1979,28 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     const entry = slot(request.id, request.stepId);
     entry.host = requestHost(request.url);
     entry.firstParty = rawHostIsFirstParty(request.url, options);
-    const texts = entry.texts;
-    for (const text of [url, ...pathSegments(url)]) texts.push({ text, where: 'the URL' });
-    texts.push(...leafTexts(queryOf(url)).map((t) => ({ ...t, url: true as const })));
-    for (const text of bodyTexts(request.headers, persisted.postData)) texts.push(text);
+    const requestTexts = (u: string, body: string): ScanText[] => [
+      ...[u, ...pathSegments(u)].map((text) => ({ text, where: 'the URL' })),
+      ...leafTexts(queryOf(u)).map((t) => ({ ...t, url: true as const })),
+      ...bodyTexts(request.headers, body),
+    ];
+    const blanked = withoutPluginEventId(url, persisted.postData, request.headers, vendorsByRequest.get(request.id));
+    const rawTexts = requestTexts(url, persisted.postData);
+    // A loop, not a spread: a body of 130000 pairs overflows the stack.
+    for (const t of rawTexts) entry.stable.push(t);
+    for (const t of blanked.url === url && blanked.postData === persisted.postData ? rawTexts : requestTexts(blanked.url, blanked.postData)) entry.texts.push(t);
   }
   for (const hit of hits) {
     const entry = slot(hit.requestId, hit.stepId);
     entry.hitIds.push(hit.id);
-    for (const [key, value] of Object.entries(hit.params)) entry.texts.push({ text: `${key}=${value}`, where: guardFieldName(key) });
+    for (const [key, value] of Object.entries(hit.params)) {
+      const text = { text: `${key}=${value}`, where: guardFieldName(key) };
+      entry.stable.push(text);
+      entry.texts.push(isPluginEventIdField(hit.vendor, key, String(value)) ? { ...text, text: `${key}=` } : text);
+    }
   }
-  const stableFrom = (entries: Iterable<[string, { texts: ScanText[] }]>) =>
-    findStableHashes([...entries].flatMap(([requestId, entry]) => entry.texts.map(({ text }) => ({ requestId, text }))));
+  const stableFrom = (entries: Iterable<[string, { stable: ScanText[] }]>) =>
+    findStableHashes([...entries].flatMap(([requestId, entry]) => entry.stable.map(({ text }) => ({ requestId, text }))));
   // Request findings must not depend on pushes, so a push never changes the possibleRealData check or the exit code.
   const requestStable = stableFrom([...byRequest].filter(([, entry]) => !entry.push));
   const pushStable = stableFrom(byRequest);
