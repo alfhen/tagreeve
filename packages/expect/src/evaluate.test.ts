@@ -16,7 +16,7 @@ import {
   VENDOR_NAMES,
 } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
-import { decodeRequest } from '@tagreeve/decoders';
+import { decodeRequest, encodedQueryValues } from '@tagreeve/decoders';
 import { HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, findForeignData, placeHitsInEpochs, type EvalEpoch } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 import { README_SCENARIO } from './readme-scenario.ts';
@@ -1735,5 +1735,116 @@ describe('the event ID that the gateway plugin makes', () => {
     };
     expect(run(FORM).pass).toBe(true);
     expect(run(HEX).pass).toBe(false);
+  });
+});
+
+describe('the place of a value inside an encoded query parameter', () => {
+  const hash = (n: number) => hashEmail(`pw-inner-${n}@example.test`).hex;
+  const b64 = (text: string) => Buffer.from(text).toString('base64');
+  const GA = '/g/collect?v=2&tid=G-PWTEST0001&en=page_view';
+  const loader = (inner: string, extra = '', id = 'req_A') => {
+    const r = request({ id: id as Request['id'], url: `https://shop.example/path/pwloader?k1=${b64(inner)}${extra}`, resourceType: 'image' });
+    expect(encodedQueryValues(r.url)[0]).toMatchObject({ name: 'k1', kind: 'path' });
+    return r;
+  };
+  const direct = (n: number, id: string) => request({ id: id as Request['id'], url: `https://shop.example/g/collect?v=2&tid=G-PWTEST0001&en=page_view&uid=${hash(n)}`, resourceType: 'image' });
+  const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
+  const run = { type: 'run', id: runId, site: 'https://shop.example', identity } as unknown as Run;
+  const message = (records: unknown[]) => find(evaluate([run, ...records] as never, parseScenario('start: /'), { identity })).message;
+
+  test('a hash in the inner field uid is named uid and not k1', () => {
+    const r = loader(`${GA}&uid=${hash(1)}`);
+    expect(Buffer.from(r.url.split('k1=')[1]!, 'base64').toString()).toContain(`uid=${hash(1)}`);
+    const [f] = findForeignData([r], [], identity);
+    expect(f!.places).toEqual(['uid']);
+    expect(f!.detail).toContain('carries 1 hash value(s)');
+    expect(f!.detail).toContain('in uid at shop.example');
+    expect(f!.detail).not.toContain(hash(1));
+    expect(f!.detail).not.toContain('/g/collect');
+  });
+
+  test('loader and direct requests group under uid, and a repeated hash gives no finding', () => {
+    const many = [1, 2, 3, 4].map((n) => loader(`${GA}&uid=${hash(n)}`, '', `req_L${n}`));
+    const records = [...many, ...[5, 6, 7, 8].map((n) => direct(n, `req_D${n}`))];
+    const text = message(records);
+    expect(text).toContain('uid at shop.example x8');
+    expect(text).not.toContain('k1');
+    const same = [1, 2, 3, 4].map((n) => loader(`${GA}&uid=${hash(1)}`, '', `req_L${n}`));
+    const sameDirect = [5, 6, 7, 8].map((n) => direct(1, `req_D${n}`));
+    expect(find(evaluate([run, ...same, ...sameDirect] as never, parseScenario('start: /'), { identity })).pass).toBe(true);
+  });
+
+  test('a hash in an item of an encoded meta-sgtm payload is named by its JSON path', () => {
+    const json = JSON.stringify({ event_name: 'view_content', event_id: 'evt-1', meta_data: { pixel_id: '100000000000001' }, items: [{ item_id: hash(1) }] });
+    const r = request({ id: 'req_A' as Request['id'], url: `https://shop.example/path/s?a=${b64(json)}`, resourceType: 'image' });
+    expect(decodeRequest(r, () => newId('hit')).map((h) => h.vendor)).toContain('meta-sgtm');
+    expect(encodedQueryValues(r.url)[0]).toMatchObject({ name: 'a', kind: 'json' });
+    expect(Buffer.from(r.url.split('a=')[1]!, 'base64').toString()).toContain(hash(1));
+    const [f] = findForeignData([r], [], identity);
+    expect(f!.places).toEqual(['items[].item_id']);
+    expect(f!.detail).toContain('carries 1 hash value(s)');
+    expect(f!.detail).not.toContain(hash(1));
+  });
+
+  test('a value in the path part keeps the outer key, and the inner field has its own name', () => {
+    const [f] = findForeignData([loader(`/g/${hash(1)}/collect?v=2&uid=${hash(2)}`)], [], identity);
+    expect(f!.places).toEqual(['k1', 'uid']);
+    expect(f!.detail).toContain('carries 2 hash value(s)');
+  });
+
+  test('a value-like inner name prints as (other)', () => {
+    const [f] = findForeignData([loader(`${GA}&5551234567=${hash(1)}`)], [], identity);
+    expect(f!.places).toEqual(['(other)']);
+    expect(f!.detail).not.toContain('5551234567');
+    expect(f!.detail).not.toContain(hash(1));
+  });
+
+  test('a value in an encoded and a plain parameter names both fields and counts once', () => {
+    const [f] = findForeignData([loader(`${GA}&uid=${hash(1)}`, `&hx=${hash(1)}`)], [], identity);
+    expect(f!.places).toEqual(['hx', 'uid']);
+    expect(f!.detail).toContain('carries 1 hash value(s)');
+  });
+
+  test('the outer key stays when the decoded text is neither a path nor JSON', () => {
+    const r = request({ id: 'req_A' as Request['id'], url: `https://shop.example/path/pwloader?k1=${b64(`uid=${hash(1)}`)}` });
+    expect(encodedQueryValues(r.url)).toEqual([]);
+    expect(findForeignData([r], [], identity)[0]!.places).toEqual(['k1']);
+    expect(findForeignData([loader(`/g/${hash(1)}/collect?v=2`)], [], identity)[0]!.places).toEqual(['k1']);
+  });
+
+  test('a hit parameter name keeps its place over the inner field', () => {
+    const r = loader(`${GA}&ep.hx=${hash(1)}`);
+    const hits = decodeRequest(r, () => newId('hit'));
+    expect(hits.find((h) => h.vendor === 'ga4')!.params.hx).toBe(hash(1));
+    expect(findForeignData([r], hits, identity)[0]!.places).toEqual(['hx']);
+  });
+
+  test('the inner fields find nothing on their own', () => {
+    const json = (o: unknown) => request({ id: 'req_A' as Request['id'], url: `https://shop.example/path/s?a=${b64(JSON.stringify(o))}`, resourceType: 'image' });
+    const checked = (r: Request, text: string) => {
+      expect(encodedQueryValues(r.url)[0]!.kind).toBe('json');
+      expect(encodedQueryValues(r.url)[0]!.text).toContain(text);
+      return findForeignData([r], [], identity);
+    };
+    expect(checked(json({ user: `u_${identity.email}` }), identity.email)).toEqual([]);
+    expect(checked(json({ user: 'u_pw-other@example.test' }), 'pw-other@example.test')).toHaveLength(1);
+    expect(checked(json({ note: '\t+15551234567' }), '\\t+15551234567')).toEqual([]);
+    expect(checked(json({ note: ' +15551234567' }), ' +15551234567')).toHaveLength(1);
+    const nl = checked(json({ note: '\npw-other@example.test' }), 'pw-other@example.test');
+    expect(nl).toHaveLength(1);
+    expect(nl[0]!.detail).toContain('carries 1 email value(s)');
+    const own = loader(`${GA}&uid=${hashEmail(identity.email).hex}`);
+    expect(findForeignData([own], [], identity)).toEqual([]);
+    expect(findForeignData([loader(`${GA}&uid=${hash(1)}`)], [], identity)).toHaveLength(1);
+  });
+
+  test('on the accept demo record, the check passes and the added loader request gives uid at shop.example x1', async () => {
+    const records = await readRun(fileURLToPath(new URL('../../../site/demo/accept.jsonl', import.meta.url)));
+    const flat = [records.run, ...records.steps, ...records.requests, ...records.hits, ...records.consentEpochs];
+    const check = (extra: Request[]) => find(evaluate([...flat, ...extra] as never, parseScenario('start: /'), { identity }));
+    expect(check([]).pass).toBe(true);
+    const added = check([loader(`${GA}&uid=${hash(1)}`)]);
+    expect(added.pass).toBe(false);
+    expect(added.message).toContain('uid at shop.example x1');
   });
 });
