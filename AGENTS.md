@@ -52,7 +52,7 @@ An issue with no plan can go through as a quick fix. An agent reads the issue, t
 Every PR goes through the same steps. A second agent, never the builder, runs the review in step 2, so no agent checks its own work.
 
 1. **Build.** One agent builds the plan entry on its branch. It adds the unit tests and the e2e test named in the Acceptance line. For each new test, it breaks the behavior the test covers, sees the test fail, and restores the code. It runs `pnpm lint`, `pnpm typecheck`, `pnpm test` and the e2e tests the entry touches, and keeps fixing until they pass. It updates every doc the change makes wrong or incomplete: `README.md`, `docs/` and the docs site in `site/`. It keeps the branch local until the review passes.
-2. **Review.** A second agent, on a model from a different provider than the builder's, reviews the committed change against the plan entry, `docs/design.md` and `docs/goals.md`. It looks for bugs, spec drift, privacy and security problems, scope creep, broken rules, and tests that pass for the wrong reason. It ranks each finding as blocker, major or minor. Every change gets this review, because `.infinitary/settings.json` sets `rigor` to `reviewed`.
+2. **Review.** A second agent, on a model from a different provider than the builder's when one is available, reviews the committed change against the plan entry, `docs/design.md` and `docs/goals.md`. It looks for bugs, spec drift, privacy and security problems, scope creep, broken rules, and tests that pass for the wrong reason. It ranks each finding as blocker, major or minor. Every change gets this review, because `.infinitary/settings.json` sets `rigor` to `reviewed`.
 3. **Fix.** If there is a blocker or a major, the builder fixes it on the same branch, adding commits and never force-pushing. If the builder thinks a finding is wrong, it says why, with evidence. Then step 2 runs again on the new head. The loop stops when there are no blockers or majors, or after four rounds, when the maintainer decides. Blockers or majors on the same theme in two rounds also stop the PR for the maintainer.
 4. **Open.** Once the review passes, the builder pushes the branch and opens the PR.
 5. **Check.** CI's `check`, `e2e` and `package` jobs must pass on the head commit. A fix made for a failing job goes through step 2 again.
@@ -68,7 +68,7 @@ PR bodies put each `Closes #N` on its own line. GitHub closes only the first iss
 
 ## Fixing review-minor issues
 
-Open `review-minor` issues are fixed in batches between plan waves. An agent groups them into batches by the files they touch, so the batches can run in parallel. The maintainer approves each batch in a plan. Each batch is one PR and goes through the same steps as above. A batch that can't fully fix an issue leaves it open with a comment saying what is left.
+Open `review-minor` issues are fixed in batches between plan waves. An agent groups them into batches by the files they touch, so the batches can run in parallel. The maintainer approves each batch in a plan. Each batch is one PR and goes through the same steps as above. A batch that can't fully fix an issue leaves it open with a comment saying what is left. Minor findings never block a PR, and they are not filed as issues.
 
 ## Releasing
 
