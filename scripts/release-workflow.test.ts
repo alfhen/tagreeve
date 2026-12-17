@@ -435,10 +435,11 @@ export function releaseProblems(source: string, readLocal: (rel: string) => stri
     "github.event.workflow_run.conclusion == 'success'",
     "github.event.workflow_run.event == 'push'",
     'github.event.workflow_run.head_repository.full_name == github.repository',
+    'github.event.workflow_run.head_sha == github.sha',
   ]) {
     if (!planCondition.includes(needed)) problems.push(`plan job if does not require ${needed}`);
   }
-  if (/\bgithub\.(sha|event\.before)\b/.test(source)) problems.push('uses github.sha or github.event.before, not the ci run head_sha');
+  if (/\bgithub\.(sha|event\.before)\b/.test(source.replace('github.event.workflow_run.head_sha == github.sha', ''))) problems.push('uses github.sha or github.event.before, not the ci run head_sha');
   for (const name of ['plan', 'tag', 'verify']) {
     const checkout = (wf.jobs[name]?.steps ?? []).find((step) => step.uses?.startsWith('actions/checkout@'));
     if (checkout?.with?.ref !== '${{ github.event.workflow_run.head_sha }}') problems.push(`job ${name} does not check out the ci run head_sha`);
@@ -567,7 +568,7 @@ describe('release workflow', () => {
     expect(Object.keys(release.on)).toEqual(['workflow_run']);
     expect(release.on.workflow_run).toEqual({ workflows: ['ci'], types: ['completed'], branches: ['main'] });
     expect(String(release.jobs.plan!.if).replace(/\s+/g, ' ')).toBe(
-      "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository",
+      "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha == github.sha",
     );
   });
 
@@ -614,6 +615,7 @@ describe('release workflow', () => {
     ['a trigger on every ci conclusion', (t) => t.replace("      github.event.workflow_run.conclusion == 'success' &&\n", '')],
     ['a pull request run of ci', (t) => t.replace("      github.event.workflow_run.event == 'push' &&\n", '')],
     ['a fork run of ci', (t) => t.replace(" &&\n      github.event.workflow_run.head_repository.full_name == github.repository", '')],
+    ['a ci run on an older commit than main', (t) => t.replace(" &&\n      github.event.workflow_run.head_sha == github.sha", '')],
     ['github.sha in the tag job', (t) => t.replace('--at "$SHA"', '--at ${{ github.sha }}')],
     ['the verify checkout at main', (t) => t.replace('        with:\n          ref: ${{ github.event.workflow_run.head_sha }}\n          persist-credentials: false\n      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: 22\n      - name: Check the dist-tag', '        with:\n          persist-credentials: false\n      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: 22\n      - name: Check the dist-tag')],
     ['the plan checkout at main', (t) => t.replace('          ref: ${{ github.event.workflow_run.head_sha }}\n          fetch-depth: 0\n          persist-credentials: false\n      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: 22\n      - name: Decide', '          fetch-depth: 0\n          persist-credentials: false\n      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: 22\n      - name: Decide')],
@@ -661,6 +663,7 @@ describe('release workflow', () => {
     'a trigger on every ci conclusion': "plan job if does not require github.event.workflow_run.conclusion == 'success'",
     'a pull request run of ci': "plan job if does not require github.event.workflow_run.event == 'push'",
     'a fork run of ci': 'plan job if does not require github.event.workflow_run.head_repository',
+    'a ci run on an older commit than main': 'plan job if does not require github.event.workflow_run.head_sha == github.sha',
     'github.sha in the tag job': 'uses github.sha',
     'the verify checkout at main': 'job verify does not check out the ci run head_sha',
     'the plan checkout at main': 'job plan does not check out the ci run head_sha',
