@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import {
   createIdentity,
   hashEmail,
   hashPhone,
   newId,
+  readRun,
   type ConsentState,
   type DataLayerEvent,
   type Flag,
@@ -1558,4 +1560,149 @@ test('findForeignData reports host, places and first party, and first party only
   expect(bare).toMatchObject({ host: 'www.shop.example', places: ['the URL'], firstParty: false });
   const [scoped] = findForeignData([r], [], identity, [], { siteHost: 'www.shop.example' });
   expect(scoped!.firstParty).toBe(true);
+});
+
+describe('the event ID that the gateway plugin makes', () => {
+  const HEX = hashEmail('pw-hex.user@example.test').hex;
+  const FORM = `ob3_plugin-set_${HEX}`;
+  const PIXEL = 'https://www.facebook.com/tr/';
+  const GATEWAY = 'https://gateway.example/events';
+  const FOREIGN = hashEmail('pw-other.user@example.test').hex;
+  const MULTIPART = { 'content-type': 'multipart/form-data; boundary=XB' };
+  const multipart = (fields: Record<string, string>) => `${Object.entries(fields).map(([k, v]) => `--XB\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join('')}--XB--\r\n`;
+  const BASE = 'id=100000000000001&ev=PageView';
+  const gatewayBody = (eventId: string, extra: Record<string, unknown> = {}) => JSON.stringify({ 'fb.pixel_id': '100000000000001', event_name: 'PageView', event_id: eventId, ...extra });
+
+  function scan(over: Partial<Request>, vendor?: string, id = 'req_A') {
+    const r = request({ id: id as Request['id'], resourceType: 'image', ...over });
+    const hits = decodeRequest(r, () => newId('hit'));
+    if (vendor) for (const h of hits) h.vendor = vendor;
+    return { r, hits, found: findForeignData([r], hits, identity) };
+  }
+  const cases = (value: string): { name: string; over: Partial<Request>; vendor: string; field: string }[] => [
+    { name: 'query', over: { url: `${PIXEL}?${BASE}&eid=${value}` }, vendor: 'meta', field: 'eid' },
+    { name: 'urlencoded body', over: { method: 'POST', url: PIXEL, postData: `${BASE}&eid=${value}` }, vendor: 'meta', field: 'eid' },
+    { name: 'multipart body', over: { method: 'POST', url: PIXEL, headers: MULTIPART, postData: multipart({ id: '100000000000001', ev: 'PageView', eid: value }) }, vendor: 'meta', field: 'eid' },
+    { name: 'gateway body', over: { method: 'POST', url: GATEWAY, headers: { 'content-type': 'application/json' }, postData: gatewayBody(value) }, vendor: 'meta-gateway', field: 'event_id' },
+  ];
+  const holds = (r: Request, text: string) => expect(`${r.url}\n${r.postData ?? ''}`).toContain(text);
+
+  test.each(['lower', 'upper'])('the form in %s case gives no finding, in a request, in a stored-flag-free record and in a buildFlags-free scan', (letterCase) => {
+    const value = letterCase === 'lower' ? FORM : FORM.toUpperCase();
+    for (const c of cases(value)) {
+      const { r, hits, found } = scan(c.over);
+      holds(r, value);
+      expect(hits.map((h) => h.vendor), c.name).toContain(c.vendor);
+      expect(found, c.name).toEqual([]);
+      const results = evaluate([r, ...hits], parseScenario('start: /'), { identity });
+      expect(results.find((x) => x.expectation === 'builtin: possibleRealData')!.pass, c.name).toBe(true);
+    }
+  });
+
+  test('a finding for another value in the request keeps the text it has with an ordinary event ID', () => {
+    const others: Record<string, string> = { query: `hx=${FOREIGN}`, 'urlencoded body': `hx=${FOREIGN}`, 'multipart body': '', 'gateway body': '' };
+    for (const c of cases(FORM)) {
+      const withOther = { ...c.over };
+      if (c.name === 'query') withOther.url = `${c.over.url}&${others[c.name]}`;
+      else if (c.name === 'urlencoded body') withOther.postData = `${c.over.postData}&${others[c.name]}`;
+      else if (c.name === 'multipart body') withOther.postData = multipart({ id: '100000000000001', ev: 'PageView', eid: FORM, hx: FOREIGN });
+      else withOther.postData = gatewayBody(FORM, { hx: FOREIGN });
+      const { r, found } = scan(withOther);
+      holds(r, FORM);
+      holds(r, FOREIGN);
+      const plain = JSON.stringify(withOther).split(FORM).join('evt-1');
+      const control = scan(JSON.parse(plain) as Partial<Request>);
+      expect(found, c.name).toHaveLength(1);
+      expect(found[0]!.places, c.name).toEqual(['hx']);
+      expect(found[0]!.detail, c.name).toContain('carries 1 ');
+      expect(found[0]!.detail).toBe(control.found[0]!.detail);
+      expect(found[0]!.places).toEqual(control.found[0]!.places);
+    }
+  });
+
+  test('the form with the hash in the same request: hex, the form again, and an email text', () => {
+    const check = (over: Partial<Request>, places: string[], vendor = 'meta') => {
+      const { r, hits, found } = scan(over);
+      holds(r, FORM);
+      expect(hits.map((h) => h.vendor)).toContain(vendor);
+      expect(found).toHaveLength(1);
+      expect(found[0]!.places).toEqual(places);
+      expect(found[0]!.detail).toContain('carries 1 ');
+      // Only the first copy: the event ID comes first in these requests.
+      const control = scan(JSON.parse(JSON.stringify(over).replace(FORM, 'evt-1')) as Partial<Request>);
+      expect(found[0]!.detail).toBe(control.found[0]!.detail);
+    };
+    check({ url: `${PIXEL}?${BASE}&eid=${FORM}&hx=${HEX}` }, ['hx']);
+    check({ url: `${PIXEL}?${BASE}&eid=${FORM}&hx=${FORM}` }, ['hx']);
+    check({ url: `${PIXEL}?${BASE}&eid=${FORM}&ud[em]=${FOREIGN}` }, ['hashedEmail']);
+    check({ method: 'POST', url: GATEWAY, headers: { 'content-type': 'application/json' }, postData: gatewayBody(FORM, { hx: HEX }) }, ['hx'], 'meta-gateway');
+    check({ method: 'POST', url: GATEWAY, headers: { 'content-type': 'application/json' }, postData: gatewayBody(FORM, { hx: FORM }) }, ['hx'], 'meta-gateway');
+    const email = 'pw-other.user@example.test';
+    const q = `${PIXEL}?${BASE}&eid=${FORM}&q=Order%20${email}`;
+    holds(scan({ url: q }).r, email);
+    check({ url: q }, ['q']);
+    expect(scan({ url: q }).found[0]!.detail).toContain('carries 1 email value(s)');
+  });
+
+  test('the form still gives a finding for another vendor, a nested or misnamed field', () => {
+    const expectOne = (over: Partial<Request>, vendor: string | undefined, hitVendor: string, field: string) => {
+      const { r, hits, found } = scan(over, vendor);
+      holds(r, FORM);
+      expect(hits.map((h) => h.vendor)).toContain(hitVendor);
+      expect(found, `${hitVendor} ${field}`).toHaveLength(1);
+      expect(found[0]!.places).toEqual([field]);
+    };
+    const query = { url: `${PIXEL}?${BASE}&eid=${FORM}` };
+    for (const v of ['tiktok', 'meta-sgtm', 'meta-capi']) expectOne(query, v, v, 'eid');
+    const gw = { method: 'POST', url: GATEWAY, headers: { 'content-type': 'application/json' }, postData: gatewayBody(FORM) };
+    for (const v of ['sgtm', 'meta-sgtm', 'meta-capi']) expectOne(gw, v, v, 'event_id');
+    const nested = { ...gw, postData: JSON.stringify({ 'fb.pixel_id': '100000000000001', event_name: 'PageView', x: { event_id: FORM } }) };
+    expectOne(nested, undefined, 'meta-gateway', 'x.event_id');
+    expectOne({ url: `${PIXEL}?${BASE}&event_id=${FORM}` }, undefined, 'meta', 'event_id');
+    expectOne({ ...gw, postData: JSON.stringify({ 'fb.pixel_id': '100000000000001', event_name: 'PageView', event_id: 'evt-1', eid: FORM }) }, undefined, 'meta-gateway', 'eid');
+  });
+
+  test('two requests with the form and the same hex under external_id both give a finding', () => {
+    const mk = (id: string, eid: string) => scan({ url: `${PIXEL}?${BASE}&eid=${eid}&ud[external_id]=${HEX}` }, undefined, id);
+    const pair = (eid: string) => [mk('req_A', eid), mk('req_B', eid)];
+    const [a, b] = pair(FORM);
+    for (const x of [a!, b!]) {
+      holds(x.r, FORM);
+      holds(x.r, `external_id]=${HEX}`);
+      expect(x.hits.map((h) => h.vendor)).toContain('meta');
+    }
+    const found = findForeignData([a!.r, b!.r], [...a!.hits, ...b!.hits], identity);
+    expect(found.map((f) => f.requestId).sort()).toEqual(['req_A', 'req_B']);
+    for (const f of found) expect(f.places).toContain('external_id');
+    const [ca, cb] = pair('evt-1');
+    expect(findForeignData([ca!.r, cb!.r], [...ca!.hits, ...cb!.hits], identity)).toEqual([]);
+  });
+
+  test('a value that is not exactly the form still gives a finding', () => {
+    for (const value of [HEX, `${FORM}x`, `x%20${FORM}`]) {
+      const q = scan({ url: `${PIXEL}?${BASE}&eid=${value}` });
+      expect(q.hits.find((h) => h.vendor === 'meta')!.params.eid).toBe(decodeURIComponent(value));
+      expect(q.found, value).toHaveLength(1);
+      expect(q.found[0]!.places).toEqual(['eid']);
+      const g = scan({ method: 'POST', url: GATEWAY, headers: { 'content-type': 'application/json' }, postData: gatewayBody(decodeURIComponent(value)) });
+      expect(g.hits.find((h) => h.vendor === 'meta-gateway')!.params.event_id).toBe(decodeURIComponent(value));
+      expect(g.found, value).toHaveLength(1);
+      expect(g.found[0]!.places).toEqual(['event_id']);
+    }
+  });
+
+  test('on the accept demo record, the form passes and a bare hex in the same two places fails', async () => {
+    const records = await readRun(fileURLToPath(new URL('../../../site/demo/accept.jsonl', import.meta.url)));
+    const first = records.hits.find((h) => h.vendor === 'meta')!;
+    const run = (value: string) => {
+      const added = request({ id: first.requestId, url: `${PIXEL}?id=100000000000001&ev=PageView&eid=${value}`, stepId: first.stepId, resourceType: 'image' });
+      const hit = { ...first, params: { ...first.params, eid: value } };
+      const hits = records.hits.map((h) => (h === first ? hit : h));
+      const flat = [records.run, ...records.steps, ...records.requests, added, ...hits, ...records.consentEpochs];
+      expect(JSON.stringify(flat)).toContain(`eid=${value}`);
+      return evaluate(flat as never, parseScenario('start: /'), { identity }).find((x) => x.expectation === 'builtin: possibleRealData')!;
+    };
+    expect(run(FORM).pass).toBe(true);
+    expect(run(HEX).pass).toBe(false);
+  });
 });
