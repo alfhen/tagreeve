@@ -255,15 +255,14 @@ describe('personal fields', () => {
   };
   const HEX = 'a'.repeat(32) + 'b'.repeat(32);
   const payloadText = (extra: Record<string, unknown>) => JSON.stringify({ ...PAYLOAD, ...extra });
-  const oneHit = (r: Request, text: string) => {
-    expect(text.length).toBeGreaterThan(0);
+  const oneHit = (r: Request) => {
     const hits = sgtmHits(r);
     expect(hits).toHaveLength(1);
     return hits[0]!;
   };
   const viaPayload = (extra: Record<string, unknown>) => {
     const text = payloadText(extra);
-    return { text, hit: oneHit(req(at('/s', enc(text))), text) };
+    return { text, hit: oneHit(req(at('/s', enc(text)))) };
   };
 
   test('six raw top-level strings are listed by name and hold no value', () => {
@@ -283,35 +282,42 @@ describe('personal fields', () => {
     ['an object', { a: 'pwvalue-inner' }],
   ])('a raw phone counts and email as %s does not', (_n, bad) => {
     const { text, hit } = viaPayload({ phone: 'pwvalue-telephone', email: bad });
-    expect(text).toContain('pwvalue-telephone');
-    expect(text).toContain(JSON.stringify(bad));
+    const sent = JSON.parse(text) as Record<string, unknown>;
+    expect(sent.phone).toBe('pwvalue-telephone');
+    expect(sent.email).toEqual(bad);
     expect(hit.idFields).toEqual(['phone']);
   });
 
   test('a raw email that is nested, in a query parameter, in a POST body or under another name is not listed', () => {
     const base = enc(payloadText({ phone: 'pwvalue-telephone' }));
-    const cases: [string, Request, string][] = [
-      ['nested', req(at('/s', enc(payloadText({ phone: 'pwvalue-telephone', customer: { email: 'pwvalue-mailbox' } })))), 'pwvalue-mailbox'],
-      ['query', req(`${at('/s', base)}&email=pwvalue-mailbox`), 'email=pwvalue-mailbox'],
-      ['body', req(at('/s', base), { method: 'POST', postData: 'email=pwvalue-mailbox' }), 'email=pwvalue-mailbox'],
-      ['other name', req(at('/s', enc(payloadText({ phone: 'pwvalue-telephone', city: 'pwvalue-town' })))), 'pwvalue-town'],
-    ];
-    for (const [, r, held] of cases) {
-      expect(decodeURIComponent(r.url) + (r.postData ?? '') + Buffer.from(new URL(r.url).searchParams.get('a')!, 'base64').toString()).toContain(held);
-      expect(oneHit(r, held).idFields).toEqual(['phone']);
-    }
+    const payloadOf = (r: Request) => JSON.parse(Buffer.from(new URL(r.url).searchParams.get('a')!, 'base64').toString()) as Record<string, unknown> & { customer?: { email?: unknown } };
+    const nested = req(at('/s', enc(payloadText({ phone: 'pwvalue-telephone', customer: { email: 'pwvalue-mailbox' } }))));
+    const query = req(`${at('/s', base)}&email=pwvalue-mailbox`);
+    const body = req(at('/s', base), { method: 'POST', postData: 'email=pwvalue-mailbox' });
+    const other = req(at('/s', enc(payloadText({ phone: 'pwvalue-telephone', city: 'pwvalue-town' }))));
+    expect(payloadOf(nested).customer?.email).toBe('pwvalue-mailbox');
+    expect(payloadOf(nested).email).toBeUndefined();
+    expect(new URL(query.url).searchParams.get('email')).toBe('pwvalue-mailbox');
+    expect(payloadOf(query).email).toBeUndefined();
+    expect(new URLSearchParams(body.postData!).get('email')).toBe('pwvalue-mailbox');
+    expect(payloadOf(body).email).toBeUndefined();
+    expect(payloadOf(other).city).toBe('pwvalue-town');
+    for (const r of [nested, query, body, other]) expect(payloadOf(r).phone).toBe('pwvalue-telephone');
+    for (const r of [nested, query, body, other]) expect(oneHit(r).idFields).toEqual(['phone']);
     expect(viaPayload({ phone: 'pwvalue-telephone', email: 'pwvalue-mailbox' }).hit.idFields).toEqual(['email', 'phone']);
   });
 
   test.each([false, null, '', '  ', 12345, { a: 'x' }])('all six set to %j list nothing', (bad) => {
-    const { hit } = viaPayload(Object.fromEntries(SIX.map((n) => [n, bad])));
+    const { text, hit } = viaPayload(Object.fromEntries(SIX.map((n) => [n, bad])));
+    const sent = JSON.parse(text) as Record<string, unknown>;
+    for (const n of SIX) expect(sent[n]).toEqual(bad);
     expect(hit.idFields).toEqual([]);
   });
 
   test('64 hex characters stay listed by name in a query parameter, a POST body and a nested field', () => {
     const base = enc(payloadText({}));
-    expect(oneHit(req(`${at('/s', base)}&email=${HEX}`), HEX).idFields).toEqual(['email']);
-    expect(oneHit(req(at('/s', base), { method: 'POST', postData: `email=${HEX}` }), HEX).idFields).toEqual(['email']);
+    expect(oneHit(req(`${at('/s', base)}&email=${HEX}`)).idFields).toEqual(['email']);
+    expect(oneHit(req(at('/s', base), { method: 'POST', postData: `email=${HEX}` })).idFields).toEqual(['email']);
     expect(viaPayload({ customer: { email: HEX } }).hit.idFields).toEqual(['customer.email']);
   });
 });
