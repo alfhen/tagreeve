@@ -1,0 +1,7 @@
+start: /meta-sgtm
+steps:
+  - wait: 2s
+expect:
+  must:
+    - { vendor: meta-sgtm, count: 2 }
+options: { seed: 1, network: stub, serverHosts: [127.0.0.1/pwpath], allowUnknownDestination: true }

@@ -210,3 +210,20 @@ describe('a gateway request', () => {
     expect(clickIdsOf(r)).toHaveLength(decodeRequest(r).length);
   });
 });
+
+describe('meta-sgtm', () => {
+  const payload = { event_name: 'PageView', event_id: 'evt-12345678', meta_data: { pixel_id: '100000000000001', _fbp: FBP1, _fbc: FBC1 } };
+  const url = `https://shop.example/s?a=${encodeURIComponent(b64(JSON.stringify(payload)))}`;
+
+  test('gives the fbp and fbc of the payload and lines up with decode', () => {
+    const r = req(url);
+    expect(clickIdsOf(r)).toEqual([{ fbp: FBP1, fbc: FBC1 }]);
+    expect(decodeRequest(r, undefined, []).map((h) => h.vendor)).toEqual(['meta-sgtm']);
+  });
+
+  test('an empty fbp gives no fbp', () => {
+    const empty = { ...payload, meta_data: { ...payload.meta_data, _fbp: '' } };
+    expect(empty.meta_data._fbp).toBe('');
+    expect(clickIdsOf(req(`https://shop.example/s?a=${encodeURIComponent(b64(JSON.stringify(empty)))}`))).toEqual([{ fbp: undefined, fbc: FBC1 }]);
+  });
+});

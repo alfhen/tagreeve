@@ -133,6 +133,7 @@ const pages: Record<string, string> = {
   '/vendor-blocked-hit': 'vendor-blocked-hit.html',
   '/loader-prefix': 'loader-prefix.html',
   '/server-host-path': 'server-host-path.html',
+  '/meta-sgtm': 'meta-sgtm.html',
 };
 
 const containerPixelPath = '/web-pixels@0.0.0-fixture/sandbox/container/';

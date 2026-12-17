@@ -1,5 +1,5 @@
 import type { Hit, Request } from '@tagreeve/core';
-import { decodeBase64Text } from './base64.ts';
+import { DECODED_PATH, decodeBase64Text } from './base64.ts';
 import { directDecoders } from './direct-decoders.ts';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 
@@ -20,7 +20,7 @@ export function unwrapStapeLoader(req: Request): Request | undefined {
   const real: string[] = [];
   for (const [, value] of url.searchParams) {
     const decoded = decodeBase64Text(value);
-    if (decoded && /^\/[^/\s\\][\x21-\x7e]*$/.test(decoded)) real.push(decoded);
+    if (decoded && DECODED_PATH.test(decoded)) real.push(decoded);
   }
   if (real.length !== 1) return undefined;
   try {

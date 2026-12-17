@@ -71,6 +71,7 @@ test.each([
   [[{ vendor: ok.vendor, host: ok.host }], '"source"'],
   [[{ ...ok, vendor: 'meta' }], 'built-in decoder key'],
   [[{ ...ok, vendor: 'sgtm' }], 'built-in decoder key'],
+  [[{ ...ok, vendor: 'meta-sgtm' }], '"meta-sgtm" is a built-in decoder key'],
   [[{ ...ok, x: 1 }], 'unknown field "x"'],
 ])('rejects an invalid list %#', (json, message) => {
   expect(() => parseTrackerList(json)).toThrow(message);

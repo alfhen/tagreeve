@@ -29,6 +29,7 @@ const samples: Request[] = [
   req('https://api.pinterest.com/v5/ad_accounts/100000000000002/events', 'POST', JSON.stringify({ data: [{ event_name: 'add_to_cart' }] })),
   req('https://shop.example.com/data?v=2&event=page_view'),
   req('https://graph.facebook.com/v19.0/100000000000001/events', 'POST', JSON.stringify({ data: [{ event_name: 'Purchase' }] })),
+  req(`https://shop.example.com/s?a=${encodeURIComponent(Buffer.from(JSON.stringify({ event_name: 'PageView', event_id: 'pw-event-1', meta_data: { pixel_id: '100000000000001' } })).toString('base64'))}`),
   req('https://gw.example.com/events', 'POST', JSON.stringify({ event_name: 'PageView', 'fb.pixel_id': '100000000000001' })),
 ];
 

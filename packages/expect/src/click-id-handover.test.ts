@@ -14,7 +14,7 @@ const P_B = 'fb.1.1700000000.TEST-FBP-BBBB';
 const C_A = 'fb.1.1700000000.TEST-FBC-AAAA';
 const C_B = 'fb.1.1700000000.TEST-FBC-BBBB';
 
-type Kind = 'ga4' | 'ads' | 'meta' | 'capi' | 'gateway';
+type Kind = 'ga4' | 'ads' | 'meta' | 'capi' | 'gateway' | 'metaSgtm';
 
 interface Spec {
   kind?: Kind;
@@ -41,6 +41,9 @@ function build(spec: Spec, n: number): { hit: Hit; request: Request } {
     url = `https://www.googleadservices.com/pagead/conversion/000000001/?dl=${encodeURIComponent(page)}${spec.gclid ? `&gclid=${spec.gclid}` : ''}${spec.gcs ? `&gcs=${spec.gcs}` : ''}`;
   } else if (kind === 'meta') {
     url = `https://www.facebook.com/tr/?id=100000000000001&ev=PageView&dl=${encodeURIComponent(page)}${spec.fbp ? `&fbp=${spec.fbp}` : ''}${spec.fbc ? `&fbc=${spec.fbc}` : ''}`;
+  } else if (kind === 'metaSgtm') {
+    const payload = { event_name: 'PageView', event_id: 'evt-12345678', page_location: page, meta_data: { pixel_id: '100000000000001', _fbp: spec.fbp, _fbc: spec.fbc } };
+    url = `https://shop.test/s?a=${encodeURIComponent(Buffer.from(JSON.stringify(payload)).toString('base64'))}`;
   } else if (kind === 'gateway') {
     url = 'https://gw.example.com/events';
     method = 'POST';
@@ -380,5 +383,49 @@ describe('a gateway hit', () => {
     const { hits, result } = run([pixel(main, C_A), gatewayHit(sub, C_A)]);
     expect(hits[1]!.vendor).toBe('meta-gateway');
     expect(result?.pass).toBe(true);
+  });
+});
+
+describe('a meta-sgtm hit', () => {
+  const sgtmHit = (base: Spec, fbp: string, fbc: string): Spec => ({ ...base, kind: 'metaSgtm', fbp, fbc });
+  const pixel = (base: Spec, fbp: string, fbc: string): Spec => ({ ...base, kind: 'meta', fbp, fbc });
+  const decoded = (request: Request): Record<string, string> => (JSON.parse(Buffer.from(new URL(request.url).searchParams.get('a')!, 'base64').toString()) as { meta_data: Record<string, string> }).meta_data;
+
+  test('with the same fbp and fbc as a pixel hit passes', () => {
+    const { hits, result } = run([pixel(main, P_A, C_A), sgtmHit(sub, P_A, C_A)]);
+    expect(hits.map((h) => h.vendor)).toEqual(['meta', 'meta-sgtm']);
+    expect(result?.pass).toBe(true);
+  });
+
+  test('with only the fbc changed names fbc, and the evidence holds the hit', () => {
+    const { hits, requests, result } = run([pixel(main, P_A, C_A), sgtmHit(sub, P_A, C_B)]);
+    const meta = decoded([...requests.values()][1]!);
+    expect(meta._fbp).toBe(P_A);
+    expect(meta._fbc).toBe(C_B);
+    expect(result?.pass).toBe(false);
+    expect(result?.message).toContain('fbc differs');
+    expect(result?.message).not.toContain('fbp differs');
+    expect(result?.evidence).toContain(hits[1]!.id);
+  });
+
+  test('with only the fbp changed names fbp, and the evidence holds the hit', () => {
+    const { hits, requests, result } = run([pixel(main, P_A, C_A), sgtmHit(sub, P_B, C_A)]);
+    const meta = decoded([...requests.values()][1]!);
+    expect(meta._fbp).toBe(P_B);
+    expect(meta._fbc).toBe(C_A);
+    expect(result?.pass).toBe(false);
+    expect(result?.message).toContain('fbp differs');
+    expect(result?.message).not.toContain('fbc differs');
+    expect(result?.evidence).toContain(hits[1]!.id);
+  });
+
+  test('the same hit under the vendor sgtm is not compared', () => {
+    const { hits, requests, result } = run([pixel(main, P_A, C_A), sgtmHit(sub, P_A, C_B)]);
+    expect(result?.message).toContain('fbc differs');
+    const asSgtm = hits.map((h, i) => (i === 1 ? { ...h, vendor: 'sgtm' } : h));
+    expect(asSgtm[1]!.requestId).toBe(hits[1]!.requestId);
+    const other = clickIdHandover(asSgtm, requests);
+    expect(other?.message ?? '').not.toContain('fbc differs');
+    expect(other?.evidence ?? []).not.toContain(hits[1]!.id);
   });
 });

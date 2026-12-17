@@ -1390,6 +1390,37 @@ describe('meta-gateway body.only', () => {
   });
 });
 
+describe('meta-sgtm body.only', () => {
+  const ignored = ['user_agent', 'meta_data.ad_storage', 'meta_data.ad_user_data'];
+  const kept = ['event_id', 'event_name', 'meta_data.pixel_id', 'page_location'];
+  const sgtmHit = (vendor: string, fields: string[]) => hit({ vendor, event: 'PageView', fields, fieldsComplete: true } as Partial<Hit>);
+  const list = '[event_id, event_name, meta_data.pixel_id, page_location]';
+
+  test('ignores the user agent and the two storage fields on a meta-sgtm hit', () => {
+    const h = sgtmHit('meta-sgtm', [...kept, ...ignored]);
+    const r = rule(`expect:\n  must:\n    - { vendor: meta-sgtm, body.only: ${list} }`, [h]);
+    expect(r.pass).toBe(true);
+    const byEvent = rule(`expect:\n  must:\n    - { event: PageView, body.only: ${list} }`, [h]);
+    expect(byEvent.pass).toBe(true);
+  });
+
+  test('a field beyond the three is named', () => {
+    const h = sgtmHit('meta-sgtm', [...kept, ...ignored, 'page_referrer']);
+    const r = rule(`expect:\n  must:\n    - { vendor: meta-sgtm, body.only: ${list} }`, [h]);
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('page_referrer');
+    for (const name of ignored) expect(r.message).not.toContain(name);
+  });
+
+  test('does not ignore them on another vendor', () => {
+    const h = sgtmHit('meta-capi', [...kept, ...ignored]);
+    expect(h.hit.fields).toContain('user_agent');
+    const r = rule(`expect:\n  must:\n    - { event: PageView, body.only: ${list} }`, [h]);
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('user_agent');
+  });
+});
+
 describe('possibleRealData groups', () => {
   const sha = hashEmail('pw-other.user@example.test').hex;
   const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;

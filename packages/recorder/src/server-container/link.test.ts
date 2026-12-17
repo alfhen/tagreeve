@@ -815,3 +815,58 @@ describe('a meta-gateway hit', () => {
     expect(link([[gatewayReq, asMeta], [capiReq, capi]])[1]).toEqual({ hitId: asMeta.id, by: 'eventId', confidence: 'exact' });
   });
 });
+
+describe('a meta-sgtm hit', () => {
+  const sgtmReq = request('https://shop.example.invalid/s?a=eyJldmVudF9uYW1lIjoiSW5pdGlhdGVDaGVja291dCJ9', { t: 20 });
+  const checkoutReq = request('https://www.facebook.com/tr/?id=1&ev=InitiateCheckout&eid=evt-12345678', { t: 10 });
+  const checkout = hit(checkoutReq, 'meta', 'InitiateCheckout', 10, { eid: 'evt-12345678' });
+  const capiReq = serverRequest('https://graph.facebook.com/v21.0/1/events', { t: 50 });
+  const capi = hit(capiReq, 'meta-capi', 'InitiateCheckout', 50, { eventId: 'evt-12345678' });
+  const sgtmHit = (vendor: string) => hit(sgtmReq, vendor, 'InitiateCheckout', 20, { event_id: 'evt-12345678' });
+
+  test('does not take the exact link from the pixel hit', () => {
+    const web = sgtmHit('meta-sgtm');
+    expect(web.params.event_id).toBe(capi.params.eventId);
+    expect(web.event).toBe(checkout.event);
+    expect(link([[checkoutReq, checkout], [sgtmReq, web], [capiReq, capi]])[2]).toEqual({ hitId: checkout.id, by: 'eventId', confidence: 'exact' });
+  });
+
+  test('the same fixture under the vendor meta has no exact link and several event ID matches', () => {
+    const asMeta = sgtmHit('meta');
+    const out = linkServerHits({ hits: [checkout, asMeta, capi], requests: [checkoutReq, sgtmReq, capiReq], serverHosts: hosts, identity })[2]!;
+    expect(out.via?.confidence).not.toBe('exact');
+    expect(out.linkMiss?.eventId).toBe('several');
+  });
+
+  describe('between a GA4 hit and its server call', () => {
+    const browser = request('https://sgtm.example.invalid/g/collect?cid=pw-client-0001&en=Purchase', { t: 100 });
+    const call = serverRequest('https://www.google-analytics.com/g/collect?cid=pw-client-0001&en=Purchase', { t: 150 });
+    const between = request('https://sgtm.example.invalid/s?a=eyJldmVudF9uYW1lIjoiUHVyY2hhc2UifQ', { t: 120 });
+    const run = (vendor: string, event: string) =>
+      linkServerHits({
+        hits: [hit(browser, 'ga4', 'Purchase', 100), hit(between, vendor, event, 120), hit(call, 'ga4', 'Purchase', 150)],
+        requests: [browser, between, call],
+        serverHosts: hosts,
+        identity,
+        inFlight: new Map([[browser.id, { sentAt: 100, answeredAt: 200 }]]),
+      })[2]!;
+
+    test('without the extra request the link is exact', () => {
+      const out = linkServerHits({ hits: [hit(browser, 'ga4', 'Purchase', 100), hit(call, 'ga4', 'Purchase', 150)], requests: [browser, call], serverHosts: hosts, identity, inFlight: new Map([[browser.id, { sentAt: 100, answeredAt: 200 }]]) })[1]!;
+      expect(out.via).toMatchObject({ by: 'clientId', confidence: 'exact' });
+    });
+
+    test.each(['Purchase', 'PageView'])('a meta-sgtm request named %s keeps the link probable with concurrentRequest', (event) => {
+      expect(between.url).not.toContain('pw-client-0001');
+      const out = run('meta-sgtm', event);
+      expect(out.via).toMatchObject({ by: 'clientId', confidence: 'probable' });
+      expect(out.linkMiss?.clientId).toBe('concurrentRequest');
+    });
+
+    test('the same request under the vendor ga4 and another name leaves the link exact', () => {
+      const out = run('ga4', 'PageView');
+      expect(out.via).toMatchObject({ by: 'clientId', confidence: 'exact' });
+      expect(out.linkMiss).toBeUndefined();
+    });
+  });
+});

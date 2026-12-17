@@ -15,5 +15,6 @@ test('a key with no entry prints as the key', () => {
 
 test('a label is the name with the key in brackets, and lists sort by name', () => {
   expect(vendorLabel('sgtm')).toBe('server container (sgtm)');
+  expect(vendorLabel('meta-sgtm')).toBe('Meta event to the server container (meta-sgtm)');
   expect(['sgtm', 'meta', 'ga4', 'acme'].sort(byVendorName)).toEqual(['acme', 'ga4', 'meta', 'sgtm']);
 });

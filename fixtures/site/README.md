@@ -272,6 +272,7 @@ Two plain pages that load `assets/banner.js`. They need no network.
 | `/vendor-blocked-hit` | `?port=<port>` | Loads a script from `http://blocked.localhost:<port>/lib.js`. A test serves that script, which sends one pixel to its own host. With the port closed, the load fails with `net::ERR_CONNECTION_REFUSED` and no pixel is sent. | None. |
 | `/loader-prefix` | none | Loads neither `site.js` nor `banner.js`. POSTs three requests to `sgtmUrl` at `/pwpath/pwloader?k=<base64 of the real path and query>`, one after another. The real paths are a GA4 `/g/collect` hit, a `/data` hit (with `standin=data`, which the stand-in container answers with 202) and `/not-a-collection`. | None. |
 | `/server-host-path` | none | Loads neither `site.js` nor `banner.js`. POSTs a GA4 `purchase` hit to `sgtmUrl` at `/pwsgtm/g/collect` and sends a `GET` to `sgtmUrl` at `/other`. | None. |
+| `/meta-sgtm` | none | Loads neither `site.js` nor `banner.js`. Sends five image requests with fixture IDs: `/s?a=<base64 JSON>` on the shop origin and `/pwpath/s?a=<base64 JSON>` on `sgtmUrl`, each with the fake pixel `100000000000001`, an event ID, fake `_fbp` and `_fbc` values and `ad_storage` and `ad_user_data` as `true`; `/s?a=` with JSON that has no `meta_data`; `/s?q=shoes`; and a control request to `/pwcontrol` on `sgtmUrl`. | None. |
 
 ## Stand-in server container
 

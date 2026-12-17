@@ -1,0 +1,183 @@
+import { newId, type Request } from '@tagreeve/core';
+import { describe, expect, test } from 'vitest';
+import { clickIdsOf, decodeRequest, isCollectionEndpoint, PAGE_FIELDS, STAPE_LOADER_TRANSPORT, type TrackerEntry } from './index.ts';
+
+const PAYLOAD = {
+  event_name: 'InitiateCheckout',
+  event_id: 'evt-12345678',
+  event_time: 1_800_000_000,
+  page_location: 'https://shop.example/pw-page',
+  page_referrer: 'https://shop.example/',
+  user_agent: 'Mozilla/5.0 (fixture) >>>???',
+  meta_data: {
+    pixel_id: '100000000000001',
+    _fbp: 'fb.1.1700000000.TEST-FBP-AAAA',
+    _fbc: 'fb.1.1700000000.TEST-FBC-AAAA',
+    ad_storage: true,
+    ad_user_data: true,
+  },
+};
+
+const enc = (value: unknown, form: 'std' | 'url' | 'bare' = 'std'): string => {
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  const std = Buffer.from(text).toString('base64');
+  if (form === 'std') return std;
+  const urlSafe = std.replace(/\+/g, '-').replace(/\//g, '_');
+  return form === 'url' ? urlSafe : urlSafe.replace(/=+$/, '');
+};
+
+function req(url: string, over: Partial<Request> = {}): Request {
+  return {
+    type: 'request',
+    id: newId('request'),
+    runId: newId('run'),
+    stepId: null,
+    t: 1_800_000_000_000,
+    method: 'GET',
+    url,
+    resourceType: 'image',
+    frameUrl: 'https://shop.example/pw-page',
+    initiator: null,
+    headers: {},
+    postData: null,
+    outcome: 'stubbed',
+    ...over,
+  };
+}
+
+const at = (path: string, a: string) => `https://shop.example${path}?a=${encodeURIComponent(a)}`;
+const hitsOf = (r: Request) => decodeRequest(r, undefined, []);
+const sgtmHits = (r: Request) => hitsOf(r).filter((h) => h.vendor === 'meta-sgtm');
+const withMeta = (change: Record<string, unknown>) => ({ ...PAYLOAD, meta_data: { ...PAYLOAD.meta_data, ...change } });
+const without = (o: Record<string, unknown>, key: string): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+
+describe('a Meta web tag request to the server container', () => {
+  test.each(['/s', '/a/b/s'])('%s decodes to one hit and no tracker hit', (path) => {
+    const r = req(at(path, enc(PAYLOAD)));
+    const hits = hitsOf(r);
+    expect(hits).toHaveLength(1);
+    const hit = hits[0]!;
+    expect(hit.vendor).toBe('meta-sgtm');
+    expect(hit.event).toBe('InitiateCheckout');
+    expect(hit.params).toEqual({ pixel_id: '100000000000001', event_id: 'evt-12345678' });
+    expect(hit.ids).toEqual({ event_id: true, fbp: true, fbc: true });
+    expect(hit.page).toBe('https://shop.example/pw-page');
+    expect(hit.consent).toEqual({ ads: 'unknown', analytics: 'unknown', adUserData: 'unknown', adPersonalization: 'unknown', raw: {} });
+    expect(hit.fields).toEqual(
+      ['event_id', 'event_name', 'event_time', 'meta_data._fbc', 'meta_data._fbp', 'meta_data.ad_storage', 'meta_data.ad_user_data', 'meta_data.pixel_id', 'page_location', 'page_referrer', 'user_agent'].sort(),
+    );
+    expect(isCollectionEndpoint(r)).toBe(true);
+  });
+
+  test.each(['_fbp', '_fbc'])('without %s, or with it empty, the hit has no such id', (name) => {
+    const key = name.slice(1);
+    for (const payload of [withMeta({ [name]: undefined }), withMeta({ [name]: '' })]) {
+      const held = (payload.meta_data as Record<string, unknown>)[name];
+      expect(held === undefined || held === '').toBe(true);
+      const hits = sgtmHits(req(at('/s', enc(payload))));
+      expect(hits).toHaveLength(1);
+      expect(hits[0]!.ids[key]).toBeUndefined();
+      expect(hits[0]!.ids.event_id).toBe(true);
+    }
+  });
+
+  test('standard, url-safe and unpadded base64 give the same hit', () => {
+    const forms = (['std', 'url', 'bare'] as const).map((f) => enc(PAYLOAD, f));
+    expect(new Set(forms).size).toBe(3);
+    const hits = forms.map((a) => sgtmHits(req(at('/s', a)))[0]!);
+    for (const h of hits) expect({ ...h, id: '', requestId: '', runId: '' }).toEqual({ ...hits[0]!, id: '', requestId: '', runId: '' });
+    expect(hits[0]!.event).toBe('InitiateCheckout');
+  });
+
+  test('a POST matches too, and a custom loader URL gives the hit with the loader transport', () => {
+    expect(sgtmHits(req(at('/s', enc(PAYLOAD)), { method: 'POST', postData: 'x' }))).toHaveLength(1);
+    const loader = req(`https://sgtm.example.invalid/pwloader?k=${encodeURIComponent(enc(`/s?a=${encodeURIComponent(enc(PAYLOAD))}`))}`);
+    const hits = hitsOf(loader);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.vendor).toBe('meta-sgtm');
+    expect(hits[0]!.transport.endsWith(STAPE_LOADER_TRANSPORT)).toBe(true);
+  });
+
+  test('a parameter uid beside a is in fields and idFields', () => {
+    const r = req(`${at('/s', enc(PAYLOAD))}&uid=pw-user-0001`);
+    const hit = sgtmHits(r)[0]!;
+    expect(hit.fields).toContain('uid');
+    expect(hit.idFields).toContain('uid');
+    expect(hit.fields).not.toContain('a');
+  });
+
+  test.each(['123456', '12345678901234567890'])('a pixel_id of %s matches', (pixel) => {
+    expect(sgtmHits(req(at('/s', enc(withMeta({ pixel_id: pixel })))))).toHaveLength(1);
+  });
+
+  test('a tracker list entry for the host and path does not take the request', () => {
+    const entry: TrackerEntry = { vendor: 'pw-tracker', host: 'shop.example', paths: ['/s'], source: 'https://docs.example.com/a' };
+    const hits = decodeRequest(req(at('/s', enc(PAYLOAD))), undefined, [entry]);
+    expect(hits.map((h) => h.vendor)).toEqual(['meta-sgtm']);
+  });
+
+  test('the page and referrer fields', () => {
+    expect(PAGE_FIELDS['meta-sgtm'].page).toEqual(['page_location']);
+    expect(PAGE_FIELDS['meta-sgtm'].referrer).toEqual(['page_referrer']);
+  });
+
+  test('no value of the payload is in fields', () => {
+    const hit = sgtmHits(req(`${at('/s', enc(PAYLOAD))}&uid=pw-user-0001`))[0]!;
+    const text = JSON.stringify([hit.fields, hit.idFields]);
+    for (const value of ['evt-12345678', PAYLOAD.meta_data._fbp, PAYLOAD.meta_data._fbc, PAYLOAD.user_agent, PAYLOAD.page_location, 'pw-user-0001']) {
+      expect(text).not.toContain(value);
+    }
+  });
+
+  test('clickIdsOf gives the fbp and fbc of the payload', () => {
+    expect(clickIdsOf(req(at('/s', enc(PAYLOAD))))).toEqual([{ fbp: PAYLOAD.meta_data._fbp, fbc: PAYLOAD.meta_data._fbc }]);
+  });
+});
+
+describe('a request that only looks like it', () => {
+  const good = req(at('/s', enc(PAYLOAD)));
+
+  test('the matching request matches', () => {
+    expect(sgtmHits(good)).toHaveLength(1);
+  });
+
+  const cases: [string, string][] = [
+    ['a query that is not a', 'https://shop.example/s?q=shoes'],
+    ['no query', 'https://shop.example/s'],
+    ['a that is not base64', 'https://shop.example/s?a=not*base64!'],
+    ['base64 of plain text', at('/s', enc('just some text'))],
+    ['base64 of a JSON array', at('/s', enc([PAYLOAD]))],
+    ['base64 of cut JSON', at('/s', enc(JSON.stringify(PAYLOAD).slice(0, 60)))],
+    ['no event_name', at('/s', enc(without(PAYLOAD, 'event_name')))],
+    ['an empty event_name', at('/s', enc({ ...PAYLOAD, event_name: '' }))],
+    ['a numeric event_name', at('/s', enc({ ...PAYLOAD, event_name: 12345678 }))],
+    ['no event_id', at('/s', enc(without(PAYLOAD, 'event_id')))],
+    ['an empty event_id', at('/s', enc({ ...PAYLOAD, event_id: '' }))],
+    ['a numeric event_id', at('/s', enc({ ...PAYLOAD, event_id: 12345678 }))],
+    ['no meta_data', at('/s', enc(without(PAYLOAD, 'meta_data')))],
+    ['a numeric pixel_id', at('/s', enc(withMeta({ pixel_id: 100000000000001 })))],
+    ['a pixel_id with a letter', at('/s', enc(withMeta({ pixel_id: '10000000000000a' })))],
+    ['a pixel_id of 5 digits', at('/s', enc(withMeta({ pixel_id: '12345' })))],
+    ['a pixel_id of 21 digits', at('/s', enc(withMeta({ pixel_id: '123456789012345678901' })))],
+    ['the path /ss', at('/ss', enc(PAYLOAD))],
+    ['the path /s/x', at('/s/x', enc(PAYLOAD))],
+    ['the path /S', at('/S', enc(PAYLOAD))],
+  ];
+
+  test.each(cases)('%s gives no hit and is no collection endpoint', (_name, url) => {
+    expect(url).not.toBe(good.url);
+    const r = req(url);
+    expect(hitsOf(r)).toEqual([]);
+    expect(isCollectionEndpoint(r, [])).toBe(false);
+    expect(clickIdsOf(r)).toEqual([]);
+  });
+
+  test('a case differs from the matching request in the point it names only', () => {
+    const noMeta = cases.find(([n]) => n === 'no meta_data')![1];
+    expect(new URL(noMeta).pathname).toBe(new URL(good.url).pathname);
+    expect(Buffer.from(new URL(noMeta).searchParams.get('a')!, 'base64').toString()).not.toContain('meta_data');
+    expect(Buffer.from(new URL(good.url).searchParams.get('a')!, 'base64').toString()).toContain('meta_data');
+    const wrongPath = cases.find(([n]) => n === 'the path /ss')![1];
+    expect(new URL(wrongPath).searchParams.get('a')).toBe(new URL(good.url).searchParams.get('a'));
+  });
+});
