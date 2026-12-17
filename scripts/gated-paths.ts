@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Turns one gate from .github/pipeline.json into a regular expression over
 // repo-relative paths. `**/` matches zero or more folders, `/**` at the end
@@ -37,10 +37,16 @@ export function matchingGates(path: string, gates: readonly string[]): string[] 
   return gates.filter((gate) => gateToRegExp(gate).test(path));
 }
 
+// -z keeps paths unquoted. Without it git quotes names with non-ASCII or quote
+// characters, and the quotes stop every gate from matching such a file.
+export function splitNulPaths(output: string): string[] {
+  return output.split('\0').filter((path) => path !== '');
+}
+
 export function changedPaths(base: string): string[] {
-  const result = spawnSync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], { encoding: 'utf8' });
+  const result = spawnSync('git', ['diff', '--name-only', '-z', '--no-renames', `${base}...HEAD`], { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`git diff failed: ${result.stderr.trim()}`);
-  return result.stdout.split('\n').filter((line) => line !== '');
+  return splitNulPaths(result.stdout);
 }
 
 const gateFile = fileURLToPath(new URL('../.github/pipeline.json', import.meta.url));
@@ -68,6 +74,5 @@ function main(argv: string[]): number {
   return hits.length > 0 ? 1 : 0;
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main(process.argv.slice(2)));
-}
+const isEntry = process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+if (isEntry) process.exit(main(process.argv.slice(2)));

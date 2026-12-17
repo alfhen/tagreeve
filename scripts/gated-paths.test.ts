@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { gateToRegExp, matchingGates, readGates } from './gated-paths.ts';
+import { gateToRegExp, matchingGates, readGates, splitNulPaths } from './gated-paths.ts';
+
+describe('splitNulPaths', () => {
+  it('keeps a non-ASCII path whole, so the gate sees it unquoted', () => {
+    const output = 'packages/café/package.json\0README.md\0';
+    expect(splitNulPaths(output)).toEqual(['packages/café/package.json', 'README.md']);
+    expect(matchingGates(splitNulPaths(output)[0]!, readGates())).toEqual(['**/package.json']);
+  });
+});
 
 describe('gateToRegExp', () => {
   it.each([
