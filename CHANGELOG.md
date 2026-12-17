@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.13.1
+
+`npm i -g tagreeve` installs this release. 0.13.1 fixes what the field test of 0.13.0-rc.1 found, and updates one dependency. It has no new command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.13.0 record and a baseline saved by 0.13.0 read as before. To upgrade from 0.13.0, read the next sections.
+
+### Fixes in 0.13.1
+
+- `earlyIdentifiers` and `deniedIdentifiers` see the fields `email`, `phone`, `firstname`, `lastname`, `address` and `postcode` at the top level of a `meta-sgtm` payload when the value is a non-empty string. They are judged by the ads signal, as ads identity. 0.13.0 missed a raw value and judged a value of 64 hex characters by the analytics signal (#1838, #1847).
+- `possibleRealData` no longer counts the build hash that Meta's library puts in its own error report, 64 hex characters after `hme=` in a request to `connect.facebook.net/log/error`. It made runs fail at random. The rest of the report is still scanned (#1839, #1845).
+- A base64 payload in Latin-1, which plain `btoa` makes from text with a letter such as `é`, is read when it is a JSON object. A Meta web tag request of that kind is a `meta-sgtm` hit, and another one on the site's own host gets an `undecodedPayload` flag (#1840, #1846).
+- The flags table of `report --html` lists each `undecodedPayload` flag with its path and parameter name (#1841, #1844).
+- `node-forge` is 1.4.4, so `npm audit` no longer reports it (#1842).
+
+### Upgrading from 0.13.0
+
+- **`deniedIdentifiers` can now fail a run that passed.** This happens when a `meta-sgtm` hit carries one of the six personal fields after a reject or a withdrawal. The check fails by default. `earlyIdentifiers` can now warn when such a hit goes out before the visitor answers. Both name the field and never print its value. The fix is in the tag setup, not in the scenario.
+- **A failure can also clear.** The ads signal now decides for the six fields. Where 0.13.0 judged a hashed field by the analytics signal, or `identifierFields` names one of the six, a hit with ads granted and analytics denied now passes.
+- **New hits and a new flag for Latin-1 payloads.** In `stub` mode a Meta web tag request with such a payload is now stubbed and counted, so a baseline can show `meta-sgtm` keys as `added`. Save the baseline again. Another such request on the site's own host gets an `undecodedPayload` flag, a warning only.
+- **Old records keep their flags and fields.** A 0.13.0 record still holds a flag for the build hash, and lacks the new identifier names. Run again to update it.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. On amd64 the command builds nothing.
+
+### Known in 0.13.1
+
+The issues still open that you can meet are those under "Known in 0.12.2" and "Known in 0.12.1" below, except #1815, which is fixed, and the last item of the 0.12.2 list, which the field test of 0.12.2 replaces. In addition:
+
+- No field test of 0.13.1 has run yet. In the field test of 0.13.0-rc.1 the six personal fields were `false`, so a filled field has unit and fixture tests only.
+- The six names come from recorded requests, not from a vendor doc. Personal data under another name of a `meta-sgtm` payload is missed, unless its value is 64 hex characters or `identifierFields` names the field.
+- The build hash rule trusts the name `hme`. A hash of personal data put under that name in that error report would be missed.
+- A payload in an encoding other than UTF-8 and Latin-1 can decode with wrong letters. Only its field names are used.
+- A `serverHosts` path prefix has no wildcard, such as `shop.example/*/collect`. List each prefix.
+- The `meta-sgtm` match rests on recorded requests, not on a vendor doc. It needs four fields, so a change by the tag's author makes the requests unmatched again. In `stub` mode the request then gets an `undecodedPayload` flag on the site's own host.
+- `undecodedPayload` may fire on a site's own encoded parameters. It is a warning only. It covers `stub` mode, the site's own host and a request URL, not `server` mode, a subdomain or a request body.
+- The event ID rule trusts the plugin's prefix. Data put behind that exact prefix in an event ID field would be missed.
+- The items listed as not exercised in the field test of 0.13.0-rc.1 have unit and fixture tests at most. No field test has covered overlapping `serverHosts` prefixes, a prefix of more than one segment or a Docker group permission error on Linux either.
+
 ## 0.13.0
 
 `npm i -g tagreeve` installs this release. 0.13.0 adds everything in 0.13.0-rc.1 (below). It is 0.13.0-rc.1 plus release prep, with no code change. It adds one vendor key, `meta-sgtm`, and one flag kind, `undecodedPayload`. It has no new command, option, check or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.2 record and a baseline saved by 0.12.2 read as before. To upgrade from 0.12.2 or from 0.13.0-rc.1, read the next sections.
