@@ -6,10 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { newId, RunWriter, type Run } from '@tagreeve/core';
 import { readRun } from '@tagreeve/core';
 import { createFakeDocker } from '../../recorder/src/server-container/fake-docker.test-helper.ts';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { UsageError, type SuiteArgs } from './args.ts';
 import { main } from './main.ts';
-import { labelRecord, type RunOutcome, type RunSpec } from './run.ts';
+import { executeRun, labelRecord, warnNetwork, type RunOutcome, type RunSpec } from './run.ts';
+import { parseScenario } from '@tagreeve/expect';
 import { buildBaseline, compareBaseline, readBaseline } from './baseline.ts';
 import { cellText, formatSuiteTable, suiteCommand, suiteExitCode, type SuiteManifest } from './suite.ts';
 import { useTempDirs } from './temp-dir.test-helper.ts';
@@ -1896,5 +1897,188 @@ describe('--server-container with a bare serverHosts entry that is a site host',
     const fake = recorder();
     expect(await suiteCommand(args(bare.dir, bare.out, { site: 'https://shop.example.com' }), capture().io, fake)).toBe(0);
     expect(fake.specs).toHaveLength(1);
+  });
+});
+
+describe('network warnings in a suite', () => {
+  const PLAIN = 'Warning: server mode. Requests to sgtm.example.com reach the network.\n';
+  const CONTAINER =
+    'Warning: server mode. Of the requests to sgtm.example.com, library loads and script, stylesheet, font and document loads reach the network. The other requests go to the local container.\n';
+  const LIVE = 'Warning: live mode. Hits reach real vendor accounts.\n';
+  const FAKE_CONFIG = Buffer.from('id=GTM-PWTEST1&env=1&auth=pw-fixture-auth').toString('base64');
+  const tail = 'steps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n';
+  const hosted = (host: string, head = 'start: /\n') => `${head}options:\n  network: server\n  serverHosts: [${host}]\n${tail}`;
+  const SERVER = hosted('sgtm.example.com');
+
+  function inputIsServerMode(text: string, host: string, serverContainer?: boolean) {
+    const parsed = parseScenario(text);
+    expect(parsed.options.network).toBe('server');
+    expect(parsed.options.serverHosts).toContain(host);
+    const separate: string[] = [];
+    warnNetwork({ network: undefined, serverContainer }, parsed, { stdout: () => undefined, stderr: (t) => separate.push(t) });
+    expect(separate.join('')).toContain('Warning: server mode');
+  }
+
+  /** A run that calls the hook it is given, as the recording would. */
+  function hooked() {
+    const specs: RunSpec[] = [];
+    const atHook: string[] = [];
+    return {
+      specs,
+      atHook,
+      make: (c: ReturnType<typeof capture>) => async (spec: RunSpec, _io: unknown, hook?: () => void): Promise<RunOutcome> => {
+        specs.push(spec);
+        hook?.();
+        atHook.push(c.err());
+        return pass;
+      },
+    };
+  }
+
+  async function refused(files: Record<string, string>, extra: Partial<SuiteArgs>, env: Record<string, string | undefined> = {}) {
+    const { dir, out } = await workDir(files);
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v as string);
+    const fake = recorder();
+    const c = capture();
+    try {
+      const result = await suiteCommand(args(dir, out, extra), c.io, fake).then(
+        (code) => ({ code, error: undefined as unknown }),
+        (error: unknown) => ({ code: undefined, error }),
+      );
+      expect(fake.specs).toEqual([]);
+      expect(c.err()).not.toContain('Warning: server mode');
+      return { ...result, err: c.err(), dir, out };
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+
+  test('a store whose host a bare entry matches is refused with --server-container and no warning', async () => {
+    const text = hosted('shop.example');
+    inputIsServerMode(text, 'shop.example', true);
+    const { dir, out } = await workDir({ 'a.yml': text });
+    const stores = await storesFile(dir, [{ name: 'se', site: 'https://shop.example' }]);
+    const fake = recorder();
+    const c = capture();
+    expect(await suiteCommand(args(dir, out, { site: undefined, stores, serverContainer: true }), c.io, fake)).toBe(2);
+    expect(fake.specs).toEqual([]);
+    expect(c.err()).not.toContain('Warning: server mode');
+    expect(c.err()).toContain('options.serverHosts lists the site host');
+  });
+
+  test('a missing container config is refused with no warning', async () => {
+    inputIsServerMode(SERVER, 'sgtm.example.com', true);
+    const r = await refused({ 'a.yml': SERVER }, { serverContainer: true }, { TAGREEVE_SERVER_CONTAINER_CONFIG: '', TAGREEVE_TEST_SERVER_CONTAINER_CMD: '' });
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--server-container needs the container config');
+  });
+
+  test('a missing override file is refused with no warning', async () => {
+    inputIsServerMode(SERVER, 'sgtm.example.com');
+    const missing = join(await tempDir('pw-suite-'), 'missing-override.json');
+    const r = await refused({ 'a.yml': SERVER }, { variants: [{ name: 'published' }, { name: 'ws', file: missing }] });
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('Cannot read the override file of variant');
+  });
+
+  test('a refused test payment gate throws and prints no warning', async () => {
+    const text = `start: /\noptions:\n  network: server\n  serverHosts: [sgtm.example.com]\nsteps:\n  - payment: { provider: shopify-bogus, card: "1" }\nexpect:\n  must: []\n  mustNot: []\n`;
+    inputIsServerMode(text, 'sgtm.example.com');
+    const xdg = await tempDir('pw-suite-xdg-');
+    const r = await refused({ 'a.yml': text }, { withTestPayment: true, allowTestPayment: 'shop.example.com', site: 'https://shop.example.com' }, { XDG_CONFIG_HOME: xdg });
+    expect(r.code).toBeUndefined();
+    expect(r.error).toBeInstanceOf(UsageError);
+    expect((r.error as UsageError).message).toContain('test-payment-hosts.json');
+  });
+
+  test('a missing baseline file is refused with no warning', async () => {
+    inputIsServerMode(SERVER, 'sgtm.example.com');
+    const base = await tempDir('pw-suite-');
+    const r = await refused({ 'a.yml': SERVER }, { baseline: join(base, 'baselines') });
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('Baseline files missing:');
+  });
+
+  test('a suite whose cells all refuse for a variable cycle prints no warning', async () => {
+    const text = hosted('sgtm.example.com', 'start: /{a}\nvars:\n  a: "{b}"\n  b: "{a}"\n');
+    inputIsServerMode(text, 'sgtm.example.com');
+    const { dir, out } = await workDir({ 'a.yml': text });
+    const c = capture();
+    expect(await suiteCommand(args(dir, out), c.io, { run: executeRun })).toBe(2);
+    expect(c.err()).toContain('Running');
+    expect(c.err()).toContain('Break the cycle.');
+    expect(c.err()).not.toContain('Warning: server mode');
+  });
+
+  test('when the first cell refuses and the second records, the warning prints once, after the second Running line', async () => {
+    const text = hosted('sgtm.example.com', 'start: /{a}\nvars:\n  a: x\n  b: y\n');
+    inputIsServerMode(text, 'sgtm.example.com');
+    const { dir, out } = await workDir({ 'a.yml': text });
+    const stores = await storesFile(dir, [
+      { name: 's1', site: 'https://s1.example.com', vars: { a: '{b}', b: '{a}' } },
+      { name: 's2', site: 'https://s2.example.com' },
+    ]);
+    const hook = hooked();
+    const c = capture();
+    const real = hook.make(c);
+    const run = (spec: RunSpec, io: Parameters<typeof executeRun>[1], h?: () => void) => (spec.store === 's1' ? executeRun(spec, io, h) : real(spec, io, h));
+    expect(await suiteCommand(args(dir, out, { site: undefined, stores }), c.io, { run })).toBe(2);
+    const lines = c.err().split('\n').filter((l) => l.startsWith('Running') || l.startsWith('Warning: server mode'));
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('Running a on s1');
+    expect(lines[1]).toContain('Running a on s2');
+    expect(lines[2]).toBe(PLAIN.trim());
+  });
+
+  test('a started suite prints each warning before the recording of the cell', async () => {
+    const run = async (text: string, extra: Partial<SuiteArgs>, env: Record<string, string | undefined>) => {
+      const { dir, out } = await workDir({ 'a.yml': text });
+      for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v as string);
+      const hook = hooked();
+      const c = capture();
+      try {
+        expect(await suiteCommand(args(dir, out, extra), c.io, { run: hook.make(c) })).toBe(0);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      return { hook, err: c.err() };
+    };
+    const plain = await run(SERVER, {}, {});
+    expect(plain.hook.atHook[0]!.split(PLAIN)).toHaveLength(2);
+    expect(plain.err.split(PLAIN)).toHaveLength(2);
+
+    const docker = createFakeDocker();
+    try {
+      const env = { ...docker.env(), TAGREEVE_SERVER_CONTAINER_CONFIG: FAKE_CONFIG, TAGREEVE_TEST_SERVER_CONTAINER_CMD: '' };
+      const container = await run(SERVER, { serverContainer: true }, env);
+      expect(container.hook.atHook[0]!.split(CONTAINER)).toHaveLength(2);
+      expect(container.err.split(CONTAINER)).toHaveLength(2);
+      expect(container.err).not.toContain(PLAIN);
+    } finally {
+      await rm(docker.dir, { recursive: true, force: true });
+    }
+
+    const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+    const hook = hooked();
+    const c = capture();
+    expect(await suiteCommand(args(dir, out, { network: 'live', variants: [{ name: 'published' }, { name: 'second' }] }), c.io, { run: hook.make(c) })).toBe(0);
+    expect(c.err().split(LIVE)).toHaveLength(3);
+    expect(hook.atHook[0]!.split(LIVE)).toHaveLength(2);
+  });
+
+  test('the warning comes once per scenario, after the Running line of its first recording cell', async () => {
+    const { dir, out } = await workDir({ 'a.yml': hosted('sgtm.example.com'), 'b.yml': hosted('sgtm.shop.example') });
+    const hook = hooked();
+    const c = capture();
+    expect(await suiteCommand(args(dir, out, { variants: [{ name: 'published' }, { name: 'second' }] }), c.io, { run: hook.make(c) })).toBe(0);
+    const lines = c.err().split('\n').filter((l) => l.startsWith('Running') || l.startsWith('Warning: server mode'));
+    expect(lines).toEqual([
+      'Running a (published)',
+      'Warning: server mode. Requests to sgtm.example.com reach the network.',
+      'Running a (second)',
+      'Running b (published)',
+      'Warning: server mode. Requests to sgtm.shop.example reach the network.',
+      'Running b (second)',
+    ]);
   });
 });

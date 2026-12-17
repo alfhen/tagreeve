@@ -179,7 +179,19 @@ export function resolveNetwork(args: Pick<RunArgs, 'network' | 'netLog' | 'serve
       io.stderr(`Network mode "server" needs options.serverHosts ${where}: the hosts whose requests pass through, such as sgtm.example.com.\n`);
       return undefined;
     }
-    const hosted = serverHosts.filter((host) => !isLoopbackPattern(serverHostOf(host)));
+  }
+  if (args.netLog && networkMode !== 'live') {
+    io.stderr(`${NET_LOG_NEEDS_LIVE}\n`);
+    return undefined;
+  }
+  return networkMode;
+}
+
+/** Prints the server mode and live mode warnings. Called right before the recording starts, so a refusal never follows a warning. */
+export function warnNetwork(args: { network?: Network; serverContainer?: boolean }, parsed: Scenario, io: Io): void {
+  const networkMode = args.network ?? parsed.options.network ?? 'stub';
+  if (networkMode === 'server') {
+    const hosted = (parsed.options.serverHosts ?? []).filter((host) => !isLoopbackPattern(serverHostOf(host)));
     if (hosted.length) {
       io.stderr(
         args.serverContainer
@@ -188,12 +200,7 @@ export function resolveNetwork(args: Pick<RunArgs, 'network' | 'netLog' | 'serve
       );
     }
   }
-  if (args.netLog && networkMode !== 'live') {
-    io.stderr(`${NET_LOG_NEEDS_LIVE}\n`);
-    return undefined;
-  }
   if (networkMode === 'live') io.stderr('Warning: live mode. Hits reach real vendor accounts.\n');
-  return networkMode;
 }
 
 /**
@@ -329,7 +336,7 @@ function undeclaredInValues(text: string, vars: Record<string, string>): [string
   return found;
 }
 
-export async function executeRun(spec: RunSpec, rawIo: Io): Promise<RunOutcome> {
+export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => void): Promise<RunOutcome> {
   const { gtmOverride, variant } = spec;
   let parsed = spec.parsed;
   let canaries: Canary[] | undefined;
@@ -371,6 +378,7 @@ export async function executeRun(spec: RunSpec, rawIo: Io): Promise<RunOutcome> 
 
   let records: RunRecords;
   let path: string;
+  beforeRecord?.();
   try {
     const result = await recordScenario({
       networkMode: spec.network,
@@ -550,6 +558,7 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
       ...(serverContainer && { serverContainer }),
     },
     io,
+    () => warnNetwork(args, parsed, io),
   );
   if (outcome.serverContainerWarning) io.stderr(`Warning: ${outcome.serverContainerWarning}\n`);
   if (!outcome.summary) return outcome.code;

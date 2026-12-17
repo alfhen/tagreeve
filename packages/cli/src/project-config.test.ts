@@ -114,7 +114,7 @@ test('a scenario with network server and no serverHosts runs on the config hosts
   parsed.options = mergeOptions({ serverHosts: ['sgtm.example.com', '127.0.0.1'] }, parsed.options);
   const ok = capture();
   expect(resolveNetwork({ network: undefined, netLog: false }, parsed, ok.io, 'tagreeve/config.yml')).toBe('server');
-  expect(ok.text()).toBe('Warning: server mode. Requests to sgtm.example.com reach the network.\n');
+  expect(ok.text()).toBe('');
 });
 
 test('--server-container outside server mode names the config too', () => {
