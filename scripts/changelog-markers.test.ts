@@ -124,6 +124,56 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.13.1', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const patch = sectionOf('0.13.1');
+    const partOf = (heading: string) => {
+      const start = patch.indexOf(`### ${heading}\n`);
+      const end = patch.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : patch.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.13.1 section above 0.13.0 with the final install line', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.13.1\n')).toBeLessThan(text.indexOf('## 0.13.0\n'));
+      expect(patch).toContain('`npm i -g tagreeve`');
+      expect(patch).not.toContain('@next');
+      expect(patch).toContain('schema version 5');
+    });
+
+    it('names #1838 to #1842 and their PRs in Fixes in 0.13.1', () => {
+      const fixes = partOf('Fixes in 0.13.1');
+      for (const ref of ['#1838', '#1839', '#1840', '#1841', '#1842', '#1844', '#1845', '#1846', '#1847']) expect(fixes).toContain(ref);
+    });
+
+    it('says in Upgrading from 0.13.0 which verdicts can change', () => {
+      const up = partOf('Upgrading from 0.13.0');
+      for (const note of ['`deniedIdentifiers` can now fail', '`earlyIdentifiers` can now warn', 'A failure can also clear', 'Latin-1', '`undecodedPayload`', '`tagreeve server-container build`']) {
+        expect(up).toContain(note);
+      }
+    });
+
+    it('drops the fixed points from Known in 0.13.1 and names the next node-forge version', () => {
+      const known = partOf('Known in 0.13.1');
+      expect(known).toContain('wildcard');
+      expect(known).toContain('No field test of 0.13.1');
+      expect(known).toContain('Version 1.4.5');
+      for (const fixed of ['`report --html`', 'Run again.', 'miss personal data in the fields', 'holds Latin-1 text']) expect(known).not.toContain(fixed);
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.13.1')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.13.1', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.13.1')!))).toBe(false);
+    });
+  });
+
   describe('0.13.0', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);
