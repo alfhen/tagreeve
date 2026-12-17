@@ -166,6 +166,29 @@ describe('a request that only looks like it', () => {
 
   test.each(cases)('%s gives no hit and is no collection endpoint', (_name, url) => {
     expect(url).not.toBe(good.url);
+    const u = new URL(url);
+    const g = new URL(good.url);
+    const a = u.searchParams.get('a');
+    const ga = g.searchParams.get('a')!;
+    if (u.pathname !== g.pathname) {
+      expect(a).toBe(ga);
+    } else if (a !== null && a !== ga) {
+      expect(u.search).not.toBe(g.search);
+      const text = Buffer.from(a, 'base64').toString();
+      expect(text).not.toBe(Buffer.from(ga, 'base64').toString());
+      try {
+        const parsed = JSON.parse(text) as Record<string, unknown>;
+        if (!Array.isArray(parsed)) {
+          const keys = new Set([...Object.keys(parsed), ...Object.keys(PAYLOAD)]);
+          const changed = [...keys].filter((k) => JSON.stringify(parsed[k]) !== JSON.stringify((PAYLOAD as Record<string, unknown>)[k]));
+          expect(changed).toHaveLength(1);
+        }
+      } catch {
+        // plain text or cut JSON: the text check above is the whole check
+      }
+    } else {
+      expect(u.pathname).toBe(g.pathname);
+    }
     const r = req(url);
     expect(hitsOf(r)).toEqual([]);
     expect(isCollectionEndpoint(r, [])).toBe(false);

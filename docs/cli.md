@@ -211,7 +211,7 @@ Default ignore lists for `body.only`, by vendor of the hit. A vendor that is not
 | `pinterest-capi` | `event_name`, `event_time`, `event_id`, `event_source_url`, `action_source` |
 | `sgtm` | `v`, `tid`, `event`, `en`, `dtdc` |
 
-`meta-sgtm` covers one request format: a Meta web tag request to `<path>/s?a=<base64 JSON>` with an event name, an event ID and a pixel ID in `meta_data`. It does not cover every Meta event that reaches a server container. The hit holds no payload value, and its consent is `unknown`.
+`meta-sgtm` covers one request format: a Meta web tag request to `<path>/s?a=<base64 JSON>` with an event name, an event ID and a pixel ID in `meta_data`. It does not cover every Meta event that reaches a server container. The hit keeps the event name, the pixel ID, the event ID and the page URL. `_fbp` and `_fbc` are recorded as present only, and `fields` holds names, never values. Consent is `unknown`.
 
 The lists are exported from `@tagreeve/decoders` as `GA4_BODY_ONLY_IGNORE`, `META_BODY_ONLY_IGNORE`, `META_CAPI_BODY_ONLY_IGNORE`, `META_GATEWAY_BODY_ONLY_IGNORE`, `META_SGTM_BODY_ONLY_IGNORE`, `PINTEREST_CAPI_BODY_ONLY_IGNORE` and `SGTM_BODY_ONLY_IGNORE`.
 
