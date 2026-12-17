@@ -39,6 +39,8 @@ expect:
     - { vendor: [meta, google-ads], before: consent }
 ```
 
+A Meta web tag that sends to your server container has its own vendor, `meta-sgtm`. Add it to the rule: `{ vendor: [meta, meta-sgtm, google-ads], before: consent }`.
+
 This is what each part does:
 
 - `start: /` opens the home page of the site.

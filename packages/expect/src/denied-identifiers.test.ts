@@ -190,3 +190,57 @@ test('the result holds names only: no email, hash, digits or cookie value reache
   expect(matched.pass).toBe(true);
   expect(JSON.stringify(matched)).not.toContain(hash);
 });
+
+const SGTM_HEX = 'a'.repeat(32) + 'b'.repeat(32);
+const SGTM_RAW = 'pwvalue-mailbox';
+
+function sgtmRequest(input: 'raw' | 'hex' | 'query' | 'body'): { r: Request; held: string } {
+  const payload: Record<string, unknown> = {
+    event_name: 'Lead', event_id: 'evt-12345678', page_location: 'http://localhost:3000/', meta_data: { pixel_id: '100000000000001' },
+  };
+  if (input === 'raw') payload.email = SGTM_RAW;
+  if (input === 'hex') payload.email = SGTM_HEX;
+  const a = encodeURIComponent(Buffer.from(JSON.stringify(payload)).toString('base64'));
+  const url = `https://shop.example/s?a=${a}${input === 'query' ? `&email=${SGTM_HEX}` : ''}`;
+  const r: Request = {
+    type: 'request', id: newId('request'), runId, stepId: null, t: 1500, method: input === 'body' ? 'POST' : 'GET', url, resourceType: 'image',
+    frameUrl: 'http://localhost:3000/', initiator: null, headers: {}, postData: input === 'body' ? `email=${SGTM_HEX}` : null, outcome: 'stubbed',
+  };
+  const held = input === 'raw' ? SGTM_RAW : SGTM_HEX;
+  return { r, held };
+}
+
+function sgtmHit(input: 'raw' | 'hex' | 'query' | 'body'): { hit: Hit; held: string } {
+  const { r, held } = sgtmRequest(input);
+  expect(JSON.stringify([r.url, r.postData]) + Buffer.from(new URL(r.url).searchParams.get('a')!, 'base64').toString()).toContain(held);
+  const hits = decodeRequest(r).filter((h) => h.vendor === 'meta-sgtm');
+  expect(hits).toHaveLength(1);
+  expect(hits[0]!.idFields).toContain('email');
+  return { hit: { ...hits[0]!, t: 1500 }, held };
+}
+
+const adsDenied: EvalEpoch[] = [epoch(0, 1000, 'undecided', unknown), epoch(1000, null, 'denied', state('granted', 'denied'))];
+const analyticsDenied: EvalEpoch[] = [epoch(0, 1000, 'undecided', unknown), epoch(1000, null, 'denied', state('denied', 'granted'))];
+
+test.each(['raw', 'hex', 'query', 'body'] as const)('meta-sgtm email (%s) is judged by the ads signal', (input) => {
+  const { hit: h, held } = sgtmHit(input);
+  const r = check([h], adsDenied);
+  expect(r.pass).toBe(false);
+  expect(r.message).toContain('meta-sgtm email (adUserData denied)');
+  expect(r.message).not.toContain(held);
+  expect(check([h], analyticsDenied).pass).toBe(true);
+  if (input === 'raw' || input === 'hex') expect(check([h], analyticsDenied, 'options: { identifierFields: [email] }').pass).toBe(true);
+});
+
+test('the same hit under the vendor meta is judged by the analytics signal', () => {
+  const { hit: h } = sgtmHit('hex');
+  expect(check([{ ...h, vendor: 'meta' }], adsDenied).pass).toBe(true);
+});
+
+test('a meta-sgtm payload field outside the six keeps its analytics judgement', () => {
+  const h = { ...sgtmHit('hex').hit, fields: ['visitor_key'], idFields: ['visitor_key'] };
+  expect(check([h], adsDenied, 'options: { identifierFields: [visitor_key] }').pass).toBe(true);
+  const r = check([h], analyticsDenied, 'options: { identifierFields: [visitor_key] }');
+  expect(r.pass).toBe(false);
+  expect(r.message).toContain('meta-sgtm visitor_key (analytics denied)');
+});

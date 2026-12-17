@@ -140,6 +140,8 @@ expect:
     - { vendor: ga4, event: page_view, consent.analytics: denied, count: ">=2" }
 ```
 
+A Meta web tag that sends to your server container has its own vendor, `meta-sgtm`. Add it to the rule: `{ vendor: [meta, meta-sgtm, google-ads], before: consent }`.
+
 ```bash
 tagreeve run scenarios/undecided-visitor.yml --site https://staging.example.com
 ```

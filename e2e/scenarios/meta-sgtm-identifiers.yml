@@ -1,0 +1,10 @@
+start: /meta-sgtm-identifiers
+identity:
+  email: pw-meta@example.com
+  phone: "+46701740620"
+steps:
+  - wait: 2s
+expect:
+  must:
+    - { vendor: meta-sgtm, count: 3 }
+options: { seed: 1, network: stub, allowUnknownDestination: true }

@@ -251,3 +251,16 @@ test.each([
 ])('isValueSegment(%s)', (segment, expected) => {
   expect(isValueSegment(segment)).toBe(expected);
 });
+
+test('the six personal names are identifiers only for a meta-sgtm payload', () => {
+  const six = ['email', 'phone', 'firstname', 'lastname', 'address', 'postcode'];
+  const meta = decodeRequest(req('https://www.facebook.com/tr?id=100000000000001&ev=PageView&email=pwvalue-mailbox'))[0]!;
+  expect(meta.vendor).toBe('meta');
+  expect(meta.fields).toContain('email');
+  expect(meta.idFields).toEqual([]);
+  const body = Object.fromEntries(six.map((n) => [n, `pwvalue-${n}`]));
+  const sgtm = decodeRequest(post('https://sgtm.example.com/data?v=2&event=purchase', { event_name: 'purchase', page_location: 'http://localhost:3000/', ...body }))[0]!;
+  expect(sgtm.vendor).toBe('sgtm');
+  for (const n of six) expect(sgtm.fields).toContain(n);
+  expect(sgtm.idFields).toEqual([]);
+});

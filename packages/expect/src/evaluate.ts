@@ -1355,8 +1355,8 @@ function cannotJudgeUnlinked(hits: readonly Hit[], when: string): { evidence: st
   };
 }
 
-function identifierClasses(idFields: readonly string[], fields: readonly string[], extra: readonly RegExp[]): Map<string, IdentifierClass> {
-  const classes = new Map<string, IdentifierClass>(idFields.map((n) => [n, identifierClass(n)]));
+function identifierClasses(vendor: string, idFields: readonly string[], fields: readonly string[], extra: readonly RegExp[]): Map<string, IdentifierClass> {
+  const classes = new Map<string, IdentifierClass>(idFields.map((n) => [n, identifierClass(n, vendor)]));
   for (const n of fields) if (!classes.has(n) && extra.some((re) => re.test(n))) classes.set(n, 'analytics');
   return classes;
 }
@@ -1377,7 +1377,7 @@ function deniedIdentifiersCheck(
       unreadable.push(hit);
       continue;
     }
-    const classes = identifierClasses(hit.idFields, hit.fields, extra);
+    const classes = identifierClasses(hit.vendor, hit.idFields, hit.fields, extra);
     let flagged = false;
     for (const [name, cls] of classes) {
       const signal = identifierSignal(cls, state);
@@ -1441,7 +1441,7 @@ function earlyIdentifiersCheck(
     }
     const state = effectiveConsent(hit, ctx);
     let flagged = false;
-    for (const [name, cls] of identifierClasses(hit.idFields, hit.fields, extra)) {
+    for (const [name, cls] of identifierClasses(hit.vendor, hit.idFields, hit.fields, extra)) {
       const signal = identifierSignal(cls, state);
       if (signal.value !== 'unknown') continue;
       flagged = true;

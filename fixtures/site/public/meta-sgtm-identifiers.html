@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meta web tag with personal fields</title>
+<script src="/fixture-config.js"></script>
+</head>
+<body>
+<h1>Meta web tag with personal fields</h1>
+<p>On load the page sends three <code>/s?a=</code> image requests with fixture IDs, before any consent answer. The first has a raw <code>email</code>, <code>phone</code> and <code>firstname</code>. The second has the SHA-256 of that email in <code>email</code>. The third has all six personal fields as <code>false</code>.</p>
+<script>
+(function () {
+  var email = 'pw-meta@example.com';
+  function payload(extra) {
+    var p = {
+      event_name: 'Lead',
+      event_id: 'pw-event-' + Math.random().toString(36).slice(2, 10),
+      page_location: location.href,
+      meta_data: { pixel_id: '100000000000001' }
+    };
+    Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
+    return p;
+  }
+  function send(p) {
+    new Image().src = location.origin + '/s?a=' + encodeURIComponent(btoa(JSON.stringify(p)));
+  }
+  function sha256Hex(value) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+  send(payload({ email: email, phone: '+46701740620', firstname: 'quokkaname' }));
+  sha256Hex(email).then(function (hash) {
+    send(payload({ email: hash }));
+    send(payload({ email: false, phone: false, firstname: false, lastname: false, address: false, postcode: false }));
+  });
+})();
+</script>
+</body>
+</html>
