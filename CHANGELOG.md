@@ -16,7 +16,7 @@ The section 0.13.0-rc.1 below has the exact rules of each item.
 
 ### Field test of 0.13.0-rc.1
 
-The field test ran 0.13.0-rc.1 on one development store and two production stores, the production stores as a read-only visitor, with web GTM, a server container and a consent banner. It reran 0.12.2 on the production stores the same day. Two of the stores serve the server container under a path on the store's own host, and one uses a subdomain.
+The field test ran 0.13.0-rc.1 on one development store and two production stores, the production stores as a visitor, with web GTM, a server container and a consent banner. It reran 0.12.2 on the production stores the same day. Two of the stores serve the server container under a path on the store's own host, and one uses a subdomain.
 
 - **No regression.** On the production stores the rule results and hit counts match 0.12.2, except the new `meta-sgtm` hits, the count of Google Ads hits, and one random failure on 0.12.2, described under "Known in 0.13.0". The consent matrix has the same marks. Runs with the server container made the same number of calls, with 0 rejected requests. The accept run on the subdomain store has no same-day comparison, because the 0.12.2 run stopped on a failed click. The number of exact links varies from run to run on both versions.
 - **`meta-sgtm` works on real stores.** All 78 requests of the Meta web tag were decoded, under a path and on a subdomain: 46 were stubbed in `stub` mode, and 32 reached the local container. None was sent before consent, after a reject or after a withdrawal (#1815).
@@ -55,7 +55,7 @@ The issues still open that you can meet are those under "Known in 0.12.2" and "K
 - The `meta-sgtm` match rests on recorded requests, not on a vendor doc. It needs four fields, so a change by the tag's author makes the requests unmatched again. In `stub` mode the request then gets an `undecodedPayload` flag on the site's own host.
 - `undecodedPayload` may fire on a site's own encoded parameters. It is a warning only. It covers `stub` mode, the site's own host and a request URL, not `server` mode, a subdomain or a request body.
 - The event ID rule trusts the plugin's prefix. Data put behind that exact prefix in an event ID field would be missed.
-- The items listed as not exercised in the field test have unit and fixture tests only.
+- The items listed as not exercised in the field test have unit and fixture tests at most, and `deniedIdentifiers` on a `meta-sgtm` hit has no test of its own. No field test has covered overlapping `serverHosts` prefixes, a prefix of more than one segment or a Docker group permission error on Linux either.
 
 ## 0.13.0-rc.1
 
