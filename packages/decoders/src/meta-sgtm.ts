@@ -2,7 +2,7 @@ import type { Hit, Request } from '@tagreeve/core';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 import type { ClickIds } from './click-ids.ts';
 import { encodedQueryValues } from './encoded-query.ts';
-import { bodyComplete, jsonEntries, queryEntries, withFields } from './fields.ts';
+import { bodyComplete, bodyEntries, jsonEntries, queryEntries, withFields, type FieldEntry } from './fields.ts';
 import { PAGE_FIELDS } from './page-fields.ts';
 
 type Json = Record<string, unknown>;
@@ -70,6 +70,15 @@ export const metaSgtm: Decoder = {
     const ids: Hit['ids'] = { event_id: true };
     if (str(meta._fbp)) ids.fbp = true;
     if (str(meta._fbc)) ids.fbc = true;
+    const posted = req.method === 'POST' ? bodyEntries(req) : { entries: [], parsed: true };
+    let payloadFields: FieldEntry[] = [];
+    let payloadRead = true;
+    try {
+      payloadFields = jsonEntries(payload);
+    } catch {
+      // nesting deep enough to exhaust the stack: keep the hit, and say its fields are not complete
+      payloadRead = false;
+    }
     const others = [...url.searchParams].filter(([name]) => name !== PAYLOAD_PARAM);
     return [
       withFields({
@@ -86,7 +95,7 @@ export const metaSgtm: Decoder = {
         page: str(payload[PAGE_FIELDS['meta-sgtm'].page[0]]) ?? null,
         transport: req.resourceType === 'ping' ? 'beacon' : req.resourceType,
         params: { pixel_id: meta.pixel_id as string, event_id: payload.event_id as string },
-      }, [...jsonEntries(payload), ...queryEntries(others)], bodyComplete(req)),
+      }, [...payloadFields, ...queryEntries(others), ...posted.entries], bodyComplete(req) && posted.parsed && payloadRead),
     ];
   },
 };

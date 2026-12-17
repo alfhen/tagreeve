@@ -98,6 +98,43 @@ describe('a Meta web tag request to the server container', () => {
     expect(hits[0]!.transport.endsWith(STAPE_LOADER_TRANSPORT)).toBe(true);
   });
 
+  describe('the body of a POST', () => {
+    const url = at('/s', enc(PAYLOAD));
+    const post = (postData: string | null) => sgtmHits(req(url, { method: 'POST', postData }))[0]!;
+    const plain = sgtmHits(req(url))[0]!;
+
+    test('a JSON body adds its field names and no value', () => {
+      const hit = post('{"user_data":{"em":"pw-body-value"},"extra":1}');
+      expect(hit.fields).toEqual([...plain.fields!, 'extra', 'user_data.em'].sort());
+      expect(hit.fieldsComplete).toBe(true);
+      expect(JSON.stringify([hit.fields, hit.params])).not.toContain('pw-body-value');
+    });
+
+    test('a form body adds its field names', () => {
+      const hit = post('extra=1&em=pw-body-value');
+      expect(hit.fields).toEqual([...plain.fields!, 'em', 'extra'].sort());
+      expect(hit.fieldsComplete).toBe(true);
+    });
+
+    test('a JSON body that does not parse makes the fields incomplete', () => {
+      const hit = post('{"extra":');
+      expect(hit.fields).toEqual(plain.fields);
+      expect(hit.fieldsComplete).toBe(false);
+    });
+
+    test.each([null, '', '  '])('an empty body %j and a GET give the hit of a GET', (body) => {
+      expect(post(body)).toEqual({ ...plain, id: expect.any(String), requestId: expect.any(String), runId: expect.any(String) });
+      expect(plain.fieldsComplete).toBe(true);
+    });
+  });
+
+  test('a payload nested too deep to read keeps the hit and makes the fields incomplete', () => {
+    const deep = `${'['.repeat(50_000)}${']'.repeat(50_000)}`;
+    const hits = sgtmHits(req(at('/s', enc(`${JSON.stringify(PAYLOAD).slice(0, -1)},"deep":${deep}}`))));
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.fieldsComplete).toBe(false);
+  });
+
   test('a parameter uid beside a is in fields and idFields', () => {
     const r = req(`${at('/s', enc(PAYLOAD))}&uid=pw-user-0001`);
     const hit = sgtmHits(r)[0]!;
@@ -176,15 +213,16 @@ describe('a request that only looks like it', () => {
       expect(u.search).not.toBe(g.search);
       const text = Buffer.from(a, 'base64').toString();
       expect(text).not.toBe(Buffer.from(ga, 'base64').toString());
+      let parsed: Record<string, unknown> | undefined;
       try {
-        const parsed = JSON.parse(text) as Record<string, unknown>;
-        if (!Array.isArray(parsed)) {
-          const keys = new Set([...Object.keys(parsed), ...Object.keys(PAYLOAD)]);
-          const changed = [...keys].filter((k) => JSON.stringify(parsed[k]) !== JSON.stringify((PAYLOAD as Record<string, unknown>)[k]));
-          expect(changed).toHaveLength(1);
-        }
+        parsed = JSON.parse(text) as Record<string, unknown>;
       } catch {
         // plain text or cut JSON: the text check above is the whole check
+      }
+      if (parsed && !Array.isArray(parsed)) {
+        const keys = new Set([...Object.keys(parsed), ...Object.keys(PAYLOAD)]);
+        const changed = [...keys].filter((k) => JSON.stringify(parsed[k]) !== JSON.stringify((PAYLOAD as Record<string, unknown>)[k]));
+        expect(changed).toHaveLength(1);
       }
     } else {
       expect(u.pathname).toBe(g.pathname);
