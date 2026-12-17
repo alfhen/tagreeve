@@ -664,9 +664,17 @@ describe('--server-container with a bare serverHosts entry that is the site host
   });
 
   test('a prefixed entry is not refused', async () => {
-    const r = await runWith('shop.example/path', { serverContainer: true });
-    expect(r.code).toBe(2);
-    expect(r.err).not.toContain('lists the site host');
+    const saved = process.env.TAGREEVE_SERVER_CONTAINER_CONFIG;
+    delete process.env.TAGREEVE_SERVER_CONTAINER_CONFIG;
+    try {
+      const r = await runWith('shop.example/path', { serverContainer: true });
+      expect(r.code).toBe(2);
+      expect(r.err).not.toContain('lists the site host');
+      expect(r.err).toContain('--server-container needs the container config');
+    } finally {
+      if (saved === undefined) delete process.env.TAGREEVE_SERVER_CONTAINER_CONFIG;
+      else process.env.TAGREEVE_SERVER_CONTAINER_CONFIG = saved;
+    }
   });
 
   test('the message holds the entry and the host only, never the site path, query or config', async () => {

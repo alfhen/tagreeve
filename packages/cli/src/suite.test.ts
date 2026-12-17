@@ -1870,7 +1870,9 @@ describe('--server-container with a bare serverHosts entry that is a site host',
     const { dir, out } = await workDir({ 'a.yml': BARE });
     const fake = recorder();
     const c = capture();
-    expect(await suiteCommand(args(dir, out, { site: 'https://shop.example.com', serverContainer: true }), c.io, fake)).toBe(2);
+    const site = 'https://shop.example.com/some/path?token=abc';
+    expect(site).toContain('token=abc');
+    expect(await suiteCommand(args(dir, out, { site, serverContainer: true }), c.io, fake)).toBe(2);
     expect(fake.specs).toEqual([]);
     expect(c.err()).toContain(MESSAGE);
     expect(c.err()).not.toContain('token=abc');
