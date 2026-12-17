@@ -1930,6 +1930,23 @@ function withoutPluginEventId(url: string, postData: string, headers: Record<str
   return { url: nextUrl, postData: nextBody };
 }
 
+const META_ERROR_REPORT_HASH = /(hme(?:=|%3D|%253D))[0-9a-f]{64}(?![0-9a-f])/gi;
+
+/** Blanks the build hash of the config script URL that Meta's library puts in the trace of its error report. The rest of the report is still scanned. */
+function withoutMetaBuildHash(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  if (parsed.hostname.toLowerCase() !== 'connect.facebook.net' || !/^\/+log\/error$/.test(parsed.pathname)) return url;
+  const start = url.indexOf('?');
+  if (start < 0) return url;
+  const query = queryOf(url);
+  return url.slice(0, start + 1) + query.replace(META_ERROR_REPORT_HASH, '$1') + url.slice(start + 1 + query.length);
+}
+
 export interface ForeignData {
   /** `push` findings come from a `dataLayer` push, `request` findings from a request and its hits. */
   source: 'request' | 'push';
@@ -1998,7 +2015,8 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
         ...bodyTexts(request.headers, body),
       ];
     };
-    const blanked = withoutPluginEventId(url, persisted.postData, request.headers, vendorsByRequest.get(request.id));
+    const pluginBlanked = withoutPluginEventId(url, persisted.postData, request.headers, vendorsByRequest.get(request.id));
+    const blanked = { url: withoutMetaBuildHash(pluginBlanked.url), postData: pluginBlanked.postData };
     const rawTexts = requestTexts(url, persisted.postData);
     // A loop, not a spread: a body of 130000 pairs overflows the stack.
     for (const t of rawTexts) entry.stable.push(t);
