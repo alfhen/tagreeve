@@ -1,0 +1,6 @@
+{
+  "$schema": "https://docs.getinfinitary.com/schemas/project-settings.schema.json",
+  "scope": "Tagreeve is an agent-first CLI that tests a website's tracking and consent: it plays a visitor in a real browser, records every hit, and checks it against expectations. It is for coding agents, CI jobs and the people who run tracking setups.",
+  "rigor": "reviewed",
+  "requireChecks": true
+}
