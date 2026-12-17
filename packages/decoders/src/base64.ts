@@ -10,3 +10,6 @@ export function decodeBase64Text(value: string): string | undefined {
   const text = Buffer.from(bare.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
   return text.includes('�') ? undefined : text;
 }
+
+/** A decoded value that is a path on the same host: one segment or more, no space or backslash, and no non-ASCII text. */
+export const DECODED_PATH = /^\/[^/\s\\][\x21-\x7e]*$/;

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meta web tag to the server container</title>
+<script src="/fixture-config.js"></script>
+</head>
+<body>
+<h1>Meta web tag to the server container</h1>
+<p>On load the page sends five image requests with fixture IDs. Two are Meta web tag events: <code>/s?a=</code> on its own origin and <code>/pwpath/s?a=</code> on the mock server container host. Two only look like them: <code>/s?a=</code> with JSON that has no <code>meta_data</code>, and <code>/s?q=shoes</code>. The fifth is a control request to <code>/pwcontrol</code> on the mock host.</p>
+<script>
+(function () {
+  var base = window.__PW_FIXTURE.sgtmUrl;
+  var payload = {
+    event_name: 'InitiateCheckout',
+    event_id: 'pw-event-12345678',
+    page_location: location.href,
+    page_referrer: document.referrer,
+    user_agent: navigator.userAgent,
+    meta_data: {
+      pixel_id: '100000000000001',
+      _fbp: 'fb.1.1700000000.TEST-FBP-AAAA',
+      _fbc: 'fb.1.1700000000.TEST-FBC-AAAA',
+      ad_storage: true,
+      ad_user_data: true
+    }
+  };
+  var noMeta = { event_name: payload.event_name, event_id: payload.event_id, page_location: location.href };
+  function a(value) { return encodeURIComponent(btoa(JSON.stringify(value))); }
+  function send(url) { new Image().src = url; }
+  send(location.origin + '/s?a=' + a(payload));
+  send(base + '/pwpath/s?a=' + a(payload));
+  send(location.origin + '/s?a=' + a(noMeta));
+  send(location.origin + '/s?q=shoes');
+  send(base + '/pwcontrol');
+})();
+</script>
+</body>
+</html>

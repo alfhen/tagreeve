@@ -54,6 +54,13 @@ describe('containerPathFor', () => {
     expect(containerPathFor(url)).toEqual({ pathAndQuery: `${live.pathname}${live.search}`, unwrapped: false });
   });
 
+  test('sends a Meta web tag request with the prefix removed when serverHosts names it, and as sent when none does', () => {
+    const payload = b64(JSON.stringify({ event_name: 'PageView', event_id: 'evt-12345678', meta_data: { pixel_id: '100000000000001' } }));
+    const url = `https://shop.example/path/s?a=${payload}`;
+    expect(containerPathFor(url, 'GET', null, ['shop.example/path'])).toEqual({ pathAndQuery: `/s?a=${payload}`, unwrapped: false });
+    expect(containerPathFor(url, 'GET', null, [])).toEqual({ pathAndQuery: `/path/s?a=${payload}`, unwrapped: false });
+  });
+
   test('sends a plain request unchanged', () => {
     expect(containerPathFor('https://sgtm.example.invalid/g/collect?v=2')).toEqual({ pathAndQuery: '/g/collect?v=2', unwrapped: false });
   });

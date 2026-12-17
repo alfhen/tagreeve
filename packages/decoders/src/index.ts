@@ -8,6 +8,8 @@ export * from './ga4.ts';
 export * from './meta.ts';
 export * from './meta-capi.ts';
 export * from './meta-gateway.ts';
+export * from './meta-sgtm.ts';
+export * from './encoded-query.ts';
 export * from './pinterest-capi.ts';
 export * from './pinterest.ts';
 export * from './google-ads.ts';

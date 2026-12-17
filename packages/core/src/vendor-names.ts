@@ -5,6 +5,7 @@ export const VENDOR_NAMES: Readonly<Record<string, string>> = {
   meta: 'Meta',
   'meta-capi': 'Meta Conversions API',
   'meta-gateway': 'Meta Conversions API Gateway',
+  'meta-sgtm': 'Meta event to the server container',
   pinterest: 'Pinterest',
   'pinterest-capi': 'Pinterest Conversions API',
   sgtm: 'server container',

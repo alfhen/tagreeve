@@ -79,6 +79,11 @@ test('parses counts', () => {
   expect(s.expect.must.map((r) => r.count)).toEqual([{ op: '<', n: 3 }, { op: '=', n: 2 }]);
 });
 
+test('accepts meta-sgtm as a vendor', () => {
+  const s = parseScenario(`start: /\nexpect:\n  must:\n    - { vendor: meta-sgtm, count: 2 }\n`);
+  expect(s.expect.must[0]!.filter.vendor).toEqual(['meta-sgtm']);
+});
+
 test('names the line and key of an unknown filter', () => {
   const msg = errorOf(`start: /\nexpect:\n  must:\n    - vendor: ga4\n      colour: red\n`);
   expect(msg).toContain('line 5');

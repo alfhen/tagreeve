@@ -1,5 +1,6 @@
 import { MAX_POST_DATA, newId, type Request } from '@tagreeve/core';
 import { expect, test, vi } from 'vitest';
+import { decodeBase64Text } from './base64.ts';
 import { decodeRequest, PAGE_FIELDS } from './index.ts';
 
 const MARKER = 'https://shop.example.com/pw-page-marker';
@@ -110,6 +111,18 @@ const samples: Sample[] = [
       req({ url: `https://ct.pinterest.com/v3/?${query({ tid: '2612345678901', event: 'pagevisit', ad: JSON.stringify(f) })}` }),
   },
   {
+    name: 'meta-sgtm',
+    unnamedPage: null,
+    vendor: 'meta-sgtm',
+    names: PAGE_FIELDS['meta-sgtm'].page,
+    key: (n) => n,
+    others: { event_name: 'PageView', event_id: 'pw-event-1', page_referrer: 'https://ref.example.com/' },
+    build: (f) => {
+      const payload = { ...f, meta_data: { pixel_id: '100000000000001' } };
+      return req({ url: `https://shop.example.com/s?a=${encodeURIComponent(Buffer.from(JSON.stringify(payload)).toString('base64'))}` });
+    },
+  },
+  {
     name: 'sgtm data client',
     unnamedPage: null,
     vendor: 'sgtm',
@@ -142,7 +155,8 @@ function pageOf(sample: Sample, fields: Record<string, string>): string | null |
 }
 
 function assertInRequest(request: Request): void {
-  expect(request.url + (request.postData ?? '')).toContain('pw-page-marker');
+  const encoded = decodeBase64Text(new URL(request.url).searchParams.get('a') ?? '') ?? '';
+  expect(request.url + (request.postData ?? '') + encoded).toContain('pw-page-marker');
 }
 
 test('the module names each decoder page fields in order and the referrer fields', () => {
@@ -152,6 +166,7 @@ test('the module names each decoder page fields in order and the referrer fields
   expect(PAGE_FIELDS['meta-capi'].page).toEqual(['event_source_url']);
   expect(PAGE_FIELDS.pinterest.page).toEqual(['ad.loc']);
   expect(PAGE_FIELDS['pinterest-capi'].page).toEqual(['event_source_url']);
+  expect(PAGE_FIELDS['meta-sgtm']).toEqual({ page: ['page_location'], referrer: ['page_referrer'] });
   expect(PAGE_FIELDS.sgtm.page).toEqual(['page_location']);
   expect(PAGE_FIELDS.tracker.page).toEqual(['dl', 'page_location', 'page_url', 'url', 'u', 'loc', 'href']);
 });
@@ -216,6 +231,7 @@ test('each decoder reads the names PAGE_FIELDS holds, not literals of its own', 
     'google-ads': 'google-ads',
     meta: 'meta',
     'meta-capi': 'meta-capi',
+    'meta-sgtm': 'meta-sgtm',
     pinterest: 'pinterest',
     'pinterest-capi': 'pinterest-capi',
     'sgtm data client': 'sgtm',

@@ -5,9 +5,9 @@ import { hashEmail, isServerContainerRequest, isServerHostUrl, type Hit, type Hi
 const MIN_VALUE_LENGTH = 8;
 const CLIENT_ID_NAMES = new Set(['cid', 'client_id', 'clientid', 'fbp']);
 
-/** A gateway hit repeats the pixel's event ID, so using it would make a server call match two hits and lose its exact link. */
+/** A gateway or web tag hit repeats the pixel's event ID, so using it would make a server call match two hits and lose its exact link. */
 function eventIdOf(hit: Hit): string | undefined {
-  if (hit.vendor === 'meta-gateway') return undefined;
+  if (hit.vendor === 'meta-gateway' || hit.vendor === 'meta-sgtm') return undefined;
   return hit.params.eventId ?? hit.params.eid ?? hit.params.event_id;
 }
 
@@ -138,13 +138,15 @@ export function linkServerHits({ hits, requests, serverHosts, identity, inFlight
     };
   });
   const hitRequestIds = new Set(hits.map((h) => h.requestId));
+  // The container may read the client ID from a cookie of this request, so it counts as concurrent whatever it shares.
+  const metaSgtmRequestIds = new Set(hits.filter((h) => h.vendor === 'meta-sgtm').map((h) => h.requestId));
   const sentAtOf = (requestId: string, t: number) => inFlight?.get(requestId)?.sentAt ?? t;
   const hasConcurrentRequest = (only: Facts, from: number, to: number, callClientIds: ReadonlySet<string>) =>
     requests.some((r) => {
       if (r.captured === 'serverContainer' || r.id === only.hit.requestId || r.initiator === 'unload' || !isServerContainerRequest(r, serverHosts)) return false;
       const sentAt = sentAtOf(r.id, r.t);
       if (sentAt < from || sentAt > to) return false;
-      if (!hitRequestIds.has(r.id)) return true;
+      if (!hitRequestIds.has(r.id) || metaSgtmRequestIds.has(r.id)) return true;
       return [...clientIdsOf(r)].some((id) => callClientIds.has(id));
     });
   const isServer = (f: Facts) => f.request?.captured === 'serverContainer';

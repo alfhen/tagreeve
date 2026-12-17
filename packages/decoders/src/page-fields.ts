@@ -6,6 +6,7 @@ export const PAGE_FIELDS = {
   meta: { page: ['dl'], referrer: ['rl'] },
   'meta-capi': { page: ['event_source_url'], referrer: [] },
   'meta-gateway': { page: ['website_context.location'], referrer: ['website_context.referrer'] },
+  'meta-sgtm': { page: ['page_location'], referrer: ['page_referrer'] },
   pinterest: { page: [PINTEREST_PAGE], referrer: [] },
   'pinterest-capi': { page: ['event_source_url'], referrer: [] },
   sgtm: { page: ['page_location'], referrer: [] },
