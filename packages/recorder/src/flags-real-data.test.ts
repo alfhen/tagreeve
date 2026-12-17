@@ -95,3 +95,31 @@ test('the plugin event ID form in a dataLayer push is still reported', () => {
   const flags = buildFlags({ runId: newId('run'), networkMode: 'stub', siteUrl: 'http://localhost:3000', requests: [], hits: [], identity, dataLayerEvents: [event], routedRequestIds: new Set() });
   expect(flags.map((f) => f.kind)).toEqual(['possibleRealDataPush']);
 });
+
+test('a hash in an encoded loader request names the inner field in the flag detail and places', () => {
+  const hash = hashEmail('pw-inner-1@example.test').hex;
+  const inner = `/g/collect?v=2&tid=G-PWTEST0001&en=page_view&uid=${hash}`;
+  const url = `https://shop.example/path/pwloader?k1=${Buffer.from(inner).toString('base64')}`;
+  expect(Buffer.from(url.split('k1=')[1]!, 'base64').toString()).toContain(`uid=${hash}`);
+  const flags = flagsFor([req(url, { id: 'req_A' as Request['id'] })]).filter((f) => f.kind === 'possibleRealData');
+  expect(flags).toHaveLength(1);
+  expect(flags[0]!.realData?.places).toEqual(['uid']);
+  expect(flags[0]!.detail).toContain('carries 1 hash value(s)');
+  expect(flags[0]!.detail).toContain('in uid at shop.example');
+  expect(JSON.stringify(flags)).not.toContain(hash);
+  expect(JSON.stringify(flags)).not.toContain('/g/collect');
+  expect(JSON.stringify(flags)).not.toContain(url.split('k1=')[1]!);
+});
+
+test('a hash in an encoded meta-sgtm payload names its JSON path in the flag', () => {
+  const hash = hashEmail('pw-inner-1@example.test').hex;
+  const json = JSON.stringify({ event_name: 'view_content', event_id: 'evt-1', meta_data: { pixel_id: '100000000000001' }, items: [{ item_id: hash }] });
+  const r = req(`https://shop.example/path/s?a=${Buffer.from(json).toString('base64')}`, { id: 'req_A' as Request['id'] });
+  const hits = decodeRequest(r, () => newId('hit'));
+  expect(hits.map((h) => h.vendor)).toContain('meta-sgtm');
+  const flags = buildFlags({ runId: newId('run'), networkMode: 'stub', siteUrl: 'http://localhost:3000', requests: [r], hits, identity, routedRequestIds: new Set() });
+  const real = flags.filter((f) => f.kind === 'possibleRealData');
+  expect(real).toHaveLength(1);
+  expect(real[0]!.realData?.places).toEqual(['items[].item_id']);
+  expect(JSON.stringify(real)).not.toContain(hash);
+});

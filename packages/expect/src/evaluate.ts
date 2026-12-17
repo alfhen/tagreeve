@@ -31,7 +31,7 @@ import {
   valueKinds,
   vendorName,
 } from '@tagreeve/core';
-import { GA4_BODY_ONLY_IGNORE, type MultipartBody, OTHER_NAME, bodyEntries, guardFieldName, isValueSegment, multipartPartName, splitMultipart, META_BODY_ONLY_IGNORE, META_CAPI_BODY_ONLY_IGNORE, META_GATEWAY_BODY_ONLY_IGNORE, META_SGTM_BODY_ONLY_IGNORE, META_CAPI_PARAM_NAMES, metaCapiBaseParam, PINTEREST_CAPI_BODY_ONLY_IGNORE, SGTM_BODY_ONLY_IGNORE, isSandboxPageUrl, maskValuePath, matchesIgnoreList, identifierClass, identifierSignal, type IdentifierClass } from '@tagreeve/decoders';
+import { GA4_BODY_ONLY_IGNORE, encodedQueryValues, type MultipartBody, OTHER_NAME, bodyEntries, guardFieldName, isValueSegment, multipartPartName, splitMultipart, META_BODY_ONLY_IGNORE, META_CAPI_BODY_ONLY_IGNORE, META_GATEWAY_BODY_ONLY_IGNORE, META_SGTM_BODY_ONLY_IGNORE, META_CAPI_PARAM_NAMES, metaCapiBaseParam, PINTEREST_CAPI_BODY_ONLY_IGNORE, SGTM_BODY_ONLY_IGNORE, isSandboxPageUrl, maskValuePath, matchesIgnoreList, identifierClass, identifierSignal, type IdentifierClass } from '@tagreeve/decoders';
 import { consentModeSetup, GOOGLE_VENDORS } from './consent-mode-setup.ts';
 import { consentModeOrder } from './consent-mode-order.ts';
 import { consentStateMismatch } from './consent-state-mismatch.ts';
@@ -1700,6 +1700,8 @@ interface ScanText {
   name?: true;
   /** A leaf of the request URL's query. It never absorbs a body reading, since a different value in the URL keeps its own finding. */
   url?: true;
+  /** The leaf texts of the decoded value of an encoded query parameter. They only name a value the outer reading found. */
+  inner?: ScanText[];
 }
 
 // A leaf is scanned as `name=value` so a key that holds an email is found.
@@ -1979,11 +1981,23 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     const entry = slot(request.id, request.stepId);
     entry.host = requestHost(request.url);
     entry.firstParty = rawHostIsFirstParty(request.url, options);
-    const requestTexts = (u: string, body: string): ScanText[] => [
-      ...[u, ...pathSegments(u)].map((text) => ({ text, where: 'the URL' })),
-      ...leafTexts(queryOf(u)).map((t) => ({ ...t, url: true as const })),
-      ...bodyTexts(request.headers, body),
-    ];
+    const requestTexts = (u: string, body: string): ScanText[] => {
+      const innerByName = new Map<string, ScanText[]>();
+      for (const { name, kind, text } of encodedQueryValues(u)) {
+        const inner = kind === 'path' ? leafTexts(text.slice(text.indexOf('?') + 1)) : leafTexts(text);
+        const key = guardFieldName(name);
+        innerByName.set(key, [...(innerByName.get(key) ?? []), ...inner]);
+      }
+      return [
+        ...[u, ...pathSegments(u)].map((text) => ({ text, where: 'the URL' })),
+        ...leafTexts(queryOf(u)).map((t) => {
+          // Only a pair that is itself encoded gets inner texts, so a plain pair of the same name keeps its own place.
+          const inner = encodedQueryValues(`https://x.example/?${t.text}`).length > 0 ? innerByName.get(t.where) : undefined;
+          return { ...t, url: true as const, ...(inner ? { inner } : {}) };
+        }),
+        ...bodyTexts(request.headers, body),
+      ];
+    };
     const blanked = withoutPluginEventId(url, persisted.postData, request.headers, vendorsByRequest.get(request.id));
     const rawTexts = requestTexts(url, persisted.postData);
     // A loop, not a spread: a body of 130000 pairs overflows the stack.
@@ -2006,19 +2020,42 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
   const pushStable = stableFrom(byRequest);
   const out: ForeignData[] = [];
   for (const [requestId, entry] of byRequest) {
-    const found = new Map<string, { kind: string; where: Map<string, number>; urlOnly: boolean }>();
-    for (const { text, where, leaf, name, url } of entry.texts) {
+    const found = new Map<string, { kind: string; where: Map<string, number>; urlOnly: boolean; plain: Set<string> }>();
+    for (const { text, where, leaf, name, url, inner } of entry.texts) {
       const tier = where === 'the URL' || where === 'the body' ? 2 : leaf ? 1 : 0;
       for (const m of scan(text, identity, { stableHashes: entry.push ? pushStable : requestStable })) {
         if (name && m.kind === 'phone') continue;
         const key = `${m.kind}:${m.value}`;
-        const seen = found.get(key) ?? { kind: m.kind, where: new Map<string, number>(), urlOnly: true };
+        const seen = found.get(key) ?? { kind: m.kind, where: new Map<string, number>(), urlOnly: true, plain: new Set<string>() };
         if (!url && tier < 2) seen.urlOnly = false;
         seen.where.set(where, Math.min(tier, seen.where.get(where) ?? tier));
+        if (!inner) seen.plain.add(where);
         found.set(key, seen);
       }
     }
     if (found.size === 0) continue;
+    // The outer reading found the values. An inner field of an encoded parameter only gives the place a better name.
+    for (const { where: outer, inner } of entry.texts) {
+      if (!inner) continue;
+      const named = new Map<string, Set<string>>();
+      for (const { text, where, name } of inner) {
+        // A pair with no name is not a field, so the outer key stays.
+        if (where === 'the body') continue;
+        for (const m of scan(text, identity, { stableHashes: entry.push ? pushStable : requestStable })) {
+          if (name && m.kind === 'phone') continue;
+          const key = `${m.kind}:${m.value}`;
+          if (!found.get(key)?.where.has(outer)) continue;
+          named.set(key, (named.get(key) ?? new Set()).add(where));
+        }
+      }
+      for (const [key, names] of named) {
+        const seen = found.get(key)!;
+        const tier = seen.where.get(outer)!;
+        // A plain field or hit parameter with this name that holds the value keeps its place.
+        if (!seen.plain.has(outer)) seen.where.delete(outer);
+        for (const n of names) seen.where.set(n, Math.min(tier, seen.where.get(n) ?? tier));
+      }
+    }
     mergeEdgeReadings(
       found,
       entry.texts.filter((t) => t.where === 'the body' && !t.leaf).map((t) => t.text),
