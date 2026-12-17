@@ -67,7 +67,7 @@ test('a scenario with network: live exits 2 and names --network live, also with 
   }
 });
 
-test('--net-log with --network live starts in live mode when the scenario sets no network', async () => {
+test('--net-log with --network live is accepted when the scenario sets no network, and a missing override file is refused with no warning', async () => {
   const { err } = await netLogRun('', { network: 'live' });
   expect(err).not.toContain('--net-log needs --network live');
   expect(err).toContain('Cannot read');

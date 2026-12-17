@@ -4,7 +4,7 @@ import { parseScenario, mergeOptions } from '@tagreeve/expect';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { UsageError } from './args.ts';
 import { loadProjectConfig, ProjectConfigLoadError, siteMissingMessage } from './project-config.ts';
-import { resolveNetwork, runCommand, type RunOutcome, type RunSpec } from './run.ts';
+import { resolveNetwork, runCommand, warnNetwork, type RunOutcome, type RunSpec } from './run.ts';
 import { suiteCommand } from './suite.ts';
 import { useTempDirs } from './temp-dir.test-helper.ts';
 
@@ -115,6 +115,9 @@ test('a scenario with network server and no serverHosts runs on the config hosts
   const ok = capture();
   expect(resolveNetwork({ network: undefined, netLog: false }, parsed, ok.io, 'tagreeve/config.yml')).toBe('server');
   expect(ok.text()).toBe('');
+  const warned = capture();
+  warnNetwork({ network: undefined }, parsed, warned.io);
+  expect(warned.text()).toBe('Warning: server mode. Requests to sgtm.example.com reach the network.\n');
 });
 
 test('--server-container outside server mode names the config too', () => {
