@@ -237,10 +237,22 @@ test('the same hit under the vendor meta is judged by the analytics signal', () 
   expect(check([{ ...h, vendor: 'meta' }], adsDenied).pass).toBe(true);
 });
 
-test('a meta-sgtm payload field outside the six keeps its analytics judgement', () => {
-  const h = { ...sgtmHit('hex').hit, fields: ['visitor_key'], idFields: ['visitor_key'] };
-  expect(check([h], adsDenied, 'options: { identifierFields: [visitor_key] }').pass).toBe(true);
-  const r = check([h], analyticsDenied, 'options: { identifierFields: [visitor_key] }');
-  expect(r.pass).toBe(false);
-  expect(r.message).toContain('meta-sgtm visitor_key (analytics denied)');
+test('a meta-sgtm payload field outside the six is an identifier only when identifierFields names it', () => {
+  const payload = { event_name: 'Lead', event_id: 'evt-12345678', page_location: 'http://localhost:3000/', meta_data: { pixel_id: '100000000000001' }, visitor_key: 'pwvalue-visitor' };
+  const a = encodeURIComponent(Buffer.from(JSON.stringify(payload)).toString('base64'));
+  const r: Request = {
+    type: 'request', id: newId('request'), runId, stepId: null, t: 1500, method: 'GET', url: `https://shop.example/s?a=${a}`, resourceType: 'image',
+    frameUrl: 'http://localhost:3000/', initiator: null, headers: {}, postData: null, outcome: 'stubbed',
+  };
+  const hits = decodeRequest(r).filter((x) => x.vendor === 'meta-sgtm');
+  expect(hits).toHaveLength(1);
+  expect(hits[0]!.fields).toContain('visitor_key');
+  expect(hits[0]!.idFields).not.toContain('visitor_key');
+  const h = { ...hits[0]!, t: 1500 };
+  const opt = 'options: { identifierFields: [visitor_key] }';
+  expect(check([h], analyticsDenied).pass).toBe(true);
+  const f = check([h], analyticsDenied, opt);
+  expect(f.pass).toBe(false);
+  expect(f.message).toContain('meta-sgtm visitor_key (analytics denied)');
+  expect(check([h], adsDenied, opt).pass).toBe(true);
 });
