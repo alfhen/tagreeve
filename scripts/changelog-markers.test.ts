@@ -157,11 +157,12 @@ describe('CHANGELOG.md', () => {
       }
     });
 
-    it('drops the five fixed points from Known in 0.13.1', () => {
+    it('drops the fixed points from Known in 0.13.1 and names the next node-forge version', () => {
       const known = partOf('Known in 0.13.1');
       expect(known).toContain('wildcard');
       expect(known).toContain('No field test of 0.13.1');
-      for (const fixed of ['`node-forge`', '`report --html`', 'Run again.', 'miss personal data in the fields', 'holds Latin-1 text']) expect(known).not.toContain(fixed);
+      expect(known).toContain('Version 1.4.5');
+      for (const fixed of ['`report --html`', 'Run again.', 'miss personal data in the fields', 'holds Latin-1 text']) expect(known).not.toContain(fixed);
     });
 
     it('passes the marker check', () => {
