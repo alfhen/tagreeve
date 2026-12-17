@@ -49,7 +49,7 @@ Each plan entry is one PR on its own branch from `main`. Entries in the same wav
 
 An issue with no plan can go through as a quick fix. An agent reads the issue, the code and the goals, and decides build, plan or decline. A fix that is large or high risk needs a plan. A quick fix goes through the same steps as a plan entry.
 
-Every PR goes through the same steps. Each step is run by a separate agent, so no agent checks its own work.
+Every PR goes through the same steps. A second agent, never the builder, runs the review in step 2, so no agent checks its own work.
 
 1. **Build.** One agent builds the plan entry on its branch. It adds the unit tests and the e2e test named in the Acceptance line. For each new test, it breaks the behavior the test covers, sees the test fail, and restores the code. It runs `pnpm lint`, `pnpm typecheck`, `pnpm test` and the e2e tests the entry touches, and keeps fixing until they pass. It updates every doc the change makes wrong or incomplete: `README.md`, `docs/` and the docs site in `site/`. It keeps the branch local until the review passes.
 2. **Review.** A second agent, on a model from a different provider than the builder's, reviews the committed change against the plan entry, `docs/design.md` and `docs/goals.md`. It looks for bugs, spec drift, privacy and security problems, scope creep, broken rules, and tests that pass for the wrong reason. It ranks each finding as blocker, major or minor. Every change gets this review, because `.infinitary/settings.json` sets `rigor` to `reviewed`.
