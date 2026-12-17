@@ -5,6 +5,8 @@ import { isIdentifierField } from './identifiers.ts';
 export interface FieldEntry {
   name: string;
   value: string;
+  /** Set by a decoder that knows the name holds personal data whatever the value looks like. */
+  identifier?: boolean;
 }
 
 export const OTHER_NAME = '(other)';
@@ -163,10 +165,10 @@ export function bodyComplete(req: Pick<Request, 'method' | 'postData' | 'capture
 export function withFields(hit: Hit, entries: readonly FieldEntry[], complete: boolean): Hit {
   const fields = new Set<string>();
   const idFields = new Set<string>();
-  for (const { name, value } of entries) {
+  for (const { name, value, identifier } of entries) {
     const guarded = guardFieldName(name);
     fields.add(guarded);
-    if (isIdentifierField(name, value)) idFields.add(guarded);
+    if (identifier || isIdentifierField(name, value)) idFields.add(guarded);
   }
   return { ...hit, fields: [...fields].sort(), fieldsComplete: complete, idFields: [...idFields].sort() };
 }

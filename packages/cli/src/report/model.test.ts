@@ -221,6 +221,28 @@ test('a hit flagged only through its identifier names is a leak from the deniedI
   expect(model.rows[0]!.segments[0]!.label).toBe('identifiers sent while denied');
 });
 
+test.each([
+  ['a raw email', 'pwvalue-mailbox'],
+  ['a hashed email', 'a'.repeat(32) + 'b'.repeat(32)],
+])('a meta-sgtm hit with %s is a leak with ads denied and analytics granted, and mixed the other way', (_n, email) => {
+  const payload = { event_name: 'Lead', event_id: 'evt-12345678', page_location: 'http://localhost:3000/', meta_data: { pixel_id: '100000000000001' }, email };
+  const request: Request = {
+    type: 'request', id: newId('request'), runId, stepId: null, t: 100, method: 'GET', resourceType: 'image', frameUrl: 'http://localhost:3000/', initiator: null,
+    headers: {}, postData: null, outcome: 'stubbed',
+    url: `https://shop.example/s?a=${encodeURIComponent(Buffer.from(JSON.stringify(payload)).toString('base64'))}`,
+  };
+  const [decoded] = decodeRequest(request);
+  expect(decoded!.vendor).toBe('meta-sgtm');
+  expect(decoded!.idFields).toContain('email');
+  const h = { ...decoded!, t: 100 };
+  const marks = (st: ConsentState, hits: Hit[]) => marksOf(buildReportModel(records({ consentEpochs: [epoch('denied', 0, st)], hits })), hits[0]!.vendor);
+  const adsDenied = state({ analytics: 'granted', ads: 'denied', adUserData: 'denied', adPersonalization: 'denied' });
+  const analyticsDenied = state({ analytics: 'denied', ads: 'granted', adUserData: 'granted', adPersonalization: 'granted' });
+  expect(marks(adsDenied, [h])).toEqual(['leak']);
+  expect(marks(analyticsDenied, [h])).toEqual(['mixed']);
+  if (email.length === 64) expect(marks(adsDenied, [{ ...h, vendor: 'meta' }])).toEqual(['mixed']);
+});
+
 test('a rule shows the value of sentBy', () => {
   const model = buildReportModel(records({ results: [result('mustNot: {"vendor":"ga4","host":"www.google-analytics.com","sentBy":"browser"}', true)] }));
   expect(model.expectations[0]!.text).toBe('mustNot: vendor: ga4, host: www.google-analytics.com, sentBy: browser');

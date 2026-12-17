@@ -3,6 +3,7 @@ import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 import type { ClickIds } from './click-ids.ts';
 import { encodedQueryValues } from './encoded-query.ts';
 import { bodyComplete, bodyEntries, jsonEntries, queryEntries, withFields, type FieldEntry } from './fields.ts';
+import { META_SGTM_PERSONAL_NAMES } from './identifiers.ts';
 import { PAGE_FIELDS } from './page-fields.ts';
 
 type Json = Record<string, unknown>;
@@ -74,7 +75,10 @@ export const metaSgtm: Decoder = {
     let payloadFields: FieldEntry[] = [];
     let payloadRead = true;
     try {
-      payloadFields = jsonEntries(payload);
+      payloadFields = jsonEntries(payload).map((e) => {
+        const v = payload[e.name];
+        return META_SGTM_PERSONAL_NAMES.includes(e.name) && typeof v === 'string' && v.trim() !== '' ? { ...e, identifier: true } : e;
+      });
     } catch {
       // nesting deep enough to exhaust the stack: keep the hit, and say its fields are not complete
       payloadRead = false;

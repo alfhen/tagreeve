@@ -19,6 +19,9 @@ export const ADS_IDENTITY_NAMES: readonly string[] = [
 
 export const CLIENT_ID_HASH_NAMES: readonly string[] = ['clientIdHash', 'client_id_hash', 'cid_hash'];
 
+/** Names at the top level of a `meta-sgtm` payload that hold personal data. They are ads identity for that vendor only. */
+export const META_SGTM_PERSONAL_NAMES: readonly string[] = ['email', 'phone', 'firstname', 'lastname', 'address', 'postcode'];
+
 const CLASSES: readonly { cls: IdentifierClass; patterns: RegExp[] }[] = [
   { cls: 'analytics', patterns: ANALYTICS_ID_NAMES.map(globToRegExp) },
   { cls: 'adsIdentity', patterns: ADS_IDENTITY_NAMES.map(globToRegExp) },
@@ -38,7 +41,8 @@ export function isIdentifierField(name: string, value: string): boolean {
 }
 
 /** Names that are not listed (a 64-hex value under a neutral name) count as analytics identifiers. */
-export function identifierClass(name: string): IdentifierClass {
+export function identifierClass(name: string, vendor?: string): IdentifierClass {
+  if (vendor === 'meta-sgtm' && META_SGTM_PERSONAL_NAMES.includes(name)) return 'adsIdentity';
   return listedIdentifierClass(name) ?? 'analytics';
 }
 

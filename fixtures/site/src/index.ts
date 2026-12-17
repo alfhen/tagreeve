@@ -134,6 +134,7 @@ const pages: Record<string, string> = {
   '/loader-prefix': 'loader-prefix.html',
   '/server-host-path': 'server-host-path.html',
   '/meta-sgtm': 'meta-sgtm.html',
+  '/meta-sgtm-identifiers': 'meta-sgtm-identifiers.html',
   '/undecoded-payload': 'undecoded-payload.html',
   '/latin1-payload': 'latin1-payload.html',
 };

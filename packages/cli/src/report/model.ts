@@ -248,7 +248,7 @@ function judge(hit: Hit, state: ConsentState, undecided: boolean, named: Readonl
   const denied = known.includes('denied');
   const granted = known.includes('granted');
   const idFields = hit.idFields;
-  const flagged = (idFields ?? []).some((name) => identifierSignal(identifierClass(name), state).value === 'denied');
+  const flagged = (idFields ?? []).some((name) => identifierSignal(identifierClass(name, hit.vendor), state).value === 'denied');
   if (flagged) return { mark: 'leak', label: IDENTIFIER_LEAK };
   const why = named.get(hit.id);
   if (why) return { mark: 'leak', label: why };
