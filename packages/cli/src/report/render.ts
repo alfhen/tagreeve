@@ -1,5 +1,6 @@
 import type { ExpectationView, Mark, ReportModel, Segment } from './model.ts';
 import { byVendorName, rowLabel, vendorLabel } from './names.ts';
+import { redactFlagDetail } from '../summary.ts';
 import { runVerdict } from './verdict.ts';
 
 export const CSP = "default-src 'none'; style-src 'unsafe-inline'";
@@ -84,6 +85,10 @@ export function expectations(model: ReportModel): string {
 }
 
 function flagHosts(f: ReportModel['flags'][number]): string {
+  if (f.details) {
+    const items = f.details.map((d) => `<li>${escapeHtml(redactFlagDetail(d, 'undecodedPayload'))}</li>`).join('');
+    return `<details><summary>${f.details.length} ${f.details.length === 1 ? 'flag' : 'flags'}</summary><ul>${items}</ul></details>`;
+  }
   if (!f.hostCounts) return f.hosts.map(escapeHtml).join(', ');
   const items = f.hostCounts.map((h) => `<li>${escapeHtml(h.host)}: ${h.count}</li>`).join('');
   return `<details><summary>${f.hostCounts.length} ${f.hostCounts.length === 1 ? 'host' : 'hosts'}</summary><ul>${items}</ul></details>`;

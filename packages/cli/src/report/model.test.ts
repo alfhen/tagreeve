@@ -372,6 +372,19 @@ test('platformHost flags carry counts per host', () => {
   ]);
 });
 
+test('undecodedPayload flags carry their raw details, other kinds carry none', () => {
+  const mk = (url: string): Request => ({
+    type: 'request', id: newId('request'), runId, stepId: null, t: 1, method: 'GET', url, resourceType: 'image', frameUrl: null,
+    initiator: null, headers: {}, postData: null, outcome: 'passed',
+  });
+  const requests = [mk('https://shop.example/pwpath/t?d=x'), mk('https://shop.example/pwother/u?k=x')];
+  const details = ['shop.example/pwpath/t: 1 request(s) with an encoded payload in "d"', 'shop.example/pwother/u: 1 request(s) with an encoded payload in "k"'];
+  const flags = requests.map((r, i) => ({ type: 'flag' as const, id: newId('flag'), runId, kind: 'undecodedPayload', recordIds: [r.id], detail: details[i]! }));
+  expect(buildReportModel(records({ requests, flags })).flags).toEqual([{ kind: 'undecodedPayload', count: 2, hosts: ['shop.example'], details }]);
+  const other = flags.map((f) => ({ ...f, kind: 'vendorHostBlocked' }));
+  expect(buildReportModel(records({ requests, flags: other })).flags).toEqual([{ kind: 'vendorHostBlocked', count: 2, hosts: ['shop.example'] }]);
+});
+
 test('fields list names seen while a signal was denied, and guard value-like names', () => {
   const model = buildReportModel(
     records({
