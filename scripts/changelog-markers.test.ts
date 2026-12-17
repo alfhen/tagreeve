@@ -124,6 +124,55 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.12.2', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const patch = sectionOf('0.12.2');
+    const partOf = (heading: string) => {
+      const start = patch.indexOf(`### ${heading}\n`);
+      const end = patch.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : patch.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.12.2 section above 0.12.1 with the final install line', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.12.2\n')).toBeLessThan(text.indexOf('## 0.12.1\n'));
+      expect(patch).toContain('`npm i -g tagreeve`');
+      expect(patch).not.toContain('@next');
+      expect(patch).toContain('schema version 5');
+    });
+
+    it('names #1813, #1814, #1816, #1817 and #1818 and their PRs in Fixes in 0.12.2', () => {
+      const fixes = partOf('Fixes in 0.12.2');
+      for (const ref of ['#1813', '#1814', '#1816', '#1817', '#1818', '#1820', '#1821', '#1822', '#1823']) expect(fixes).toContain(ref);
+    });
+
+    it('has a Field test of 0.12.1 part that names the new issues', () => {
+      expect(partOf('Field test of 0.12.1')).toContain('#1813 to #1818');
+    });
+
+    it('has an Upgrading from 0.12.1 part with the refusal and the server image note', () => {
+      const up = partOf('Upgrading from 0.12.1');
+      expect(up).toContain('options.serverHosts lists the site host');
+      expect(up).toContain('`tagreeve server-container build`');
+    });
+
+    it('has a Known in 0.12.2 part that names #1815', () => {
+      expect(partOf('Known in 0.12.2')).toContain('#1815');
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.12.2')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.12.2', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.12.2')!))).toBe(false);
+    });
+  });
+
   describe('0.12.1', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);

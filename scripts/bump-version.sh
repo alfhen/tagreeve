@@ -60,7 +60,7 @@ edit('docs/cli.md', (text) => {
   const found = text.match(pattern);
   if (!found) refuse('docs/cli.md has no current-release sentence');
   const wasFinal = found[1] === 'release';
-  const newestFinal = isFinal ? next : wasFinal ? current : found[2];
+  const newestFinal = isFinal ? undefined : wasFinal ? current : found[2];
   const tail = newestFinal === undefined ? '' : ` The newest final release is ${newestFinal}.`;
   const head = isFinal ? `The current release is \`${next}\`.` : `The current release candidate is \`${next}\`.`;
   return text.replace(pattern, `${head}${tail}`);
