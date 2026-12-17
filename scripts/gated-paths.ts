@@ -56,6 +56,14 @@ export function readGates(file: string = gateFile): string[] {
   return config.gates;
 }
 
+// The gates come from the base ref, not the head: a change that removes a gate
+// must still be reported for its own edit to .github/pipeline.json.
+export function gatesAt(base: string): string[] {
+  const result = spawnSync('git', ['show', `${base}:.github/pipeline.json`], { encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(`no .github/pipeline.json at ${base}: ${result.stderr.trim()}`);
+  return (JSON.parse(result.stdout) as { gates: string[] }).gates;
+}
+
 function main(argv: string[]): number {
   const base = argv[0];
   if (base === undefined || base === '') {
@@ -64,7 +72,7 @@ function main(argv: string[]): number {
   }
   let hits: { path: string; gate: string }[];
   try {
-    const gates = readGates();
+    const gates = gatesAt(base);
     hits = changedPaths(base).flatMap((path) => matchingGates(path, gates).map((gate) => ({ path, gate })));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
