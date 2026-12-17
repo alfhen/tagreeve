@@ -1,4 +1,4 @@
-import { DECODED_PATH, decodeBase64Text } from './base64.ts';
+import { DECODED_PATH, decodeBase64Latin1, decodeBase64Text } from './base64.ts';
 
 export interface EncodedQueryValue {
   /** The query parameter name. */
@@ -30,7 +30,12 @@ export function encodedQueryValues(url: string): EncodedQueryValue[] {
   const out: EncodedQueryValue[] = [];
   for (const [name, value] of params) {
     const text = decodeBase64Text(value);
-    if (text === undefined) continue;
+    if (text === undefined) {
+      // Plain `btoa` on text with é writes Latin-1 bytes. Only a JSON object is kept: a decoded path is ASCII.
+      const latin1 = decodeBase64Latin1(value);
+      if (latin1 !== undefined && isJsonObject(latin1)) out.push({ name, kind: 'json', text: latin1 });
+      continue;
+    }
     if (isJsonObject(text)) out.push({ name, kind: 'json', text });
     else if (DECODED_PATH.test(text) && text.includes('?')) out.push({ name, kind: 'path', text });
   }

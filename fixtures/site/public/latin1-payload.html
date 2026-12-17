@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Latin-1 payload</title>
+</head>
+<body>
+<h1>Latin-1 payload</h1>
+<p>On load the page sends two image requests to its own host. Each query holds a base64 JSON object with a fake value and an e with an acute accent, written with plain btoa, so the bytes are Latin-1. <code>/s?a=</code> has the four Meta web tag fields. <code>/pwlatin?d=</code> has another object that no decoder knows.</p>
+<script>
+(function () {
+  var accent = String.fromCharCode(233);
+  var meta = {
+    event_name: 'ViewContent',
+    event_id: 'pw-latin-event-87654321',
+    page_location: location.href + '?q=caf' + accent,
+    meta_data: { pixel_id: '100000000000001' }
+  };
+  var other = { pw_latin_key: 'pw-latin-value-caf' + accent };
+  function a(value) { return encodeURIComponent(btoa(JSON.stringify(value))); }
+  new Image().src = '/s?a=' + a(meta);
+  new Image().src = '/pwlatin?d=' + a(other);
+})();
+</script>
+</body>
+</html>
