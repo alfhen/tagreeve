@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Server container under a path</title>
+<script src="/fixture-config.js"></script>
+</head>
+<body>
+<h1>Server container under a path</h1>
+<p>Posts a GA4 <code>purchase</code> hit to <code>/pwsgtm/g/collect</code> on the mock server container host, and sends a <code>GET</code> to <code>/other</code> on the same host. With <code>serverHosts: [127.0.0.1/pwsgtm]</code>, <code>--server-container</code> sends the first to the local container as <code>/g/collect</code> and the second to the network.</p>
+<script>
+(function () {
+  var base = window.__PW_FIXTURE.sgtmUrl;
+  fetch(base + '/pwsgtm/g/collect?v=2&tid=G-PWTEST0001&cid=pw-client.1&en=purchase', { method: 'POST', mode: 'no-cors', credentials: 'include', headers: { 'Content-Type': 'text/plain' }, body: 'x' }).catch(function () {});
+  fetch(base + '/other', { mode: 'no-cors' }).catch(function () {});
+})();
+</script>
+</body>
+</html>

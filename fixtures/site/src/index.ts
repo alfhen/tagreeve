@@ -132,6 +132,7 @@ const pages: Record<string, string> = {
   '/datalayer-frame-gain': 'datalayer-frame-gain.html',
   '/vendor-blocked-hit': 'vendor-blocked-hit.html',
   '/loader-prefix': 'loader-prefix.html',
+  '/server-host-path': 'server-host-path.html',
 };
 
 const containerPixelPath = '/web-pixels@0.0.0-fixture/sandbox/container/';

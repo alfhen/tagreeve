@@ -376,6 +376,12 @@ describe('the stand-in seam', () => {
     expect(resolveStandInCommand(seam(file), ['localhost', '127.0.0.1', '::1'])).toBe(file);
   });
 
+  it('reads the host part of an entry with a prefix', () => {
+    const file = script();
+    expect(resolveStandInCommand(seam(file), ['127.0.0.1/pwsgtm'])).toBe(file);
+    expect(() => resolveStandInCommand(seam(file), ['shop.example/path'])).toThrow(ServerContainerUsageError);
+  });
+
   it('rejects a relative path', () => {
     expect(() => resolveStandInCommand(seam('stand-in'), ['localhost'])).toThrow(ServerContainerUsageError);
   });

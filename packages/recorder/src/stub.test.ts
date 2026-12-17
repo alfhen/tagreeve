@@ -173,3 +173,14 @@ test('isServerContainerRequest is false for an unparsable URL and an empty host 
   expect(isServerContainerRequest({ url: 'not a url', resourceType: 'fetch' }, ['sgtm.example.com'])).toBe(false);
   expect(isServerContainerRequest({ url: 'https://sgtm.example.com/data', resourceType: 'fetch' }, [])).toBe(false);
 });
+
+test('server mode with a prefix lets only the requests under it through', () => {
+  const under = collect('https://shop.example/path/g/collect?v=2&tid=G-PWTEST0001');
+  const outside = collect('https://shop.example/g/collect?v=2&tid=G-PWTEST0001');
+  const stub = { networkMode: 'stub' as const, serverHosts: ['shop.example/path'], trackers: [] };
+  expect(isStubbedCollection(under, stub)).toBe(true);
+  expect(isStubbedCollection(outside, stub)).toBe(true);
+  const server = { ...stub, networkMode: 'server' as const };
+  expect(isStubbedCollection(under, server)).toBe(false);
+  expect(isStubbedCollection(outside, server)).toBe(true);
+});

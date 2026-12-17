@@ -1,4 +1,4 @@
-import { hostMatches } from '@tagreeve/core';
+import { hostMatches, parseServerHostEntry, serverHostOf } from '@tagreeve/core';
 import { refusedServerHostDomains, trackerList } from '@tagreeve/decoders';
 import { getDomain, getPublicSuffix } from 'tldts';
 
@@ -44,14 +44,17 @@ export function isLoopbackPattern(pattern: string): boolean {
 }
 
 export function isServerHostPattern(value: unknown): value is string {
-  return isHostPattern(value) || (typeof value === 'string' && isLoopbackPattern(value));
+  if (typeof value !== 'string') return false;
+  const entry = parseServerHostEntry(value);
+  return entry !== undefined && (isHostPattern(entry.host) || isLoopbackPattern(entry.host));
 }
 
 /**
  * A `serverHosts` entry must name the server container's own host. A wildcard on a public suffix, and any host a
  * vendor or the tracker list owns, would pass vendor hits through while the run reports `server` mode.
  */
-export function isSpecificServerHost(pattern: string): boolean {
+export function isSpecificServerHost(entry: string): boolean {
+  const pattern = serverHostOf(entry);
   if (isLoopbackPattern(pattern)) return true;
   const domain = bareDomain(pattern);
   const wildcard = pattern.startsWith('*.');

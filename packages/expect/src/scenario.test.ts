@@ -657,3 +657,20 @@ describe('options.withdrawWait needs a unit', () => {
     expect(parseScenario('start: /\nsteps:\n  - wait: 500\n').steps.map((s) => [s.kind, s.value])).toEqual([['wait', 500]]);
   });
 });
+
+describe('options.serverHosts with a path prefix', () => {
+  const yaml = (host: string) => `start: /\noptions: { serverHosts: [${host}] }\n`;
+
+  test('parses an entry with a prefix as written', () => {
+    expect(parseScenario(yaml('shop.example/path')).options.serverHosts).toEqual(['shop.example/path']);
+  });
+
+  test('refuses a malformed prefix on serverHosts', () => {
+    expect(() => parseScenario(yaml('shop.example/a'))).not.toThrow();
+    expect(() => parseScenario(yaml('shop.example/'))).toThrow(/options\.serverHosts/);
+  });
+
+  test('refuses a vendor host even with a prefix', () => {
+    expect(errorOf(yaml('www.google-analytics.com/path'))).toContain('is a vendor host or a wildcard on a public suffix');
+  });
+});

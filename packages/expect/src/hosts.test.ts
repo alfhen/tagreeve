@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isFirstPartyHost, isSpecificServerHost } from './hosts.ts';
+import { isFirstPartyHost, isServerHostPattern, isSpecificServerHost } from './hosts.ts';
 
 describe('isSpecificServerHost', () => {
   test.each(['*.police.uk', '*.uk.com', '*.fly.dev', '*.onrender.com', '*.s3.amazonaws.com', '*.foo.kawasaki.jp', '*.kawasaki.jp', '*.compute.amazonaws.com'])('rejects %s, a public suffix the old rule missed', (pattern) => {
@@ -81,5 +81,24 @@ describe('isSpecificServerHost with the vendor domain table', () => {
 
   test.each(['s.pinimg.com', '*.pinimg.com', 'snap.licdn.com', 'www.redditstatic.com'])('accepts %s, a library host that is not marked', (pattern) => {
     expect(isSpecificServerHost(pattern)).toBe(true);
+  });
+});
+
+describe('serverHosts entries with a path prefix', () => {
+  test.each(['shop.example/path', '*.shop.example/path', '127.0.0.1/a/b'])('isServerHostPattern accepts %s', (entry) => {
+    expect(isServerHostPattern(entry)).toBe(true);
+  });
+
+  test.each(['shop.example/', 'shop.example/a/', 'shop.example/*', 'shop.example/a?b', 'shop.example/a#b', 'shop.example/./a', 'shop.example/../a', 'shop.example/a b', 'shop.example//a', 'shop.example/a/b/c/d/e'])(
+    'isServerHostPattern refuses %s',
+    (entry) => {
+      expect(isServerHostPattern('shop.example/a')).toBe(true);
+      expect(isServerHostPattern(entry)).toBe(false);
+    },
+  );
+
+  test.each(['www.google-analytics.com/path', '*.com/path'])('isSpecificServerHost refuses %s', (entry) => {
+    expect(isSpecificServerHost('sgtm.shop.example/path')).toBe(true);
+    expect(isSpecificServerHost(entry)).toBe(false);
   });
 });

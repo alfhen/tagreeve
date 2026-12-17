@@ -1,0 +1,6 @@
+start: /server-host-path
+steps:
+  - wait: 2s
+expect:
+  must: []
+options: { seed: 1, network: server, serverHosts: [127.0.0.1/pwsgtm], allowUnknownDestination: true }
