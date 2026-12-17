@@ -1863,3 +1863,97 @@ describe('the place of a value inside an encoded query parameter', () => {
     expect(added.message).toContain('uid at shop.example x1');
   });
 });
+
+describe('the build hash in an error report of Meta\'s library', () => {
+  const HEX = createHash('sha256').update('pw-build-hash').digest('hex');
+  const OTHER = hashEmail('pw-other.user@example.test').hex;
+  const CONFIG = `https://connect.facebook.net/signals/config/100000000000001?v=2&hme=${HEX}`;
+  const trace = (extra = '', name = 'hme') =>
+    [`at load (${CONFIG.replace('hme', name)})`, `at run (${CONFIG.replace('hme', name)})`, extra].filter(Boolean).join('\n');
+  const report = (s: string, over: Partial<Request> = {}, path = '//log/error', host = 'connect.facebook.net') =>
+    request({ id: 'req_A', url: `https://${host}${path}?p=1&s=${s}`, resourceType: 'image', ...over });
+  const once = (t: string) => encodeURIComponent(t);
+  const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
+  const check = (r: Request) => find(evaluate([r] as never, parseScenario('start: /'), { identity }));
+
+  test('is not counted, however often it repeats and however the equals sign is written', () => {
+    const cases: [string, Request, string][] = [
+      ['once, image', report(once(trace())), `hme%3D${HEX}`],
+      ['once, fetch', report(once(trace()), { resourceType: 'fetch' }), `hme%3D${HEX}`],
+      ['one slash', report(once(trace()), {}, '/log/error'), `hme%3D${HEX}`],
+      ['twice', report(once(once(trace()))), `hme%253D${HEX}`],
+      ['plain', report(trace().replace(/\n/g, '%0A')), `hme=${HEX}`],
+    ];
+    for (const [label, r, needle] of cases) {
+      expect(r.url, label).toContain(needle);
+      expect(findForeignData([r], [], identity), label).toEqual([]);
+      expect(check(r).pass, label).toBe(true);
+    }
+  });
+
+  test('on the accept demo record, the report passes', async () => {
+    const records = await readRun(fileURLToPath(new URL('../../../site/demo/accept.jsonl', import.meta.url)));
+    const flat = [records.run, ...records.steps, ...records.requests, ...records.hits, ...records.consentEpochs];
+    const r = report(once(trace()));
+    expect(r.url).toContain(`hme%3D${HEX}`);
+    expect(find(evaluate([...flat, r] as never, parseScenario('start: /'), { identity })).pass).toBe(true);
+  });
+
+  test('other personal data in the same report is still reported, and only that is counted', () => {
+    const cases: [string, string, string][] = [
+      ['hash', `https://shop.example/p?tok=${OTHER}`, 'carries 1 hash value(s)'],
+      ['email', 'https://shop.example/p?e=pw-other.user@example.test', 'carries 1 email value(s)'],
+      ['phone', 'https://shop.example/p?ph=+15551234567', 'carries 1 phone value(s)'],
+    ];
+    for (const [label, added, detail] of cases) {
+      const t = trace(`at page (${added})`);
+      expect(decodeURIComponent(once(t)), label).toContain(`hme=${HEX}`);
+      expect(decodeURIComponent(once(t)), label).toContain(added);
+      const found = findForeignData([report(once(t))], [], identity);
+      expect(found, label).toHaveLength(1);
+      expect(found[0]!.places, label).toEqual(['s']);
+      expect(found[0]!.detail, label).toContain(detail);
+    }
+  });
+
+  test('is still reported on another host or path, under another name, in a body, and under a personal name', () => {
+    const one = (r: Request, label: string) => {
+      const found = findForeignData([r], [], identity);
+      expect(found, label).toHaveLength(1);
+      expect(found[0]!.places, label).toEqual(['s']);
+    };
+    const cases: [string, Request][] = [
+      ['host shop.example', report(once(trace()), {}, '//log/error', 'shop.example')],
+      ['host suffix', report(once(trace()), {}, '//log/error', 'connect.facebook.net.shop.example')],
+      ['path other', report(once(trace()), {}, '/other')],
+      ['path prefix', report(once(trace()), {}, '/x/log/error')],
+      ['name hmx', report(once(trace('', 'hmx')))],
+      ['name xhme', report(once(trace('', 'xhme')))],
+      ['personal name', report(once(trace(`at page (https://shop.example/p?em=${HEX})`)))],
+    ];
+    for (const [label, r] of cases) {
+      expect(decodeURIComponent(r.url), label).toContain(HEX);
+      one(r, label);
+    }
+    const post = request({
+      id: 'req_A', method: 'POST', url: 'https://connect.facebook.net//log/error?p=1&s=x', resourceType: 'fetch',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' }, postData: `s=${once(trace())}`,
+    });
+    expect(post.postData).toContain(`hme%3D${HEX}`);
+    one(post, 'body');
+  });
+
+  test('still counts when the tool decides which hashes are stable IDs', () => {
+    const pixel = (id: `req_${string}`) => request({ id, url: `https://www.facebook.com/tr/?id=100000000000001&ev=PageView&ud[external_id]=${HEX}`, resourceType: 'image' });
+    const a = pixel('req_A');
+    const b = pixel('req_B');
+    for (const r of [a, b]) expect(r.url).toContain(HEX);
+    const hitsOf = (rs: Request[]) => rs.flatMap((r) => decodeRequest(r, () => newId('hit')));
+    expect(findForeignData([a, b], hitsOf([a, b]), identity)).toEqual([]);
+    const c = report(once(trace()), { id: 'req_C' });
+    expect(c.url).toContain(`hme%3D${HEX}`);
+    const found = findForeignData([a, b, c], hitsOf([a, b]), identity);
+    expect(found.map((f) => f.requestId).sort()).toEqual(['req_A', 'req_B']);
+    for (const f of found) expect(f.places).toEqual(['external_id']);
+  });
+});
