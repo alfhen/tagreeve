@@ -58,14 +58,14 @@ Checked against `main` at `3f88ac0`.
 Taken by the plan author. The maintainer may change any of them at the plan review.
 
 1. **Scope.** #1838 to #1842. No other issue is built. See Triage.
-2. **Patch rules.** No new command, option, check, note value, vendor key, flag kind, JSON field or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, `baselineSchemaVersion` and `configSchemaVersion` at 1. No entry changes a verdict or an exit code of a run that 0.13.0 judged right. Three changes can show on a site: I131 can fail `deniedIdentifiers` or warn with `earlyIdentifiers` where personal data goes out, E131 can pass a run that failed at random, and L131 can add `meta-sgtm` hits or an `undecodedPayload` flag for a Latin-1 payload.
-3. **I131, which fields.** The names `email`, `phone`, `firstname`, `lastname`, `address` and `postcode` at the top level of a `meta-sgtm` payload are identifiers when the value is a string that is not empty after a trim. `false`, `null`, a number, an object and an empty string are not. The same names in another vendor's hit, in a nested object, in another query parameter or in a `POST` body are read as on `main`.
+2. **Patch rules.** No new command, option, check, note value, vendor key, flag kind, JSON field or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, `baselineSchemaVersion` and `configSchemaVersion` at 1. No entry changes a verdict or an exit code of a run that 0.13.0 judged right. Four changes can show on a site: I131 can fail `deniedIdentifiers` or warn with `earlyIdentifiers` where personal data goes out. I131 can also clear a failure, where a hashed field was judged by the analytics signal, or where `identifierFields` names one of the six fields, because the ads signal now decides. E131 can pass a run that failed at random. L131 can add `meta-sgtm` hits or an `undecodedPayload` flag for a Latin-1 payload.
+3. **I131, which fields.** The names `email`, `phone`, `firstname`, `lastname`, `address` and `postcode` at the top level of a `meta-sgtm` payload are identifiers when the value is a string that is not empty after a trim. `false`, `null`, a number, an object and an empty string are not. The same names in another vendor's hit are read as on `main`. In a nested object, in another query parameter or in a `POST` body of a `meta-sgtm` request, they add no name that `main` does not add. A value of 64 hex characters there is still stored by name, and is then judged by the ads signal, because the record does not say where the name came from.
 4. **I131, the class.** The six names are ads identity for the vendor `meta-sgtm`, also when the value is 64 hex characters. `identifierClass` takes the vendor as an optional second argument, and both callers pass it. Without a vendor, or with another vendor, it answers as on `main`. A 0.13.0 record whose `meta-sgtm` hit has `email` in `idFields` is then judged by the ads signal too.
 5. **I131, the marking.** The decoder marks the entry, because only it has the type. `withFields` adds a marked entry to `idFields`. No value is stored or printed.
 6. **I131, the docs.** The class table of `docs/cli.md` names the six fields for `meta-sgtm`. The README example and `docs/guide/first-run.md` get one sentence: a Meta web tag that sends to your server container has its own vendor, `meta-sgtm`, so add it to the rule. The example rules and the recorded demos stay as they are, because the demo site has no such tag.
-7. **E131, what is blanked.** Before the scan, on a request whose host is `connect.facebook.net` and whose path is `/log/error` after one or more slashes, the 64 hex characters after `hme=` in the query are blanked, with the `=` plain or percent-encoded once or twice. The rest of the request is scanned as on `main`, so another hash, an email or a phone in the same report is still found. `stable` keeps the text before the blanking. The whole request is not skipped, because a page URL in the trace can hold personal data.
-8. **L131, the fallback.** `encodedQueryValues` reads the bytes as Latin-1 when they are not valid UTF-8, and keeps the result only when it is a JSON object. A path needs no fallback, because a decoded path is ASCII. `decodeBase64Text` does not change, so the custom loader unwrap and the Data Client decoder behave as on `main`. A Latin-1 payload that has the four `meta-sgtm` fields is then decoded and stubbed, and any other one on the site's own host gets the flag.
-9. **P131, the table.** For `undecodedPayload` the report lists each flag detail, through `redactFlagDetail` and escaped, in a `<details>` list like the one of `platformHost`. Other kinds print as on `main`.
+7. **E131, what is blanked.** Before the scan, on a request whose host is `connect.facebook.net` and whose path is `/log/error` after one or more slashes, every run of 64 hex characters after `hme=` in the query is blanked, with the `=` plain or percent-encoded once or twice. A trace repeats the script URL in each frame, so one replacement is not enough. The rest of the request is scanned as on `main`, so another hash, an email or a phone in the same report is still found. `stable` keeps the text before the blanking. The whole request is not skipped, because a page URL in the trace can hold personal data.
+8. **L131, the fallback.** When `decodeBase64Text` gives nothing for a value that is valid base64, `encodedQueryValues` reads the bytes as Latin-1, and keeps the result only when it is a JSON object. The bytes are read with Node's `latin1` encoding, which undoes `btoa` exactly. `TextDecoder('latin1')` is windows-1252 and differs for some bytes. A UTF-8 text that holds a real replacement character also takes this way: its letters can come out wrong, but its field names are read, and it is no longer missed. A path needs no fallback, because a decoded path is ASCII. `decodeBase64Text` does not change, so the custom loader unwrap and the Data Client decoder behave as on `main`. A Latin-1 payload that has the four `meta-sgtm` fields is then decoded and stubbed, and any other one on the site's own host gets the flag.
+9. **P131, the table.** For `undecodedPayload` the report lists each flag detail, through `redactFlagDetail` and escaped, in a `<details>` list like the one of `platformHost`. `summary.ts` already imports from `report/model.ts`, so the call is made in a way that adds no import cycle: `render.ts` calls it, or the helper moves to a file that both import. Other kinds print as on `main`.
 10. **#1842 in R131.** `node-forge` goes to 1.4.4 in both `package.json` files and the lockfile. `@types/node-forge` stays. Dependency files and the release prep are both gated, so one PR saves the maintainer a merge. The update is its own commit.
 11. **CHANGELOG.** No entry edits `CHANGELOG.md` or `docs/design.md`. Each PR body ends with `CHANGELOG: <one line>`, and R131 writes the section and the design text.
 12. **Closing keywords.** I131 closes #1838, E131 closes #1839, L131 closes #1840, P131 closes #1841 and R131 closes #1842, each on its own line. The plan PR has no closing keyword.
@@ -81,11 +81,15 @@ flowchart LR
 
 One wave, then the release prep.
 
-Wave 1 holds all four code entries. They share three files and edit different parts of each:
+Wave 1 holds all four code entries. They share seven files. Each entry keeps to its own place, so the branches merge in any order:
 
 - `packages/expect/src/evaluate.ts`: I131 changes `identifierClasses` and its two calls, E131 changes `findForeignData` and adds one helper above it.
 - `packages/cli/src/report/model.ts`: I131 changes one line of `judge`, P131 changes `FlagView` and `flagViews`.
 - `docs/cli.md`: I131 changes the `deniedIdentifiers` table, L131 the `undecodedPayload` text, P131 the report list, and E131 the `possibleRealData` text.
+- `packages/expect/src/evaluate.test.ts`: I131 adds its cases directly after the last `deniedIdentifiers` case, E131 directly after `possibleRealData ignores hashes in script load URLs`.
+- `packages/cli/src/report/model.test.ts`: I131 adds its case beside the cases on the `leak` mark, P131 directly after `platformHost flags carry counts per host`.
+- `fixtures/site/src/index.ts`, the `pages` map: I131 puts its line directly after `/meta-sgtm`, L131 directly after `/undecoded-payload`.
+- `fixtures/site/README.md`, the page table: I131 puts its row directly after the `/meta-sgtm` row, L131 directly after the `/undecoded-payload` row.
 
 L131 changes no file of I131 in `packages/decoders/src/`, and its `meta-sgtm` case goes in `encoded-query.test.ts`.
 
@@ -111,8 +115,8 @@ More for 0.13.1:
 **I131 Read the personal fields of a `meta-sgtm` payload (#1838).** Round cap 3. Touches: `packages/decoders/src/identifiers.ts` (a list of the six names for `meta-sgtm`, and the optional vendor argument of `identifierClass`), with cases in `identifiers.test.ts` (new); `FieldEntry` and `withFields` in `packages/decoders/src/fields.ts`, with cases in `fields.test.ts`; the payload entries in `decode` of `packages/decoders/src/meta-sgtm.ts`, with cases in `meta-sgtm.test.ts`; `identifierClasses` and its two calls in `packages/expect/src/evaluate.ts`, with cases in `evaluate.test.ts`; the `identifierClass` call in `judge` of `packages/cli/src/report/model.ts`, with a case in `model.test.ts`; a new fixture page `fixtures/site/public/meta-sgtm-identifiers.html`, its route line in the `pages` map of `fixtures/site/src/index.ts` and its row in `fixtures/site/README.md`; `e2e/meta-sgtm-identifiers.e2e.test.ts` (new) and its scenario under `e2e/scenarios/` (new); in `docs/cli.md` the class table under `deniedIdentifiers`; one sentence each in `README.md` and `docs/guide/first-run.md` after the first example rule.
 Closes #1838
 - Follows Decisions 3 to 6.
-- The new page sends, before any consent answer, one `/s?a=` request with a raw `email`, `phone` and `firstname`, one with 64 hex characters in `email`, and one with all six fields `false`, with fixture IDs and the fixture email.
-Invariants: The classes and `idFields` of every other vendor are as on `main`. No value reaches the record's hit, a message, the report or any output beyond the request URL the record already holds. `identifierFields` works as before.
+- The new page sends, before any consent answer, one `/s?a=` request with a raw `email`, `phone` and `firstname`, one with 64 hex characters in `email`, and one with all six fields `false`, with fixture IDs. The scenario declares the page's email and phone under `identity`, and the 64 hex characters are the SHA-256 of that email, so `possibleRealData` finds nothing.
+Invariants: The classes and `idFields` of every other vendor are as on `main`. No value reaches the record's hit, a message, the report or any output beyond the request URL the record already holds. `identifierFields` works as before for every other name and vendor.
 Evals:
 
 | Id | Kind | What must be true | How to check |
@@ -120,14 +124,14 @@ Evals:
 | I131-1 | behaviour | A `meta-sgtm` hit whose payload has a raw `email`, `phone`, `firstname`, `lastname`, `address` and `postcode` has the six names in `idFields`. | `pnpm exec vitest run --project unit packages/decoders/src/meta-sgtm.test.ts`. It fails on `main`. |
 | I131-2 | error path | A payload with the six fields as `false`, `null`, `''`, `'  '`, a number or an object, and a payload with `email` only inside a nested object, add none of the six names to `idFields`. A `POST` body field `email` with a raw value adds none either. Each input is first checked to decode as one `meta-sgtm` hit. | The same file. |
 | I131-3 | behaviour | `identifierClass('email', 'meta-sgtm')` is `adsIdentity`, `identifierClass('email')` and `identifierClass('email', 'meta')` are `analytics`, and `identifierClass('em', 'meta-sgtm')` is `adsIdentity`. | `pnpm exec vitest run --project unit packages/decoders/src/identifiers.test.ts`. It fails on `main`. |
-| I131-4 | behaviour | With ads denied and analytics granted, `deniedIdentifiers` fails on a `meta-sgtm` hit with a raw `email` and names `meta-sgtm email`, for a raw value and for 64 hex characters. With ads granted and analytics denied it passes. | `pnpm exec vitest run --project unit packages/expect/src/evaluate.test.ts`. It fails on `main`. |
+| I131-4 | behaviour | With ads denied and analytics granted, `deniedIdentifiers` fails on a `meta-sgtm` hit with a raw `email` and names `meta-sgtm email`, for a raw value and for 64 hex characters. With ads granted and analytics denied it passes. Each hit comes from decoding a request with that payload, not from a hit built by hand. | `pnpm exec vitest run --project unit packages/expect/src/evaluate.test.ts`. It fails on `main`. |
 | I131-5 | behaviour | `judge` marks such a hit `leak` with ads denied and analytics granted. | `pnpm exec vitest run --project unit` on the report model's test file. It fails on `main`. |
-| I131-6 | behaviour | `run` of the new page gives an `earlyIdentifiers` warning that names `meta-sgtm` with `email`, `firstname` and `phone` and the ads signal, on the two hits with data and not on the third. No email, phone or hash is in stdout or stderr. | `e2e/meta-sgtm-identifiers.e2e.test.ts`. It fails on `main`. |
+| I131-6 | behaviour | `run` of the new page gives an `earlyIdentifiers` warning that names `meta-sgtm` with `email`, `firstname` and `phone` and the ads signal, on the two hits with data and not on the third, and exits 0. No email, phone or hash is in stdout or stderr. | `e2e/meta-sgtm-identifiers.e2e.test.ts`. It fails on `main`. |
 
 Acceptance: I131-1, I131-4 and I131-6 pass and fail on `main`.
 QA: on the fixture site, run the new scenario in text and `--json`, and make the HTML report. Check the warning, the exit code and the marks against `docs/cli.md`, and check that no value is printed.
 
-**E131 Ignore the build hash in Meta's error report (#1839).** Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutPluginEventId` and its call in `findForeignData`, with cases in `evaluate.test.ts`; in `docs/cli.md` one sentence where `possibleRealData` is described.
+**E131 Ignore the build hash in Meta's error report (#1839).** Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutPluginEventId` and its call in `findForeignData`, with cases in `evaluate.test.ts`; one sentence in `docs/cli.md` where `possibleRealData` is described, and one in `docs/guide/reading-results.md` after the sentence on the plugin event ID.
 Closes #1839
 - Follows Decision 7.
 Invariants: The `script` library rule, the plugin event ID rule, the inner names and `findStableHashes` behave as on `main`. A finding in any other request is as on `main`.
@@ -135,7 +139,7 @@ Evals:
 
 | Id | Kind | What must be true | How to check |
 | --- | --- | --- | --- |
-| E131-1 | behaviour | `findForeignData` finds nothing in a request to `https://connect.facebook.net//log/error?p=1&s=<trace>`, where the trace holds `https://connect.facebook.net/signals/config/100000000000001?v=2&hme=<64 hex>`, percent-encoded once, for an `image` and for a `fetch` request, and for one slash in the path. | `pnpm exec vitest run --project unit packages/expect/src/evaluate.test.ts`. It fails on `main`. |
+| E131-1 | behaviour | `findForeignData` finds nothing in a request to `https://connect.facebook.net//log/error?p=1&s=<trace>`, where the trace has two frames that each hold `https://connect.facebook.net/signals/config/100000000000001?v=2&hme=<64 hex>`, percent-encoded once, for an `image` and for a `fetch` request, and for one slash in the path. | `pnpm exec vitest run --project unit packages/expect/src/evaluate.test.ts`. It fails on `main`. |
 | E131-2 | error path | The same request is still flagged when the trace also holds another 64-hex value under another name, or an email address that is not the run's own. `hme=<64 hex>` is still flagged on `https://connect.facebook.net/other?s=`, on `https://shop.example//log/error?s=` and on `https://connect.facebook.net.shop.example/log/error?s=`. Each input is first checked to hold the 64 hex characters. | The same file. |
 | E131-3 | regression | The existing case `possibleRealData ignores hashes in script load URLs` passes unchanged, the `image` part included. | The same file. |
 
@@ -158,7 +162,7 @@ Evals:
 Acceptance: L131-1 and L131-4 pass and fail on `main`.
 QA: on the fixture site, run the new scenario in text and `--json`. Check the hit, the stubbed outcome and the flag against `docs/cli.md`.
 
-**P131 Show the path of an `undecodedPayload` flag in the HTML report (#1841).** Round cap 2. Touches: `FlagView` and `flagViews` in `packages/cli/src/report/model.ts`, with a case in `model.test.ts`; `flags` and its host helper in `packages/cli/src/report/render.ts`, with a case in `render.test.ts`; `e2e/report-undecoded-payload.e2e.test.ts` (new), on the existing `undecoded-payload` scenario; in `docs/cli.md` the **Flags** bullet of the report section.
+**P131 Show the path of an `undecodedPayload` flag in the HTML report (#1841).** Round cap 2. Touches: `FlagView` and `flagViews` in `packages/cli/src/report/model.ts`, with a case in `model.test.ts`; `flags` and its host helper in `packages/cli/src/report/render.ts`, with a case in `render.test.ts`; `redactFlagDetail` and its helpers in `packages/cli/src/summary.ts`, only to move them to a new file beside it; `e2e/report-undecoded-payload.e2e.test.ts` (new), on the existing `undecoded-payload` scenario; in `docs/cli.md` the **Flags** bullet of the report section.
 Closes #1841
 - Follows Decision 9.
 Invariants: Every other flag kind renders as on `main`. The report holds no query value and no part of a payload. `--json` and the text output do not change.
@@ -178,7 +182,7 @@ QA: make the HTML report of a run of the `undecoded-payload` scenario and check 
 
 **R131 Update `node-forge` and prepare 0.13.1 (#1842).** Round cap 2. Gated: the maintainer merges it, and the merge publishes 0.13.1. Touches: `package.json`, `packages/recorder/package.json` and `pnpm-lock.yaml` (`node-forge` 1.4.4, its own commit); the files `scripts/bump-version.sh 0.13.1` writes; the `## 0.13.1` section of `CHANGELOG.md`; the README status line and one "In 0.13.1" entry; `docs/design.md` (the revision line, §15 item 13, §15.13 and the sections the four entries change: §5.3, §6, §11, §13 and the report text); a `describe('0.13.1')` block in `scripts/changelog-markers.test.ts`; `site/demo/` only if `pnpm docs:test` shows a change.
 Closes #1842
-- The CHANGELOG section has an opening paragraph, Fixes, Upgrading from 0.13.0 and Known in 0.13.1. Upgrading says that `deniedIdentifiers` can now fail, and `earlyIdentifiers` warn, on a `meta-sgtm` hit with personal data, that a Latin-1 payload can give new hits and a new flag, and that arm64 needs a new server image.
+- The CHANGELOG section has an opening paragraph, Fixes, Upgrading from 0.13.0 and Known in 0.13.1. Upgrading says that `deniedIdentifiers` can now fail, and `earlyIdentifiers` warn, on a `meta-sgtm` hit with personal data, that a failure judged by the analytics signal can clear for the six fields, that a Latin-1 payload can give new hits and a new flag, and that arm64 needs a new server image.
 - Known in 0.13.1 repeats the Known in 0.13.0 items without the five that are fixed.
 - The PR body lists what the field test must check, from "After the PRs".
 Evals:
@@ -198,7 +202,7 @@ After CI publishes, run `node scripts/check-npm-dist-tag.ts 0.13.1` and the inst
 - **I131.** A logged-in customer or a checkout whose Meta web tag payload holds an email: `earlyIdentifiers` or `deniedIdentifiers` names the field when it goes out too early. No run on a real store has seen a filled field yet.
 - **E131.** No accept run fails on `s at connect.facebook.net`.
 - **L131 and P131.** No new flag on real traffic, and the report shows the path when there is one.
-- One plain GTM setup, if one is at hand.
+- One plain GTM setup. If none is at hand, the field notes say that the fixture's plain GTM shop was the only plain case. The field test of 0.13.0-rc.1 had none.
 
 ## Flagged concerns
 
