@@ -135,6 +135,7 @@ const pages: Record<string, string> = {
   '/server-host-path': 'server-host-path.html',
   '/meta-sgtm': 'meta-sgtm.html',
   '/undecoded-payload': 'undecoded-payload.html',
+  '/latin1-payload': 'latin1-payload.html',
 };
 
 const containerPixelPath = '/web-pixels@0.0.0-fixture/sandbox/container/';
