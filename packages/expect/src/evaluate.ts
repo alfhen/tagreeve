@@ -1911,8 +1911,8 @@ function withoutPluginEventId(url: string, postData: string, headers: Record<str
   if (vendors.has('meta')) {
     const start = url.indexOf('?');
     if (start >= 0) {
-      const end = url.indexOf('#', start);
-      nextUrl = url.slice(0, start + 1) + blankedEidPairs(url.slice(start + 1, end < 0 ? undefined : end)) + (end < 0 ? '' : url.slice(end));
+      const query = queryOf(url);
+      nextUrl = url.slice(0, start + 1) + blankedEidPairs(query) + url.slice(start + 1 + query.length);
     }
     const split = postData === '' ? null : splitMultipart(postData, headers);
     if (split?.parts.length) {
@@ -1969,7 +1969,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     entry.push = true;
     const body = JSON.stringify(event.args);
     entry.texts.push({ text: body, where: 'the body' }, ...leafTexts(body));
-    entry.stable.push(...entry.texts);
+    for (const t of entry.texts) entry.stable.push(t);
   }
   const hitRequests = new Set(hits.map((h) => h.requestId));
   for (const request of requests) {

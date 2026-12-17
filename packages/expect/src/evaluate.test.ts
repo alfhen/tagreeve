@@ -1621,28 +1621,27 @@ describe('the event ID that the gateway plugin makes', () => {
   });
 
   test('the form with the hash in the same request: hex, the form again, and an email text', () => {
-    const check = (over: Partial<Request>, places: string[], vendor = 'meta', compare = true) => {
+    const check = (over: Partial<Request>, places: string[], vendor = 'meta') => {
       const { r, hits, found } = scan(over);
       holds(r, FORM);
       expect(hits.map((h) => h.vendor)).toContain(vendor);
       expect(found).toHaveLength(1);
       expect(found[0]!.places).toEqual(places);
       expect(found[0]!.detail).toContain('carries 1 ');
-      if (!compare) return;
-      const control = scan(JSON.parse(JSON.stringify(over).split(FORM).join('evt-1')) as Partial<Request>);
+      // Only the first copy: the event ID comes first in these requests.
+      const control = scan(JSON.parse(JSON.stringify(over).replace(FORM, 'evt-1')) as Partial<Request>);
       expect(found[0]!.detail).toBe(control.found[0]!.detail);
     };
     check({ url: `${PIXEL}?${BASE}&eid=${FORM}&hx=${HEX}` }, ['hx']);
-    check({ url: `${PIXEL}?${BASE}&eid=${FORM}&hx=${FORM}` }, ['hx'], 'meta', false);
+    check({ url: `${PIXEL}?${BASE}&eid=${FORM}&hx=${FORM}` }, ['hx']);
     check({ url: `${PIXEL}?${BASE}&eid=${FORM}&ud[em]=${FOREIGN}` }, ['hashedEmail']);
     check({ method: 'POST', url: GATEWAY, headers: { 'content-type': 'application/json' }, postData: gatewayBody(FORM, { hx: HEX }) }, ['hx'], 'meta-gateway');
-    check({ method: 'POST', url: GATEWAY, headers: { 'content-type': 'application/json' }, postData: gatewayBody(FORM, { hx: FORM }) }, ['hx'], 'meta-gateway', false);
+    check({ method: 'POST', url: GATEWAY, headers: { 'content-type': 'application/json' }, postData: gatewayBody(FORM, { hx: FORM }) }, ['hx'], 'meta-gateway');
     const email = 'pw-other.user@example.test';
-    const q = scan({ url: `${PIXEL}?${BASE}&eid=${FORM}&q=Order%20${email}` });
-    holds(q.r, email);
-    expect(q.found).toHaveLength(1);
-    expect(q.found[0]!.places).toEqual(['q']);
-    expect(q.found[0]!.detail).toContain('carries 1 email value(s)');
+    const q = `${PIXEL}?${BASE}&eid=${FORM}&q=Order%20${email}`;
+    holds(scan({ url: q }).r, email);
+    check({ url: q }, ['q']);
+    expect(scan({ url: q }).found[0]!.detail).toContain('carries 1 email value(s)');
   });
 
   test('the form still gives a finding for another vendor, a nested or misnamed field', () => {
