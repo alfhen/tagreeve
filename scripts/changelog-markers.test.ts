@@ -124,6 +124,62 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.13.0', () => {
+    const sectionOf = (version: string) => {
+      const start = text.indexOf(`## ${version}\n`);
+      const next = text.indexOf('\n## ', start + 1);
+      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+    };
+    const final = sectionOf('0.13.0');
+    const partOf = (heading: string) => {
+      const start = final.indexOf(`### ${heading}\n`);
+      const end = final.indexOf('\n### ', start + 1);
+      return start === -1 ? '' : final.slice(start, end === -1 ? undefined : end);
+    };
+
+    it('has the 0.13.0 section above rc.1 with the final install line', () => {
+      expect(final).not.toBe('');
+      expect(text.indexOf('## 0.13.0\n')).toBeLessThan(text.indexOf('## 0.13.0-rc.1\n'));
+      expect(final).toContain('`npm i -g tagreeve`');
+      expect(final).not.toContain('@next');
+      expect(final).toContain('schema version 5');
+    });
+
+    it('names the five items and their PRs in What 0.13.0 adds', () => {
+      const adds = partOf('What 0.13.0 adds');
+      for (const ref of ['#1815', '#1832', '#1828', '#1835', '#1825', '#1831', '#1826', '#1834', '#1827', '#1830']) expect(adds).toContain(ref);
+    });
+
+    it('has a Field test of 0.13.0-rc.1 part that says what was not exercised', () => {
+      const field = partOf('Field test of 0.13.0-rc.1');
+      expect(field).toContain('No regression');
+      expect(field).toContain('Not exercised');
+    });
+
+    it('keeps every rc.1 upgrade note and adds the rule on meta-sgtm', () => {
+      const up = partOf('Upgrading from 0.12.2');
+      for (const note of ['{ vendor: [meta, meta-sgtm, google-ads], before: consent }', 'Save the baseline again', '`clickIdHandover`', '`realData.places`', 'Run again to clear it', '`undecodedPayload`', 'startup checks', '`tagreeve server-container build`']) {
+        expect(up).toContain(note);
+      }
+      const fromRc = partOf('Upgrading from 0.13.0-rc.1');
+      expect(fromRc).toContain('No code change');
+      expect(fromRc).toContain('`tagreeve server-container build`');
+    });
+
+    it('names the open points of the field test in Known in 0.13.0', () => {
+      const known = partOf('Known in 0.13.0');
+      for (const point of ['`earlyIdentifiers`', '`deniedIdentifiers`', 'connect.facebook.net', 'Latin-1', '`report --html`', '`node-forge`', 'wildcard']) expect(known).toContain(point);
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.13.0')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.13.0', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.13.0')!))).toBe(false);
+    });
+  });
+
   describe('0.13.0-rc.1', () => {
     const sectionOf = (version: string) => {
       const start = text.indexOf(`## ${version}\n`);

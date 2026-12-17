@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.13.0
+
+`npm i -g tagreeve` installs this release. 0.13.0 adds everything in 0.13.0-rc.1 (below). It is 0.13.0-rc.1 plus release prep, with no code change. It adds one vendor key, `meta-sgtm`, and one flag kind, `undecodedPayload`. It has no new command, option, check or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.2 record and a baseline saved by 0.12.2 read as before. To upgrade from 0.12.2 or from 0.13.0-rc.1, read the next sections.
+
+### What 0.13.0 adds
+
+- A Meta web tag that sends its events to the server container, as `<path>/s?a=<base64 JSON>`, is decoded as a `meta-sgtm` hit. In `stub` mode it is stubbed, so it no longer reaches the server container. With `--server-container` it still reaches the container. `clickIdHandover` reads its `fbp` and `fbc`, and a scenario may name `meta-sgtm` as a vendor (#1815, #1832).
+- In `stub` mode, a data request to the site's own host with an encoded payload that no decoder or tracker list entry matches gets an `undecodedPayload` flag. It holds no part of the payload, and it is a warning only (#1828, #1835).
+- `possibleRealData` no longer flags the event ID that Meta's gateway plugin makes (#1825, #1831).
+- A `possibleRealData` finding inside an encoded query value names the inner field, such as `uid`, in place of the outer key (#1826, #1834).
+- A run or suite that is refused at startup prints only the refusal. The network warnings print after the startup checks (#1827, #1830).
+
+The section 0.13.0-rc.1 below has the exact rules of each item.
+
+### Field test of 0.13.0-rc.1
+
+The field test ran 0.13.0-rc.1 on one development store and two production stores, the production stores as a read-only visitor, with web GTM, a server container and a consent banner. It reran 0.12.2 on the production stores the same day. Two of the stores serve the server container under a path on the store's own host, and one uses a subdomain.
+
+- **No regression.** On the production stores the rule results and hit counts match 0.12.2, except the new `meta-sgtm` hits, the count of Google Ads hits, and one random failure on 0.12.2, described under "Known in 0.13.0". The consent matrix has the same marks. Runs with the server container made the same number of calls, with 0 rejected requests. The accept run on the subdomain store has no same-day comparison, because the 0.12.2 run stopped on a failed click. The number of exact links varies from run to run on both versions.
+- **`meta-sgtm` works on real stores.** All 78 requests of the Meta web tag were decoded, under a path and on a subdomain: 46 were stubbed in `stub` mode, and 32 reached the local container. None was sent before consent, after a reject or after a withdrawal (#1815).
+- **The other changes work.** `undecodedPayload` gave no flag on real traffic, and made-up payloads were flagged with their values masked (#1828). An event without an ID, sent with Meta's own library, passes where 0.12.2 fails `possibleRealData` (#1825). Findings name the inner field (#1826). A refused start prints only the refusal and exits 2 (#1827).
+- **Not exercised in the field test:** a logged-in customer, a checkout, a `POST` from the Meta web tag, `deniedIdentifiers` on a `meta-sgtm` hit after a real reject, the GTM override loader way under a path prefix, the server reporter in a GTM workspace, and a wildcard host with a path. All three stores run on the same shop platform, so the plain GTM shop of the test fixture was the only plain GTM setup.
+
+### Upgrading from 0.12.2
+
+- **The record stays at schema version 5.** No record field, command or option is added. `suite.json` does not change, and `baselineSchemaVersion` and `configSchemaVersion` stay 1.
+- **Add `meta-sgtm` to your Meta rules.** A rule that names vendors, such as `{ vendor: [meta, google-ads], before: consent }`, does not cover the new key, so it still passes when the Meta web tag sends to the server container too early. Write `{ vendor: [meta, meta-sgtm, google-ads], before: consent }`. Do the same for a rule that forbids Meta hits after a reject or a withdrawal.
+- **New hits in `stub` mode.** On a site with this Meta web tag, its requests are now decoded and stubbed as `meta-sgtm` hits. They no longer reach the server container in `stub` mode. A baseline from 0.12.2 lacks the `meta-sgtm` keys, so the first compared run shows them as `added`. Save the baseline again. A rule with no `vendor` may count them.
+- **A tracker list entry for that path stops matching.** A decoder wins over the tracker list, so a rule or a baseline on the custom vendor key finds no hits. Use `meta-sgtm`. An entry that uses `meta-sgtm` as its own key exits 2.
+- **`clickIdHandover` reads one more vendor.** A run whose new `meta-sgtm` hits hold another `fbp` or `fbc` than the pixel can now fail or warn.
+- **A changed place name.** `possibleRealData` details and `realData.places` name the inner field of an encoded value in place of the outer key. A script that matches the old key changes.
+- **Old records keep their flags.** A 0.12.2 record still holds the flag for the plugin's event ID, because the flag is stored. Run again to clear it.
+- **A new flag kind.** A script that fails on any flag sees `undecodedPayload`. `diff` counts flags by host and kind, so a 0.12.2 record compared with a new one can show it as a change.
+- **The stderr order changes.** The network warnings come after the startup checks.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. On amd64 the command builds nothing.
+
+### Upgrading from 0.13.0-rc.1
+
+- **No code change.** Records, `suite.json`, baselines and output are as in rc.1.
+- **Add `meta-sgtm` to your Meta rules,** as described under "Upgrading from 0.12.2". The notes of rc.1 did not say so.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. On amd64 the command builds nothing.
+
+### Known in 0.13.0
+
+The issues still open that you can meet are those under "Known in 0.12.2" and "Known in 0.12.1" below, except #1815, which is fixed, and the last item of the 0.12.2 list, which the field test of 0.12.2 replaces. In addition:
+
+- `earlyIdentifiers` and `deniedIdentifiers` miss personal data in the fields `email`, `phone`, `firstname`, `lastname`, `address` and `postcode` of a `meta-sgtm` payload. A value of 64 hex characters is found, but judged by the analytics signal and not the ads signal. In the field test the tag sent `false` in these fields.
+- `possibleRealData` can fail at random on an error report of Meta's library, `https://connect.facebook.net//log/error`. Its parameter `s` can hold the URL of Meta's config script, with a build hash of 64 hex characters. The message then names `s at connect.facebook.net`. Run again.
+- A payload whose base64 holds Latin-1 text, which plain `btoa` makes from text with a letter such as `é`, is not decoded. In `stub` mode it goes out, and it gets no `undecodedPayload` flag. The Meta web tag sends UTF-8.
+- The flags table of `report --html` shows only the host for `undecodedPayload`. The path and the parameter name for a tracker list entry are in the text output and in the record.
+- `npm audit` reports `node-forge`. Tagreeve uses it only to make the local certificates of a `--server-container` run, with RSA keys it makes itself. It does not use its TLS, HTTP or Ed25519 parts. A later release updates it.
+- A `serverHosts` path prefix has no wildcard, such as `shop.example/*/collect`. List each prefix.
+- The `meta-sgtm` match rests on recorded requests, not on a vendor doc. It needs four fields, so a change by the tag's author makes the requests unmatched again. In `stub` mode the request then gets an `undecodedPayload` flag on the site's own host.
+- `undecodedPayload` may fire on a site's own encoded parameters. It is a warning only. It covers `stub` mode, the site's own host and a request URL, not `server` mode, a subdomain or a request body.
+- The event ID rule trusts the plugin's prefix. Data put behind that exact prefix in an event ID field would be missed.
+- The items listed as not exercised in the field test have unit and fixture tests only.
+
 ## 0.13.0-rc.1
 
 `npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.12.2. 0.13.0-rc.1 is a minor release after 0.12.2. It adds one vendor key, `meta-sgtm`, and one flag kind, `undecodedPayload`. It has no new command, option, check or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.12.2 record reads as before. It fixes what the field test of 0.12.2 found, and closes the largest gap that was left in `stub` mode.
