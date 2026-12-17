@@ -1930,7 +1930,7 @@ function withoutPluginEventId(url: string, postData: string, headers: Record<str
   return { url: nextUrl, postData: nextBody };
 }
 
-const META_ERROR_REPORT_HASH = /(hme(?:=|%3D|%253D))[0-9a-f]{64}(?![0-9a-f])/gi;
+const META_ERROR_REPORT_HASH = /(?<=[?&]|%3F|%26|%253F|%2526)(hme(?:=|%3D|%253D))[0-9a-f]{64}(?![0-9a-f])/gi;
 
 /** Blanks the build hash of the config script URL that Meta's library puts in the trace of its error report. The rest of the report is still scanned. */
 function withoutMetaBuildHash(url: string): string {
@@ -1970,7 +1970,7 @@ export interface ForeignDataOptions {
 
 /** Finds email, phone and hash values in requests and hits that are not the identity's own. Takes raw records. */
 export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[], identity: Identity, dataLayerEvents: readonly DataLayerEvent[] = [], options: ForeignDataOptions = {}): ForeignData[] {
-  // `stable` holds the texts before the plugin event ID is blanked, because findStableHashes must not change with the blanking.
+  // `stable` holds the texts before the plugin event ID and Meta's build hash are blanked, because findStableHashes must not change with the blanking.
   const byRequest = new Map<string, { texts: ScanText[]; stable: ScanText[]; hitIds: string[]; stepId: string | null; push?: true; host?: string; firstParty?: boolean }>();
   const slot = (key: string, stepId: string | null) => {
     let entry = byRequest.get(key);

@@ -1928,6 +1928,7 @@ describe('the build hash in an error report of Meta\'s library', () => {
       ['path other', report(once(trace()), {}, '/other')],
       ['path prefix', report(once(trace()), {}, '/x/log/error')],
       ['name hmx', report(once(trace('', 'hmx')))],
+      ['name xhme', report(once(trace('', 'xhme')))],
       ['personal name', report(once(trace(`at page (https://shop.example/p?em=${HEX})`)))],
     ];
     for (const [label, r] of cases) {
