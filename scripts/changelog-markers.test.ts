@@ -161,7 +161,7 @@ describe('CHANGELOG.md', () => {
       const known = partOf('Known in 0.13.1');
       expect(known).toContain('wildcard');
       expect(known).toContain('No field test of 0.13.1');
-      for (const fixed of ['`node-forge`', '`report --html`', 'Run again.', 'miss personal data in the fields']) expect(known).not.toContain(fixed);
+      for (const fixed of ['`node-forge`', '`report --html`', 'Run again.', 'miss personal data in the fields', 'holds Latin-1 text']) expect(known).not.toContain(fixed);
     });
 
     it('passes the marker check', () => {
