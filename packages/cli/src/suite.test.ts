@@ -1808,6 +1808,30 @@ describe('vendorHostBlocked warning', () => {
   });
 });
 
+describe('undecodedPayload warning', () => {
+  const DETAIL = 'shop.example/path/t: 3 request(s) with an encoded payload in "d" matched no decoder, so stub mode did not stub them. A tracker list entry for this path stubs them, and every other request to the path or under it (--tracker-list).';
+  const withFlag = (kind: string): RunOutcome => ({ code: 0, summary: { ok: true, pass: true, flags: [{ kind, detail: DETAIL }] } as unknown as RunOutcome['summary'] });
+
+  test('a cell with the flag prints one warning and keeps its status and the exit code', async () => {
+    const { dir, out } = await workDir({ 'a.yml': VALID });
+    const c = capture();
+    const code = await suiteCommand(args(dir, out, { json: true }), c.io, { run: async () => withFlag('undecodedPayload') });
+    expect(code).toBe(0);
+    expect(c.err().split(`Warning: a published: ${DETAIL}\n`)).toHaveLength(2);
+    const manifest = JSON.parse(c.out()) as SuiteManifest;
+    expect(manifest.cells[0]).toMatchObject({ status: 'pass', exitCode: 0 });
+  });
+
+  test('another flag kind with the same detail prints no such line', async () => {
+    const outcome = withFlag('unknownDestination');
+    expect(outcome.summary!.flags[0]).toEqual({ kind: 'unknownDestination', detail: DETAIL });
+    const { dir, out } = await workDir({ 'a.yml': VALID });
+    const c = capture();
+    await suiteCommand(args(dir, out), c.io, { run: async () => outcome });
+    expect(c.err()).not.toContain('Warning: a published: shop.example');
+  });
+});
+
 test('suite --baseline prints count changes after a semicolon, as not drift', async () => {
   const { c, manifest } = await runDriftSuite({ b: ['page_view', 'view_item', 'begin_checkout'] }, { b: ['page_view', 'page_view', 'view_item', 'view_item', 'add_to_cart'] });
   expect(cellOf(manifest, 'b').baseline).toMatchObject({ drift: true, added: 1, removed: 1, countChanges: 2 });

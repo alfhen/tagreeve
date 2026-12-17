@@ -1,5 +1,5 @@
 import { globToRegExp, newId, type DataLayerEvent, type Flag, type Hit, type Id, type Identity, type NetworkMode, type Request, type Response } from '@tagreeve/core';
-import { decoders, ga4EventName, guardFieldName, isCollectionEndpoint, isValueSegment, OTHER_NAME, isSandboxPageUrl, platformHostFor, trackerList, vendorsOfHost, type TrackerEntry } from '@tagreeve/decoders';
+import { decoders, encodedQueryValues, ga4EventName, guardFieldName, isCollectionEndpoint, isValueSegment, OTHER_NAME, isSandboxPageUrl, platformHostFor, trackerList, vendorsOfHost, type TrackerEntry } from '@tagreeve/decoders';
 import { findForeignData, isFirstPartyHost } from '@tagreeve/expect';
 import { isKnownVendorCollection } from './stub.ts';
 
@@ -120,7 +120,37 @@ export function buildFlags({ runId, networkMode, siteUrl, firstPartyHosts, track
     }
   }
   flags.push(...vendorHostBlockedFlags(runId, requests, trackers));
+  if (networkMode === 'stub') flags.push(...undecodedPayloadFlags(runId, requests, scope.siteHost, trackers));
   return flags;
+}
+
+/** One flag per masked path, masked parameter name and payload kind, for passed requests to the exact site host that carry an encoded query payload no decoder claims. The detail holds no value and no decoded text. */
+function undecodedPayloadFlags(runId: Id<'run'>, requests: readonly Request[], siteHost: string, trackers: readonly TrackerEntry[]): Flag[] {
+  const groups = new Map<string, { host: string; path: string; name: string; kind: 'json' | 'path'; masked: boolean; ids: Set<string> }>();
+  for (const req of requests) {
+    if (req.captured === 'serverContainer' || req.outcome !== 'passed') continue;
+    const host = undecodedDataHost(req, trackers);
+    if (host === undefined || host !== siteHost || platformHostFor(req)) continue;
+    const values = encodedQueryValues(req.url);
+    if (values.length === 0) continue;
+    const segments = new URL(req.url).pathname.split('/').map((s) => (s !== '' && isValueSegment(s) ? OTHER_NAME : s));
+    const path = segments.join('/');
+    const masked = segments.includes(OTHER_NAME);
+    for (const { name: raw, kind } of values) {
+      const name = guardFieldName(raw);
+      const key = JSON.stringify([host, path, name, kind]);
+      const group = groups.get(key) ?? { host, path, name, kind, masked, ids: new Set<string>() };
+      group.ids.add(req.id);
+      groups.set(key, group);
+    }
+  }
+  return [...groups.values()].map((g) => {
+    const lead = `${g.host}${g.path}: ${g.ids.size} request(s) with an encoded payload in "${g.name}" matched no decoder, so stub mode did not stub them.`;
+    let advice = '';
+    if (g.kind === 'path') advice = ' It looks like a custom loader request for a path that no decoder knows.';
+    else if (!g.masked && !g.path.endsWith('/')) advice = ' A tracker list entry for this path stubs them, and every other request to the path or under it (--tracker-list).';
+    return flag(runId, 'undecodedPayload', [...g.ids], lead + advice);
+  });
 }
 
 const BLOCKED_CODES = new Set(['net::ERR_CONNECTION_REFUSED', 'net::ERR_NAME_NOT_RESOLVED', 'net::ERR_ADDRESS_INVALID', 'net::ERR_BLOCKED_BY_CLIENT']);

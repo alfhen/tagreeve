@@ -1,0 +1,6 @@
+start: /undecoded-payload
+steps:
+  - wait: 1s
+expect:
+  must: []
+options: { seed: 1, network: stub }
