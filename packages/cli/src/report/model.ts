@@ -44,6 +44,8 @@ export interface FlagView {
   hosts: string[];
   /** Requests per host, set for `platformHost` only. */
   hostCounts?: { host: string; count: number }[];
+  /** The raw flag details, set for `undecodedPayload` only. The renderer redacts them. */
+  details?: string[];
 }
 
 export interface FieldsView {
@@ -293,10 +295,11 @@ function flagViews(records: RunRecords): FlagView[] {
     const host = hostByRecord.get(h.requestId);
     if (host) hostByRecord.set(h.id, host);
   }
-  const byKind = new Map<string, { count: number; hosts: Map<string, number> }>();
+  const byKind = new Map<string, { count: number; hosts: Map<string, number>; details: string[] }>();
   for (const flag of records.flags) {
-    const entry = byKind.get(flag.kind) ?? { count: 0, hosts: new Map<string, number>() };
+    const entry = byKind.get(flag.kind) ?? { count: 0, hosts: new Map<string, number>(), details: [] };
     entry.count++;
+    entry.details.push(flag.detail);
     for (const id of flag.recordIds) {
       const host = hostByRecord.get(id);
       if (host) entry.hosts.set(host, (entry.hosts.get(host) ?? 0) + 1);
@@ -304,13 +307,14 @@ function flagViews(records: RunRecords): FlagView[] {
     byKind.set(flag.kind, entry);
   }
   return [...byKind]
-    .map(([kind, { count, hosts }]): FlagView => {
+    .map(([kind, { count, hosts, details }]): FlagView => {
       const names = [...hosts.keys()].sort();
       return {
         kind,
         count,
         hosts: names,
         ...(kind === 'platformHost' && { hostCounts: names.map((host) => ({ host, count: hosts.get(host)! })) }),
+        ...(kind === 'undecodedPayload' && { details }),
       };
     })
     .sort((a, b) => a.kind.localeCompare(b.kind));

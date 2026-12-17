@@ -297,6 +297,53 @@ test('platformHost report cell holds host names and counts, not request values',
   for (const v of values) expect(cell).not.toContain(v);
 });
 
+function undecodedModel(urls: string[], details: string[], kind = 'undecodedPayload') {
+  const base = records();
+  const requests = urls.map((url) => ({ ...base.requests[0]!, id: newId('request'), url, method: 'GET', headers: {}, postData: null, resourceType: 'image', outcome: 'passed' as const }));
+  const flags = details.map((detail, i) => ({ type: 'flag' as const, id: newId('flag'), runId, kind, recordIds: [requests[Math.min(i, requests.length - 1)]!.id], detail }));
+  return buildReportModel({ ...base, requests, hits: [], flags });
+}
+
+test('undecodedPayload flags list each detail in a closed details element', () => {
+  const details = [
+    'shop.example/pwpath/t: 1 request(s) with an encoded payload in "d"',
+    'shop.example/pwother/u: 1 request(s) with an encoded payload in "k"',
+  ];
+  const html = flags(undecodedModel(['https://shop.example/pwpath/t?d=x', 'https://shop.example/pwother/u?k=x'], details));
+  expect(html.match(/<td>undecodedPayload<\/td>/g)).toHaveLength(1);
+  expect(html).toContain('<td>undecodedPayload</td><td>2</td>');
+  expect(html.match(/<details>/g)).toHaveLength(1);
+  expect(html).not.toContain('<details open');
+  const items = [...html.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]);
+  expect(items).toEqual(details.map(escapeHtml));
+  expect(items[0]).toContain('&quot;d&quot;');
+});
+
+test('undecodedPayload details are escaped, keep the masked path and lose URL query values', () => {
+  const raws = [
+    'shop.example/pwpath/t: 1 request(s) with an encoded payload in "<script>alert(1)</script>"',
+    'shop.example/pwpath/(other)/t: 2 request(s) with an encoded payload in "(other)" matched no decoder, so stub mode did not stub them.',
+    'shop.example/pwpath/t: 1 request(s) with an encoded payload in "d", see https://shop.example/pwpath/t?d=pw-fake-value-0001',
+  ];
+  expect(raws[0]).toContain('<script>');
+  expect(raws[1]).toContain('(other)/t');
+  expect(raws[2]).toContain('pw-fake-value-0001');
+  const html = flags(undecodedModel(['https://shop.example/pwpath/t?d=x'], raws));
+  expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+  expect(html).not.toContain('<script');
+  expect(html).toContain('shop.example/pwpath/(other)/t');
+  expect(html).toContain('https://shop.example/pwpath/t?d');
+  expect(html).not.toContain('pw-fake-value-0001');
+});
+
+test('other flag kinds keep their rows', () => {
+  const html = flags(undecodedModel(['https://tracker.example.com/a'], ['x', 'y'], 'unknownDestination'));
+  expect(html).toContain('<tr><td>unknownDestination</td><td>2</td><td>tracker.example.com</td></tr>');
+  const detail = 'shop.example/pwpath/t: 1 request(s) with an encoded payload in "d"';
+  expect(flags(undecodedModel(['https://shop.example/pwpath/t?d=x'], [detail]))).toContain('/pwpath/t');
+  expect(flags(undecodedModel(['https://shop.example/pwpath/t?d=x'], [detail], 'vendorHostBlocked'))).toContain('<tr><td>vendorHostBlocked</td><td>1</td><td>shop.example</td></tr>');
+});
+
 test('a server container row is labelled, marks probable links and carries the caveat', () => {
   const via = { type: 'hit' as const, id: newId('hit'), runId, stepId: null, requestId: newId('request'), t: 500, vendor: 'meta', event: 'Purchase', consent: { analytics: 'denied', ads: 'denied', adUserData: 'denied', adPersonalization: 'denied', raw: {} }, ids: {}, page: null, transport: 'image', params: {}, fields: [], idFields: [], fieldsComplete: true };
   const request = { type: 'request' as const, id: newId('request'), runId, captured: 'serverContainer' } as unknown as RunRecords['requests'][number];
