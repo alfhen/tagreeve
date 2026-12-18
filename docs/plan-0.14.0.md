@@ -33,7 +33,7 @@ Each claim about the code was checked against `main` at `c00453c88b71d4a2b423db1
 | Issue | Call | Entry | Why |
 | --- | --- | --- | --- |
 | #935 value classes in `dataLayer` shapes | 0.14.0 | C140 | The "next" slice of #922. Its dependencies, the push shapes in baselines and in `diff`, shipped in 0.6.0-rc.2. |
-| Card-select consent banner flake (issue to be filed) | 0.14.0 | T140 | The fixture consent step failed before the card-select guard was reached; T140 fixes its cause. |
+| #1851 card-select consent banner flake | 0.14.0 | T140 | The fixture consent step failed before the card-select guard was reached; T140 fixes its cause. |
 | #939 compare values of non-identity keys between two local records | not built | none | It needs C140 in use first, and its own decision on what a value change prints: #922 says output shows names and counts only. |
 | #938 link a `dataLayer` push to its tag reports and hits | not built | none | A feature of its own size, with a probable-link rule to design. |
 | #1760 more Microsoft UET paths | not built | none | Tracker entries link to the vendor's docs, and no Microsoft doc names the paths. The 0.13.0 triage checked this again. |
@@ -89,7 +89,7 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 9. **C140, privacy.** A class is one of the names in Decision 4. No class holds a value, a length, a prefix or a hash of one. The GID class reads only the resource name, from a closed list.
 10. **T140, the owner.** The cause is fixed where it lives: the app, the test, the fixture or the runner. No retry, no sleep and no longer timeout. If the owner is a gated path, the maintainer merges the PR.
 11. **CHANGELOG and design.** No entry edits `CHANGELOG.md` or `docs/design.md`. Each PR body ends with `CHANGELOG: <one line>`. R140 writes the section and the design lines.
-12. **Closing keywords.** C140 closes #935. T140 closes the fixture-only card-select flake issue filed by this plan; its number is added when filed. The plan PR has no closing keyword.
+12. **Closing keywords.** C140 closes #935. T140 closes #1851, the fixture-only card-select flake issue filed by this plan. The plan PR has no closing keyword.
 13. **Release.** This plan PR points the current-plan line of `AGENTS.md` here, after the release change merged following the `v0.13.0` tag.
 
 ## Order and waves
