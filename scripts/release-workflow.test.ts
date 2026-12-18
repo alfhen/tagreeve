@@ -388,6 +388,7 @@ interface ReleaseStep {
   if?: string;
   run?: string;
   uses?: string;
+  with?: Record<string, string>;
   env?: Record<string, string>;
 }
 
@@ -403,7 +404,7 @@ interface ReleaseJob {
 }
 
 interface ReleaseWorkflow {
-  on: Record<string, { branches?: string[]; paths?: string[]; tags?: unknown } | undefined>;
+  on: Record<string, { branches?: string[]; paths?: string[]; tags?: unknown; workflows?: string[]; types?: string[] } | undefined>;
   permissions?: Record<string, string> | string;
   concurrency?: unknown;
   jobs: Record<string, ReleaseJob>;
@@ -423,11 +424,26 @@ export function releaseProblems(source: string, readLocal: (rel: string) => stri
   const wf = parse(source) as ReleaseWorkflow;
   const problems: string[] = [];
   const on = wf.on ?? {};
-  if (!sameList(Object.keys(on), ['push'])) problems.push(`triggers are ${Object.keys(on).join(', ')}, not push only`);
-  const push = on.push ?? {};
-  if (!sameList(push.branches, ['main'])) problems.push('push branches are not [main]');
-  if (!sameList(push.paths, ['package.json'])) problems.push('push paths are not [package.json]');
-  if ('tags' in push) problems.push('push has tags');
+  if (!sameList(Object.keys(on), ['workflow_run'])) problems.push(`triggers are ${Object.keys(on).join(', ')}, not workflow_run only`);
+  const trigger = on.workflow_run ?? {};
+  if (!sameList(trigger.workflows, ['ci'])) problems.push('workflow_run workflows are not [ci]');
+  if (!sameList(trigger.types, ['completed'])) problems.push('workflow_run types are not [completed]');
+  if (!sameList(trigger.branches, ['main'])) problems.push('workflow_run branches are not [main]');
+  if ('paths' in trigger || 'tags' in trigger) problems.push('workflow_run has paths or tags');
+  const planCondition = String(wf.jobs.plan?.if ?? '').replace(/\s+/g, ' ');
+  for (const needed of [
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.event == 'push'",
+    'github.event.workflow_run.head_repository.full_name == github.repository',
+    'github.event.workflow_run.head_sha == github.sha',
+  ]) {
+    if (!planCondition.includes(needed)) problems.push(`plan job if does not require ${needed}`);
+  }
+  if (/\bgithub\.(sha|event\.before)\b/.test(source.replace('github.event.workflow_run.head_sha == github.sha', ''))) problems.push('uses github.sha or github.event.before, not the ci run head_sha');
+  for (const name of ['plan', 'tag', 'verify']) {
+    const checkout = (wf.jobs[name]?.steps ?? []).find((step) => step.uses?.startsWith('actions/checkout@'));
+    if (checkout?.with?.ref !== '${{ github.event.workflow_run.head_sha }}') problems.push(`job ${name} does not check out the ci run head_sha`);
+  }
   const group = wf.concurrency as { group?: string; 'cancel-in-progress'?: boolean } | undefined;
   if (group?.group !== 'release' || group['cancel-in-progress'] !== false) problems.push('concurrency is not release without cancel');
 
@@ -548,9 +564,17 @@ describe('release workflow', () => {
     expect(releaseProblems(releaseText)).toEqual([]);
   });
 
-  it('runs only on a push to main that changes package.json', () => {
-    expect(Object.keys(release.on)).toEqual(['push']);
-    expect(release.on.push).toEqual({ branches: ['main'], paths: ['package.json'] });
+  it('runs only when ci completes on main, and plans only for a green push run of this repository', () => {
+    expect(Object.keys(release.on)).toEqual(['workflow_run']);
+    expect(release.on.workflow_run).toEqual({ workflows: ['ci'], types: ['completed'], branches: ['main'] });
+    expect(String(release.jobs.plan!.if).replace(/\s+/g, ' ')).toBe(
+      "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha == github.sha",
+    );
+  });
+
+  it('names the workflow_run trigger after the ci workflow', () => {
+    const ci = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as { name: string };
+    expect(release.on.workflow_run!.workflows).toEqual([ci.name]);
   });
 
   it('gives only tag contents: write and only publish id-token: write', () => {
@@ -583,9 +607,18 @@ describe('release workflow', () => {
     ['if: always() on publish', (t) => t.replace('    environment: npm\n', '    environment: npm\n    if: always()\n')],
     ['!cancelled() on a publish step', (t) => t.replace(guardIf, '        if: ${{ !cancelled() }}\n')],
     ['failure() on a publish step', (t) => t.replace(guardIf, '        if: failure()\n')],
-    ['workflow_dispatch', (t) => t.replace('on:\n  push:', 'on:\n  workflow_dispatch:\n  push:')],
+    ['workflow_dispatch', (t) => t.replace('on:\n  workflow_run:', 'on:\n  workflow_dispatch:\n  workflow_run:')],
+    ['the old push trigger', (t) => t.replace('on:\n  workflow_run:', 'on:\n  push:\n    branches: [main]\n    paths: [package.json]\n  workflow_run:')],
     ['a second branch', (t) => t.replace('branches: [main]', 'branches: [main, dev]')],
-    ['a second path', (t) => t.replace('paths: [package.json]', 'paths: [package.json, pnpm-lock.yaml]')],
+    ['another workflow', (t) => t.replace('workflows: [ci]', 'workflows: [ci, docs]')],
+    ['a path filter', (t) => t.replace('    branches: [main]\n', '    branches: [main]\n    paths: [package.json]\n')],
+    ['a trigger on every ci conclusion', (t) => t.replace("      github.event.workflow_run.conclusion == 'success' &&\n", '')],
+    ['a pull request run of ci', (t) => t.replace("      github.event.workflow_run.event == 'push' &&\n", '')],
+    ['a fork run of ci', (t) => t.replace(" &&\n      github.event.workflow_run.head_repository.full_name == github.repository", '')],
+    ['a ci run on an older commit than main', (t) => t.replace(" &&\n      github.event.workflow_run.head_sha == github.sha", '')],
+    ['github.sha in the tag job', (t) => t.replace('--at "$SHA"', '--at ${{ github.sha }}')],
+    ['the verify checkout at main', (t) => t.replace('        with:\n          ref: ${{ github.event.workflow_run.head_sha }}\n          persist-credentials: false\n      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: 22\n      - name: Check the dist-tag', '        with:\n          persist-credentials: false\n      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: 22\n      - name: Check the dist-tag')],
+    ['the plan checkout at main', (t) => t.replace('          ref: ${{ github.event.workflow_run.head_sha }}\n          fetch-depth: 0\n          persist-credentials: false\n      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: 22\n      - name: Decide', '          fetch-depth: 0\n          persist-credentials: false\n      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n        with:\n          node-version: 22\n      - name: Decide')],
     ['no npm install step', (t) => t.replace(installStep, '')],
     ['an npm range', (t) => t.replace('npm@11.21.2', 'npm@^11.21.0')],
     ['npm@latest', (t) => t.replace('npm@11.21.2', 'npm@latest')],
@@ -622,9 +655,18 @@ describe('release workflow', () => {
     'if: always() on publish': 'status function in if',
     '!cancelled() on a publish step': 'status function in if',
     'failure() on a publish step': 'status function in if',
-    'workflow_dispatch': 'not push only',
-    'a second branch': 'push branches are not [main]',
-    'a second path': 'push paths are not [package.json]',
+    'workflow_dispatch': 'not workflow_run only',
+    'the old push trigger': 'not workflow_run only',
+    'a second branch': 'workflow_run branches are not [main]',
+    'another workflow': 'workflow_run workflows are not [ci]',
+    'a path filter': 'workflow_run has paths or tags',
+    'a trigger on every ci conclusion': "plan job if does not require github.event.workflow_run.conclusion == 'success'",
+    'a pull request run of ci': "plan job if does not require github.event.workflow_run.event == 'push'",
+    'a fork run of ci': 'plan job if does not require github.event.workflow_run.head_repository',
+    'a ci run on an older commit than main': 'plan job if does not require github.event.workflow_run.head_sha == github.sha',
+    'github.sha in the tag job': 'uses github.sha',
+    'the verify checkout at main': 'job verify does not check out the ci run head_sha',
+    'the plan checkout at main': 'job plan does not check out the ci run head_sha',
     'no npm install step': 'does not install an exact npm version',
     'an npm range': 'does not install an exact npm version',
     'npm@latest': 'does not install an exact npm version',

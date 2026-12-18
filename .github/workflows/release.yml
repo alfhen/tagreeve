@@ -1,9 +1,10 @@
 name: release
 
 on:
-  push:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
     branches: [main]
-    paths: [package.json]
 
 concurrency:
   group: release
@@ -14,6 +15,11 @@ permissions:
 
 jobs:
   plan:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -23,6 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -31,9 +38,9 @@ jobs:
       - name: Decide whether to release
         id: plan
         env:
-          BEFORE: ${{ github.event.before }}
-          SHA: ${{ github.sha }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          BEFORE=$(git rev-parse --verify --quiet "$SHA^" || echo 0000000000000000000000000000000000000000)
           line=$(node scripts/release-plan.ts "$BEFORE" "$SHA")
           echo "$line"
           if [[ "$line" =~ ^release\ ([0123456789.]+(-rc\.[0123456789]+)?)\ (next|latest)$ ]]; then
@@ -56,19 +63,21 @@ jobs:
       GIT_COMMITTER_NAME: github-actions[bot]
       GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
       VERSION: ${{ needs.plan.outputs.version }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
     outputs:
       tag: ${{ steps.out.outputs.tag }}
       sha: ${{ steps.out.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       - name: Build the release commit and tag it
-        run: scripts/release.sh --at ${{ github.sha }} "$VERSION"
+        run: scripts/release.sh --at "$SHA" "$VERSION"
       - name: Push the tag
         run: git push origin "refs/tags/v$VERSION"
       - name: Output the tag and its commit
@@ -129,6 +138,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
