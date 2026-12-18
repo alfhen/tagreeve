@@ -18,7 +18,7 @@ export interface BaselineFile {
   site: string;
   byPage: boolean;
   keys: ShapeKey[];
-  /** Masked push shapes: key paths and types, no value. Absent in a file saved before 0.6.0-rc.2. */
+  /** Masked push shapes: key paths, types and classes, no value. Absent in a file saved before 0.6.0-rc.2. */
   dataLayer?: PushGroup[];
 }
 
@@ -192,8 +192,7 @@ export function compareBaseline(baseline: BaselineFile, records: RunRecords): Ba
   } else {
     const current = pushGroups(records);
     const hasClasses = baseline.dataLayer.some((g) => g.paths.some((p) => p.classes !== undefined));
-    const compared = hasClasses ? current : current.map((g) => ({ ...g, paths: g.paths.map((p) => ({ path: p.path, types: p.types })) }));
-    const pushes = diffPushes(baseline.dataLayer, compared, { epochOrder });
+    const pushes = diffPushes(baseline.dataLayer, current, { epochOrder });
     if (!hasClasses && baseline.dataLayer.length > 0) warnings.push('dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.');
     warnings.push(...describePushDiff(pushes).map((line) => `dataLayer ${line}`));
     warnings.push(...pushes.kindChanged.map((k) => `dataLayer ${kindChangeWarning(k)}`));

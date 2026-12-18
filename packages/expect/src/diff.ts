@@ -392,9 +392,9 @@ export function diffPushes(a: PushGroup[], b: PushGroup[], options: PushDiffOpti
       if (!before) result.pathsAdded.push({ ...nodeRef(y, x.renamedFrom), path, types });
       else if (before.join() !== types.join()) result.typeChanges.push({ ...nodeRef(y, x.renamedFrom), path, a: before, b: types });
       else {
-        const a = x.classes.get(path) ?? [];
-        const b = y.classes.get(path) ?? [];
-        if (a.join() !== b.join()) result.classChanges.push({ ...nodeRef(y, x.renamedFrom), path, a, b });
+        const a = x.classes.get(path);
+        const b = y.classes.get(path);
+        if (a && b && a.join() !== b.join()) result.classChanges.push({ ...nodeRef(y, x.renamedFrom), path, a, b });
       }
     }
     for (const [path, types] of x.types) if (!y.types.has(path)) result.pathsRemoved.push({ ...nodeRef(x), path, types });

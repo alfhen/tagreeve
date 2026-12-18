@@ -182,7 +182,7 @@ export function pushShapeOf(e: DataLayerEvent): PushDescription {
   return { event: eventLabel(e, command), kind: command === undefined ? 'object' : 'gtag', frame: frameKind(e), paths };
 }
 
-/** Shapes of the pushes per step, event name, push kind and frame: key paths and types only. No value is read into the result, and a key or event name that looks like a value reads `(other)`. */
+/** Shapes of the pushes per step, event name, push kind and frame: key paths, types and string value classes. No value is read into the result, and a key or event name that looks like a value reads `(other)`. */
 export function pushShapes(records: { steps?: readonly Step[]; dataLayerEvents: readonly DataLayerEvent[] }): PushShapes {
   const labels = new Map((records.steps ?? []).map((s) => [s.id as string, s.label]));
   const steps = new Map<string, Map<string, { shape: PushShape; types: Map<string, Set<string>>; classes: Map<string, Set<ValueClass>> }>>();

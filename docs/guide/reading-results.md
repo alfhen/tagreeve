@@ -60,9 +60,9 @@ This is the full output. It is not shortened. Here is how to read the less obvio
 
 ## What the page pushed to the dataLayer
 
-String leaf paths include a sorted set of value classes, such as `numeric` or `empty`, next to their types. The class holds no value. The three GID classes describe Shopify IDs. A baseline class change is a warning, not drift. Older baselines without classes warn once and can be saved again to compare them.
-
 With `--json`, the summary has `dataLayer` with the shape of each push: the event, the frame it came from, how many times it was pushed, the key paths with their types, and the IDs of the records. Compare the shapes before and after you rebuild a GTM config to see whether the page still sends the same data. An array index reads `[*]`, so `items[3].item_id` is `items[*].item_id`. A key or event name that looks like a value, such as an email, a Shopify GID or a token, reads `(other)`. No pushed value is printed. The full push, with its values, is in the record file.
+
+String leaf paths include a sorted set of value classes, such as `numeric` or `empty`, next to their types. The class holds no value. The three GID classes describe Shopify IDs. A baseline class change is a warning, not drift. Older baselines without classes warn once and can be saved again to compare them.
 
 ## Hits sent by the server container
 

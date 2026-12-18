@@ -1470,3 +1470,16 @@ test('C140 differences do not disclose the specified string forms', () => {
   const output = JSON.stringify(result);
   for (const value of values) expect(output).not.toContain(value);
 });
+
+test('C140 root event mapping ignores the synthetic event class', () => {
+  const a = makeRun();
+  const b = makeRun();
+  addPush(a, { event: 'purchase' }, { args: ['event', 'purchase', { currency: 'USD' }] });
+  addPush(b, { event: 'purchase', ecommerce: { currency: 'USD' } });
+  const map = parseEventMap('{"paths":{"purchase":{".":"ecommerce"}}}', 'm.json');
+  const current = pushGroups(b);
+  expect(current[0]!.paths.find((p) => p.path === 'event')?.classes).toEqual(['text']);
+  const diff = diffPushes(pushGroups(a), current, { eventMap: map });
+  expect(diff.classChanges).toEqual([]);
+  expect(diff.changed).toBe(false);
+});

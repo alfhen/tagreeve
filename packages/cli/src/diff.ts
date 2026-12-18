@@ -50,7 +50,7 @@ export function parseFrameMove(line: string): { from: string; to: string } | und
   return m ? { from: m[1]!, to: m[2]! } : undefined;
 }
 
-/** One line per push change, with key paths and types only. */
+/** One line per push change, with key paths, types and classes but no values. */
 export function describePushDiff(d: PushDiff): string[] {
   const named = (r: { event: string; renamedFrom?: string }) => (r.renamedFrom === undefined ? r.event : `${r.event} (renamed from ${r.renamedFrom})`);
   const at = (r: { epoch: string; frame: string; kind?: string }) => `[epoch ${r.epoch}, frame ${r.frame}${r.kind === undefined ? '' : `, kind ${r.kind}`}]`;
