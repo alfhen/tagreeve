@@ -167,6 +167,7 @@ describe('dataLayer lines', () => {
     pathsMoved: [],
     pathsRemoved: [{ epoch: 'undecided', event: 'purchase', frame: 'main', path: 'ecommerce.value', types: ['number'] }],
     typeChanges: [{ epoch: 'undecided', event: 'purchase', frame: 'main', path: 'value', a: ['number'], b: ['string'] }],
+    classChanges: [],
     moved: [{ event: 'view_item', kind: 'frame' as const, epoch: 'undecided', from: 'embedded', to: 'main' }],
     kindChanged: [],
     changed: true,
@@ -205,7 +206,7 @@ describe('dataLayer lines', () => {
       eventsRemoved: [],
       pathsRemoved: [],
       pathsMoved: [],
-      typeChanges: [],
+      typeChanges: [], classChanges: [],
       moved: [],
       pathsAdded: [{ epoch: 'undecided', event: 'purchase', frame: 'main', renamedFrom: 'checkout_completed', path: 'coupon', types: ['string'] }],
     };
@@ -213,7 +214,7 @@ describe('dataLayer lines', () => {
   });
 
   test('a joined move reads renamed from in the move line', () => {
-    const none = { eventsAdded: [], eventsRemoved: [], pathsAdded: [], pathsRemoved: [], pathsMoved: [], typeChanges: [], kindChanged: [], changed: false };
+    const none = { eventsAdded: [], eventsRemoved: [], pathsAdded: [], pathsRemoved: [], pathsMoved: [], typeChanges: [], classChanges: [], kindChanged: [], changed: false };
     const moved = [
       { event: 'purchase', renamedFrom: 'checkout_completed', kind: 'epoch' as const, pushKind: 'object' as const, frame: 'main', from: 'undecided', to: 'granted' },
       { event: 'purchase', renamedFrom: 'checkout_completed', kind: 'frame' as const, epoch: 'granted', from: 'main', to: 'embedded' },
@@ -224,7 +225,7 @@ describe('dataLayer lines', () => {
   });
 
   test('an unchanged dataLayer section still says no differences', () => {
-    const none = { eventsAdded: [], eventsRemoved: [], pathsAdded: [], pathsRemoved: [], pathsMoved: [], typeChanges: [], moved: [], kindChanged: [], changed: false };
+    const none = { eventsAdded: [], eventsRemoved: [], pathsAdded: [], pathsRemoved: [], pathsMoved: [], typeChanges: [], classChanges: [], moved: [], kindChanged: [], changed: false };
     expect(formatDiff({ ...empty, dataLayer: none }, 'a', 'b')).toContain('No differences.');
   });
 });
@@ -478,4 +479,14 @@ describe('markBlockedRemovals and blockedVendorsOf', () => {
     expect(blockedVendorsOf(www).has('meta-gateway')).toBe(false);
     expect(markBlockedRemovals(gateway, blockedVendorsOf(www))).toEqual(gateway);
   });
+});
+
+test('C140 class changes print one warning line and remain in run summaries', () => {
+  const result = diffPushes(
+    [{ epoch: 'undecided', event: 'purchase', frame: 'main', kind: 'object', paths: [{ path: 'currency', types: ['string'], classes: ['currency code'] }] }],
+    [{ epoch: 'undecided', event: 'purchase', frame: 'main', kind: 'object', paths: [{ path: 'currency', types: ['string'], classes: ['empty'] }] }],
+  );
+  const lines = describePushDiff(result);
+  expect(lines).toEqual(['class change currency: currency code -> empty in purchase [epoch undecided, frame main, kind object]']);
+  expect(foldRunPathWarnings(lines.map((line) => `dataLayer ${line}`))).toEqual(['dataLayer class change currency: currency code -> empty in purchase [epoch undecided, frame main, kind object]']);
 });

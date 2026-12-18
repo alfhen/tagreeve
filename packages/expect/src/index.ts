@@ -18,3 +18,4 @@ export { parseEventMap, type EventMap } from './event-map.ts';
 export * from './push-rules.ts';
 export * from './server-container-rejected.ts';
 export * from './identifier-route.ts';
+export * from './value-class.ts';

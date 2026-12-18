@@ -1423,7 +1423,7 @@ describe('a path that moved epoch', () => {
     const result = diffRuns(run('undecided'), run('granted'));
     expect(Object.keys(result).sort()).toEqual(['added', 'changed', 'countMismatches', 'dataLayer', 'flags', 'removed', 'warnings']);
     const d = result.dataLayer!;
-    expect(Object.keys(d).sort()).toEqual(['changed', 'eventsAdded', 'eventsRemoved', 'kindChanged', 'moved', 'pathsAdded', 'pathsMoved', 'pathsRemoved', 'typeChanges']);
+    expect(Object.keys(d).sort()).toEqual(['changed', 'classChanges', 'eventsAdded', 'eventsRemoved', 'kindChanged', 'moved', 'pathsAdded', 'pathsMoved', 'pathsRemoved', 'typeChanges']);
     expect(Object.keys(d.pathsMoved[0]!).sort()).toEqual(['event', 'frame', 'from', 'path', 'pushKind', 'to', 'types']);
     for (const empty of [d.eventsAdded, d.eventsRemoved, d.typeChanges, d.moved, d.kindChanged, d.pathsAdded, d.pathsRemoved]) expect(empty).toEqual([]);
   });
@@ -1446,4 +1446,40 @@ describe('shownPage', () => {
     addHit(run, { page: '/products/1?gclid=TEST-x' });
     expect(hitShape(run, { byPage: true })[0]!.key.page).toBe('/products/1?gclid=TEST-x');
   });
+});
+
+test('C140 class changes set changed but type changes take priority', () => {
+  const group = (types: string[], classes: ('numeric' | 'gid variant')[]): PushGroup[] => [{ epoch: 'undecided', event: 'purchase', kind: 'object', frame: 'main', paths: [{ path: 'item', types, classes }] }];
+  const d = diffPushes(group(['string'], ['gid variant']), group(['string'], ['numeric']));
+  expect(d.changed).toBe(true);
+  expect(d.classChanges).toEqual([expect.objectContaining({ path: 'item', a: ['gid variant'], b: ['numeric'] })]);
+  expect(d.typeChanges).toEqual([]);
+  const changedType = diffPushes(group(['string'], ['gid variant']), group(['number'], []));
+  expect(changedType.typeChanges).toHaveLength(1);
+  expect(changedType.classChanges).toEqual([]);
+});
+
+test('C140 differences do not disclose the specified string forms', () => {
+  const values = ['gid://shopify/ProductVariant/40000000001', 'gid://shopify/Product/1234567890', 'gid://shopify/Collection/1', '550e8400-e29b-41d4-a716-446655440000', 'a'.repeat(64), 'fake.person@example.test', 'https://shop.example/p', '2026-12-17', '2026-12-17T10:00:00Z', 'USD', '40000000001', '-10.50', '+45 20 00 00 00', 'sku-1'];
+  const left = makeRun();
+  const right = makeRun();
+  values.forEach((value, i) => { addPush(left, { event: 'purchase', [`field${i}`]: value }); addPush(right, { event: 'purchase', [`field${i}`]: '' }); });
+  const result = diffPushes(pushGroups(left), pushGroups(right));
+  expect(result.changed).toBe(true);
+  expect(result.classChanges.length).toBeGreaterThan(0);
+  const output = JSON.stringify(result);
+  for (const value of values) expect(output).not.toContain(value);
+});
+
+test('C140 root event mapping ignores the synthetic event class', () => {
+  const a = makeRun();
+  const b = makeRun();
+  addPush(a, { event: 'purchase' }, { args: ['event', 'purchase', { currency: 'USD' }] });
+  addPush(b, { event: 'purchase', ecommerce: { currency: 'USD' } });
+  const map = parseEventMap('{"paths":{"purchase":{".":"ecommerce"}}}', 'm.json');
+  const current = pushGroups(b);
+  expect(current[0]!.paths.find((p) => p.path === 'event')?.classes).toEqual(['text']);
+  const diff = diffPushes(pushGroups(a), current, { eventMap: map });
+  expect(diff.classChanges).toEqual([]);
+  expect(diff.changed).toBe(false);
 });

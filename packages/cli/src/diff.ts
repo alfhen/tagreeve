@@ -50,7 +50,7 @@ export function parseFrameMove(line: string): { from: string; to: string } | und
   return m ? { from: m[1]!, to: m[2]! } : undefined;
 }
 
-/** One line per push change, with key paths and types only. */
+/** One line per push change, with key paths, types and classes but no values. */
 export function describePushDiff(d: PushDiff): string[] {
   const named = (r: { event: string; renamedFrom?: string }) => (r.renamedFrom === undefined ? r.event : `${r.event} (renamed from ${r.renamedFrom})`);
   const at = (r: { epoch: string; frame: string; kind?: string }) => `[epoch ${r.epoch}, frame ${r.frame}${r.kind === undefined ? '' : `, kind ${r.kind}`}]`;
@@ -60,6 +60,7 @@ export function describePushDiff(d: PushDiff): string[] {
     ...d.pathsRemoved.map((p) => `missing path ${p.path} (${p.types.join('|')}) in ${named(p)} ${at(p)}`),
     ...d.pathsAdded.map((p) => `new path ${p.path} (${p.types.join('|')}) in ${named(p)} ${at(p)}`),
     ...d.pathsMoved.map((p) => `moved path ${p.path} (${p.types.join('|')}) in ${named(p)} from epoch ${p.from} to ${p.to} [frame ${p.frame}]`),
+    ...d.classChanges.map((p) => `class change ${p.path}: ${p.a.join('|')} -> ${p.b.join('|')} in ${named(p)} ${at(p)}`),
     ...d.typeChanges.map((p) => `type change ${p.path}: ${p.a.join('|')} -> ${p.b.join('|')} in ${named(p)} ${at(p)}`),
     ...d.moved.map((m) =>
       m.kind === 'frame'
@@ -106,6 +107,7 @@ const PATH_WARNINGS = [
   ['dataLayer new path ', 'new'],
   ['dataLayer moved path ', 'moved'],
   ['dataLayer type change ', 'type change'],
+  ['dataLayer class change ', 'class change'],
 ] as const;
 
 /** Suite text and the stderr log of a cell fold the per-path and frame-move dataLayer warnings into lines of counts. `run --json` keeps every line. */
@@ -123,12 +125,12 @@ export function foldPathWarnings(warnings: string[]): string[] {
     if (i >= 0) counts[i]!++;
     return i < 0;
   });
-  const parts = PATH_WARNINGS.flatMap(([, label], i) => (counts[i]! > 0 ? [`${counts[i]} ${label}${label === 'type change' && counts[i] !== 1 ? 's' : ''}`] : []));
+  const parts = PATH_WARNINGS.flatMap(([, label], i) => (counts[i]! > 0 ? [`${counts[i]} ${label}${(label === 'type change' || label === 'class change') && counts[i] !== 1 ? 's' : ''}`] : []));
   if (frames.size > 0) rest.push(`dataLayer events moved frame: ${[...frames].map(([pair, n]) => `${n} from ${pair}`).join(', ')}. Run with --json for the events.`);
   return parts.length > 0 ? [...rest, `dataLayer paths changed: ${parts.join(', ')}. Run with --json for the paths.`] : rest;
 }
 
-/** Text of `run --baseline`: missing paths and type changes stay, new and moved paths fold into one line after the others. `--json` keeps every line. */
+/** Text of `run --baseline`: missing paths, type changes and class changes stay, new and moved paths fold into one line after the others. `--json` keeps every line. */
 export function foldRunPathWarnings(warnings: string[]): string[] {
   let added = 0;
   let moved = 0;

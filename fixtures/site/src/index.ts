@@ -137,6 +137,7 @@ const pages: Record<string, string> = {
   '/meta-sgtm-identifiers': 'meta-sgtm-identifiers.html',
   '/undecoded-payload': 'undecoded-payload.html',
   '/latin1-payload': 'latin1-payload.html',
+  '/datalayer-classes': 'datalayer-classes.html',
 };
 
 const containerPixelPath = '/web-pixels@0.0.0-fixture/sandbox/container/';

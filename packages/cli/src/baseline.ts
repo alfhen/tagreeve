@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { readRun, type RunRecords } from '@tagreeve/core';
-import { diffPushes, isConsentState, diffShapes, hitShape, kindChangeWarning, kindsMerged, PUSH_FRAME_KINDS, pushGroups, type DiffKey, type PushGroup, type ShapeDiff, type ShapeKey, type ShapeMove } from '@tagreeve/expect';
+import { diffPushes, isConsentState, diffShapes, hitShape, kindChangeWarning, kindsMerged, PUSH_FRAME_KINDS, VALUE_CLASSES, pushGroups, type DiffKey, type PushGroup, type ShapeDiff, type ShapeKey, type ShapeMove } from '@tagreeve/expect';
 import { PUBLISHED_VARIANT, VARIANT_NAME, type BaselineArgs } from './args.ts';
 import { describePushDiff } from './diff.ts';
 import { DEFAULT_BASELINES } from './defaults.ts';
@@ -18,7 +18,7 @@ export interface BaselineFile {
   site: string;
   byPage: boolean;
   keys: ShapeKey[];
-  /** Masked push shapes: key paths and types, no value. Absent in a file saved before 0.6.0-rc.2. */
+  /** Masked push shapes: key paths, types and classes, no value. Absent in a file saved before 0.6.0-rc.2. */
   dataLayer?: PushGroup[];
 }
 
@@ -77,7 +77,7 @@ function validPushGroup(g: unknown): g is PushGroup {
     typeof g.frame === 'string' &&
     (PUSH_FRAME_KINDS as readonly string[]).includes(g.frame) &&
     Array.isArray(g.paths) &&
-    g.paths.every((p) => isRecord(p) && typeof p.path === 'string' && isStringArray(p.types))
+    g.paths.every((p) => isRecord(p) && typeof p.path === 'string' && isStringArray(p.types) && (p.classes === undefined || (isStringArray(p.classes) && p.classes.every((c) => (VALUE_CLASSES as readonly string[]).includes(c)))))
   );
 }
 
@@ -191,7 +191,9 @@ export function compareBaseline(baseline: BaselineFile, records: RunRecords): Ba
     warnings.push('dataLayer pushes not compared: the baseline has no push shapes (saved before 0.6.0-rc.2). Save it again to compare them.');
   } else {
     const current = pushGroups(records);
+    const missingClasses = baseline.dataLayer.some((g) => g.paths.some((p) => p.types.includes('string') && p.classes === undefined));
     const pushes = diffPushes(baseline.dataLayer, current, { epochOrder });
+    if (missingClasses) warnings.push('dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.');
     warnings.push(...describePushDiff(pushes).map((line) => `dataLayer ${line}`));
     warnings.push(...pushes.kindChanged.map((k) => `dataLayer ${kindChangeWarning(k)}`));
     if (kindsMerged(baseline.dataLayer, current)) {
