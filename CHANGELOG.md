@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.14.0-rc.1
+
+`npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.13.1. 0.14.0-rc.1 is a minor release after 0.13.1. It adds value classes to the `dataLayer` push shapes (#935). Each string leaf of a push gets one class from a closed set of 13, such as `numeric`, `currency code` or `gid variant`, so a change in the form of a value shows in `diff` and in a baseline check without printing the value. It has no new command, option, check or record field. The record stays at schema version 5, and baselines stay at `baselineSchemaVersion: 1`. A 0.13.1 record and a baseline saved by 0.13.1 read as before.
+
+### New in 0.14.0-rc.1
+
+- The `dataLayer` push shapes in `run --json`, in `pushGroups` and in baselines show a `classes` list beside the types of each string path. A class is one name from the closed set. It never holds a value, a length, a prefix or a hash of one. Numbers, booleans, `null`, objects and arrays get no class (#935, #1856).
+- `diff` reports a class change on a path whose types match and whose classes differ, as `class change <path>: <a> -> <b>`. A type change on the same path counts as a type change only. A baseline check prints a class change as a `dataLayer class change` warning, never as drift (#935, #1856).
+
+### Fixes in 0.14.0-rc.1
+
+- The e2e test that refuses a card-field select off loopback no longer depends on a DNS lookup of a localhost subdomain. It failed now and then on `main` with `banner not shown` (#1851, #1855).
+
+### Upgrading from 0.13.1
+
+- **A baseline saved by 0.13.1 has no classes.** It still loads. The check compares without classes and warns once: `dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.` Save the baseline again to compare the classes.
+- **A class outside the closed set is refused.** A baseline `dataLayer` section that holds one is invalid, and `run` exits 2 with the existing message.
+
+### Known in 0.14.0-rc.1
+
+The issues still open that you can meet are those under "Known in 0.12.2" and "Known in 0.12.1" below, except #1815, which is fixed, and the last item of the 0.12.2 list, which the field test of 0.12.2 replaces. In addition:
+
+- No field test of 0.14.0-rc.1 has run yet. In the field test of 0.13.0-rc.1 the six personal fields were `false`, so a filled field has unit and fixture tests only.
+- A class names the form of a value, not the value. Two values of one form, such as two different numeric item IDs, read as the same class, so a change shows only when the form changes.
+- The card-select refusal test was reproduced on Linux with a DNS failure for a routed script request. Historical CI artifacts were unavailable, so that reproduction does not prove the cause of the specific run that failed (#1855).
+- `npm audit` can report `node-forge` again. Version 1.4.5, published on 2026-12-14, fixes new advisories in 1.4.4, and the project takes a dependency version only after two weeks. Tagreeve uses `node-forge` only to make the local certificates of a `--server-container` run, with RSA keys it makes itself. The high advisories are about checking certificate chains, RSA operations with a public key from outside, and parsing DER, PEM or PKCS#12 data from outside. Tagreeve does none of these: the only data it parses with `node-forge` is the private keys it has just made. A later release updates it.
+- The six names come from recorded requests, not from a vendor doc. Personal data under another name of a `meta-sgtm` payload that is not in the `deniedIdentifiers` table of `docs/cli.md` is missed, and so is a number in one of the six fields, unless the value is 64 hex characters or `identifierFields` names the field.
+- The build hash rule trusts the name `hme`. A hash of personal data put under that name in that error report would be missed.
+- A payload that is neither valid UTF-8 nor Latin-1, or UTF-8 text that holds a replacement character, can decode with wrong letters. For a `meta-sgtm` hit this can change the event name and the page in the record.
+- A `serverHosts` path prefix has no wildcard, such as `shop.example/*/collect`. List each prefix.
+- The `meta-sgtm` match rests on recorded requests, not on a vendor doc. It needs four fields, so a change by the tag's author makes the requests unmatched again. In `stub` mode the request then gets an `undecodedPayload` flag on the site's own host.
+- `undecodedPayload` may fire on a site's own encoded parameters. It is a warning only. It covers `stub` mode, the site's own host and a request URL, not `server` mode, a subdomain or a request body.
+- The event ID rule trusts the plugin's prefix. Data put behind that exact prefix in an event ID field would be missed.
+- The items listed as not exercised in the field test of 0.13.0-rc.1 have unit and fixture tests at most. No field test has covered overlapping `serverHosts` prefixes, a prefix of more than one segment or a Docker group permission error on Linux either.
+
+
 ## 0.13.1
 
 `npm i -g tagreeve` installs this release. 0.13.1 fixes what the field test of 0.13.0-rc.1 found, and updates one dependency. It has no new command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, and `suite.json` stays at `suiteSchemaVersion: 3`. A 0.13.0 record and a baseline saved by 0.13.0 can still be read. To upgrade from 0.13.0, read the next sections.
