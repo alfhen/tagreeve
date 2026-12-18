@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { chromium } from 'playwright';
 import { controlsFromSnapshot } from '../packages/recorder/src/locators.ts';
+import { isLoopbackHost } from '../packages/recorder/src/guard.ts';
 import { run, site } from './cli-helpers.ts';
 
 const theme = (name: string) => ['--var', `theme=${name}`];
@@ -40,7 +41,8 @@ test('select fails when the page resets the value', async () => {
 
 test('a card select is refused on a host that is not loopback and allowed on localhost', async () => {
   const hosted = new URL(site.url);
-  hosted.hostname = 'shop.localhost';
+  hosted.hostname = 'localhost.';
+  expect(isLoopbackHost(hosted.hostname)).toBe(false);
   const refused = await run('select-card', ['--site', hosted.origin]);
   expect(refused.code).toBe(2);
   expect(refused.stderr).toContain('Payments and log-ins must be handoff steps');
