@@ -41,10 +41,10 @@ Each claim about the code was checked against `main` at `c00453c88b71d4a2b423db1
 | #362 an MCP server | not built | none | `AGENTS.md`: CLI only. |
 | #1499 pipeline ledger | not built | none | Not product work. |
 | #1815, #1825, #1826, #1827, #1828 | 0.13.0 | none | In the 0.13.0 plan. This plan does not touch them. |
-| #1838–#1842 0.13.1 fixes | 0.13.1 | none | All five issues were closed in 0.13.1: four findings from the 0.13.0 field test and the dependency audit. |
+| #1838–#1842 0.13.1 fixes | 0.13.1 | none | All five issues came from the field test of 0.13.0-rc.1 and were addressed in 0.13.1. |
 | #1849 next release | next plan | none | Requests `node-forge` 1.4.5 once the two-week rule allows it from 2026-12-28, and a “Field test of 0.13.1” section in the next release notes. |
 
-The four field-test findings in #1838–#1841 and the dependency audit in #1842 were addressed in 0.13.1. The open request #1849 concerns the next release and remains for a future plan.
+Issue #1849 was filed for the release after 0.13.1, so it remains `next plan` in Triage. If the maintainer pulls it into 0.14.0 at the plan PR review, R140 takes its requests. A finding the maintainer wants in 0.14.0 gets an entry at the plan PR review.
 
 ### Code facts
 
