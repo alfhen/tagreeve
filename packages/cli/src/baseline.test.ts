@@ -734,3 +734,13 @@ test('C140 old baselines warn once and unknown classes are invalid', () => {
   expect(JSON.stringify(invalid)).toContain('secret');
   expect(() => parseBaseline(JSON.stringify(invalid), 'bad.json')).toThrow('invalid dataLayer section');
 });
+
+test('C140 warns only when a baseline string path has no class', () => {
+  const run = makeRun(['page_view']);
+  const baseline = buildBaseline(run, false);
+  const group = { epoch: 'undecided', event: 'purchase', kind: 'object' as const, frame: 'main' as const };
+  const numbers = { ...baseline, dataLayer: [{ ...group, paths: [{ path: 'value', types: ['number'] }] }] };
+  expect(compareBaseline(parseBaseline(JSON.stringify(numbers), 'numbers.json'), run).warnings.some((w) => w.startsWith('dataLayer value classes not compared'))).toBe(false);
+  const mixed = { ...baseline, dataLayer: [{ ...group, paths: [{ path: 'currency', types: ['string'], classes: ['currency code'] }, { path: 'item', types: ['string'] }] }] };
+  expect(compareBaseline(parseBaseline(JSON.stringify(mixed), 'mixed.json'), run).warnings.filter((w) => w.startsWith('dataLayer value classes not compared'))).toHaveLength(1);
+});
