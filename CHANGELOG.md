@@ -11,18 +11,20 @@
 
 ### Fixes in 0.14.0-rc.1
 
-- The e2e test that refuses a card-field select off loopback no longer depends on a DNS lookup of a localhost subdomain. It failed now and then on `main` with `banner not shown` (#1851, #1855).
+- The e2e test of the card-field select guard now runs on localhost. It forces the hosted guard for the refusal case, so it no longer depends on a DNS lookup of a localhost subdomain or on a non-loopback hostname. It failed now and then on `main` with `banner not shown` (#1851, #1855).
 
 ### Upgrading from 0.13.1
 
-- **A baseline saved by 0.13.1 has no classes.** It still loads. The check compares without classes and warns once: `dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.` Save the baseline again to compare the classes.
+- **A baseline saved by 0.13.1 may have no classes.** A baseline that has a string path without `classes` still loads. The check compares the types as before, skips the classes of those paths and warns once: `dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.` A baseline with no string path gets no such warning. Save the baseline again to compare the classes.
+- **A class-only difference sets `changed`.** When both sides carry classes, a path whose types match and whose classes differ makes `diff` report `changed`, so a run can differ from its baseline only in classes. The `classes` and `classChanges` fields are optional. The record schema is unchanged.
 - **A class outside the closed set is refused.** A baseline `dataLayer` section that holds one is invalid, and `run` exits 2 with the existing message.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. On amd64 the command builds nothing.
 
 ### Known in 0.14.0-rc.1
 
 The issues still open that you can meet are those under "Known in 0.12.2" and "Known in 0.12.1" below, except #1815, which is fixed, and the last item of the 0.12.2 list, which the field test of 0.12.2 replaces. In addition:
 
-- No field test of 0.14.0-rc.1 has run yet. In the field test of 0.13.0-rc.1 the six personal fields were `false`, so a filled field has unit and fixture tests only.
+- No field test of 0.14.0-rc.1 has run yet.
 - A class names the form of a value, not the value. Two values of one form, such as two different numeric item IDs, read as the same class, so a change shows only when the form changes.
 - The card-select refusal test was reproduced on Linux with a DNS failure for a routed script request. Historical CI artifacts were unavailable, so that reproduction does not prove the cause of the specific run that failed (#1855).
 - `npm audit` can report `node-forge` again. Version 1.4.5, published on 2026-12-14, fixes new advisories in 1.4.4, and the project takes a dependency version only after two weeks. Tagreeve uses `node-forge` only to make the local certificates of a `--server-container` run, with RSA keys it makes itself. The high advisories are about checking certificate chains, RSA operations with a public key from outside, and parsing DER, PEM or PKCS#12 data from outside. Tagreeve does none of these: the only data it parses with `node-forge` is the private keys it has just made. A later release updates it.
