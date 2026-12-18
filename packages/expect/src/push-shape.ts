@@ -1,4 +1,5 @@
 import { argumentsListOf, consentCommandOf, type DataLayerEvent, type Step } from '@tagreeve/core';
+import { valueClass, type ValueClass } from './value-class.ts';
 import { guardFieldName, isValueSegment, OTHER_NAME } from '@tagreeve/decoders';
 
 export const PUSH_FRAME_KINDS = ['main', 'embedded', 'unknown'] as const;
@@ -7,6 +8,7 @@ export type PushFrameKind = (typeof PUSH_FRAME_KINDS)[number];
 export interface PushPath {
   path: string;
   types: string[];
+  classes?: ValueClass[];
 }
 
 export type PushKind = 'gtag' | 'object';
@@ -89,16 +91,17 @@ function typeOf(value: unknown): string {
   return Array.isArray(value) ? 'array' : typeof value;
 }
 
-function walk(value: unknown, path: string, depth: number, out: Map<string, Set<string>>, limits: Limits): void {
+function walk(value: unknown, path: string, depth: number, out: Map<string, Set<string>>, limits: Limits, classes?: Map<string, Set<ValueClass>>): void {
   const children: [string, unknown][] =
     typeof value !== 'object' || value === null ? [] : Array.isArray(value) ? value.map((v) => ['[*]', v]) : Object.entries(value);
   if (children.length === 0 || depth >= limits.depth) {
     if (path === '' || (!out.has(path) && out.size >= limits.paths)) return;
     (out.get(path) ?? out.set(path, new Set()).get(path)!).add(typeOf(value));
+    if (typeof value === 'string' && classes) (classes.get(path) ?? classes.set(path, new Set()).get(path)!).add(valueClass(value));
     return;
   }
   for (const [key, child] of children) {
-    walk(child, key === '[*]' ? `${path}[*]` : path === '' ? safeKey(key) : `${path}.${safeKey(key)}`, depth + 1, out, limits);
+    walk(child, key === '[*]' ? `${path}[*]` : path === '' ? safeKey(key) : `${path}.${safeKey(key)}`, depth + 1, out, limits, classes);
   }
 }
 
@@ -148,19 +151,19 @@ function frameKind(e: DataLayerEvent): PushFrameKind {
 }
 
 // gtm.* pushes are counts only, and a consent command keeps its signal names without the granted or denied values.
-function collectPaths(e: DataLayerEvent, command: Command | undefined, into: Map<string, Set<string>>, limits: Limits): void {
+function collectPaths(e: DataLayerEvent, command: Command | undefined, into: Map<string, Set<string>>, limits: Limits, classes?: Map<string, Set<ValueClass>>): void {
   if (e.event?.startsWith('gtm.')) return;
   if (command?.fromObject && command.list[0] === 'event' && typeof command.list[1] === 'string' && command.list[1].startsWith('gtm.')) return;
   if (e.isConsentCommand || isObjectConsent(command)) {
     const signals = (command?.fromObject ? command.list : e.args)[2];
-    if (typeof signals === 'object' && signals !== null) for (const [name, value] of Object.entries(signals)) walk(value, safeKey(name), 0, into, limits);
+    if (typeof signals === 'object' && signals !== null) for (const [name, value] of Object.entries(signals)) walk(value, safeKey(name), 0, into, limits, classes);
     return;
   }
   if (command !== undefined) {
-    for (const arg of command.list.slice(command.list[0] === 'set' ? 1 : 2)) walk(arg, '', 0, into, limits);
+    for (const arg of command.list.slice(command.list[0] === 'set' ? 1 : 2)) walk(arg, '', 0, into, limits, classes);
     return;
   }
-  for (const arg of e.args) walk(arg, '', 0, into, limits);
+  for (const arg of e.args) walk(arg, '', 0, into, limits, classes);
 }
 
 export interface PushDescription {
@@ -182,7 +185,7 @@ export function pushShapeOf(e: DataLayerEvent): PushDescription {
 /** Shapes of the pushes per step, event name, push kind and frame: key paths and types only. No value is read into the result, and a key or event name that looks like a value reads `(other)`. */
 export function pushShapes(records: { steps?: readonly Step[]; dataLayerEvents: readonly DataLayerEvent[] }): PushShapes {
   const labels = new Map((records.steps ?? []).map((s) => [s.id as string, s.label]));
-  const steps = new Map<string, Map<string, { shape: PushShape; types: Map<string, Set<string>> }>>();
+  const steps = new Map<string, Map<string, { shape: PushShape; types: Map<string, Set<string>>; classes: Map<string, Set<ValueClass>> }>>();
   for (const e of records.dataLayerEvents) {
     const step = e.stepId === null ? NO_STEP : (labels.get(e.stepId) ?? NO_STEP);
     const command = commandOf(e);
@@ -191,18 +194,18 @@ export function pushShapes(records: { steps?: readonly Step[]; dataLayerEvents: 
     const frame = frameKind(e);
     const groups = steps.get(step) ?? steps.set(step, new Map()).get(step)!;
     const key = JSON.stringify([event, kind, frame]);
-    const group = groups.get(key) ?? groups.set(key, { shape: { event, kind, frame, count: 0, paths: [], ids: [] }, types: new Map() }).get(key)!;
+    const group = groups.get(key) ?? groups.set(key, { shape: { event, kind, frame, count: 0, paths: [], ids: [] }, types: new Map(), classes: new Map() }).get(key)!;
     group.shape.count += 1;
     group.shape.ids.push(e.id);
-    collectPaths(e, command, group.types, SHAPE_LIMITS);
+    collectPaths(e, command, group.types, SHAPE_LIMITS, group.classes);
   }
   return {
     pushes: records.dataLayerEvents.length,
     steps: [...steps].map(([step, groups]) => ({
       step,
-      events: [...groups.values()].map(({ shape, types }) => ({
+      events: [...groups.values()].map(({ shape, types, classes }) => ({
         ...shape,
-        paths: [...types].map(([path, set]) => ({ path, types: [...set].sort() })),
+        paths: [...types].map(([path, set]) => ({ path, types: [...set].sort(), ...(classes.has(path) ? { classes: [...classes.get(path)!].sort() } : {}) })),
       })),
     })),
   };

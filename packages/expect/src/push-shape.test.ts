@@ -45,9 +45,9 @@ test('pushShapes keeps 200 paths and depth 8 for pushes past the caps', () => {
 test('an array index reads [*] and paths carry types', () => {
   const [purchase] = first(push({ event: 'purchase', ecommerce: { value: 12, items: [{ item_id: 'a' }, { item_id: 'b' }, { item_id: 'c' }, { item_id: 'd', price: 1 }] } }));
   expect(purchase!.paths).toEqual([
-    { path: 'event', types: ['string'] },
+    { path: 'event', types: ['string'], classes: ['text'] },
     { path: 'ecommerce.value', types: ['number'] },
-    { path: 'ecommerce.items[*].item_id', types: ['string'] },
+    { path: 'ecommerce.items[*].item_id', types: ['string'], classes: ['text'] },
     { path: 'ecommerce.items[*].price', types: ['number'] },
   ]);
 });
@@ -97,7 +97,7 @@ test('a gtag event reads its parameters, and steps group by label', () => {
     steps: [step],
     dataLayerEvents: [push(null, { event: 'add_to_cart', args: ['event', 'add_to_cart', { currency: 'USD' }], stepId: 'stp_1' as never })],
   });
-  expect(result.steps).toEqual([{ step: 'load', events: [expect.objectContaining({ event: 'add_to_cart', paths: [{ path: 'currency', types: ['string'] }] })] }]);
+  expect(result.steps).toEqual([{ step: 'load', events: [expect.objectContaining({ event: 'add_to_cart', paths: [{ path: 'currency', types: ['string'], classes: ['currency code'] }] })] }]);
 });
 
 test('types merge across pushes of one group', () => {
@@ -202,4 +202,22 @@ test('labelKind agrees with the label each kind of push gets', () => {
   }
   expect(first(cases[0]![0])[0]!.event).toBe('consent default');
   expect(first(cases[3]![0])[0]!.event).toBe('gtag (other)');
+});
+
+test('C140 groups string classes without recording values or classifying other leaves', () => {
+  const [group] = first(
+    push({ event: 'purchase', item: 'gid://shopify/ProductVariant/40000000001', currency: 'USD', count: 10, active: true, nothing: null, emptyObject: {}, emptyArray: [] }),
+    push({ event: 'purchase', item: '40000000001', currency: '' }),
+  );
+  expect(group!.paths.find((p) => p.path === 'item')).toEqual({ path: 'item', types: ['string'], classes: ['gid variant', 'numeric'] });
+  expect(group!.paths.find((p) => p.path === 'currency')).toEqual({ path: 'currency', types: ['string'], classes: ['currency code', 'empty'] });
+  for (const path of ['count', 'active', 'nothing', 'emptyObject', 'emptyArray']) expect(group!.paths.find((p) => p.path === path)).not.toHaveProperty('classes');
+  expect(JSON.stringify(group)).not.toContain('40000000001');
+  expect(JSON.stringify(group)).not.toContain('USD');
+});
+
+test('C140 classes never contain the specified nonempty string inputs', () => {
+  const values = ['gid://shopify/ProductVariant/40000000001', 'gid://shopify/Product/1234567890', 'gid://shopify/Collection/1', '550e8400-e29b-41d4-a716-446655440000', 'a'.repeat(64), 'fake.person@example.test', 'https://shop.example/p', '2026-12-17', '2026-12-17T10:00:00Z', 'USD', '40000000001', '-10.50', '+45 20 00 00 00', 'sku-1'];
+  const output = JSON.stringify(shapes(...values.map((value) => push({ event: 'purchase', value }))));
+  for (const value of values) expect(output).not.toContain(value);
 });

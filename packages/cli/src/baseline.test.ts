@@ -421,7 +421,7 @@ test('a baseline holds masked push shapes and no pushed value', () => {
   expect(baseline.dataLayer).toEqual([
     {
       epoch: 'undecided', event: 'purchase', kind: 'object', frame: 'main',
-      paths: [{ path: 'event', types: ['string'] }, { path: 'extra.(other)', types: ['string'] }, { path: 'value', types: ['number'] }],
+      paths: [{ path: 'event', types: ['string'], classes: ['text'] }, { path: 'extra.(other)', types: ['string'], classes: ['text'] }, { path: 'value', types: ['number'] }],
     },
   ]);
   const text = JSON.stringify(baseline);
@@ -717,4 +717,20 @@ test('baseline save of a record without the flag prints no warning', async () =>
   const stderr: string[] = [];
   await baselineCommand({ command: 'baseline', input: record, output: join(root, 'b.json'), byPage: false }, { stdout: () => undefined, stderr: (t) => void stderr.push(t) });
   expect(stderr.join('')).toBe('');
+});
+
+test('C140 old baselines warn once and unknown classes are invalid', () => {
+  const saved = makeRun(['page_view']);
+  pushTo(saved, { event: 'purchase', currency: 'USD' }, 'dle_1');
+  const baseline = buildBaseline(saved, false);
+  const old = { ...baseline, dataLayer: baseline.dataLayer!.map((g) => ({ ...g, paths: g.paths.map((p) => ({ path: p.path, types: p.types })) })) };
+  const loaded = parseBaseline(JSON.stringify(old), 'old.json');
+  const now = makeRun(['page_view']);
+  pushTo(now, { event: 'purchase', currency: '' }, 'dle_2');
+  const warnings = compareBaseline(loaded, now).warnings;
+  expect(warnings.filter((w) => w === 'dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.')).toHaveLength(1);
+  expect(warnings.some((w) => w.startsWith('dataLayer class change'))).toBe(false);
+  const invalid = { ...baseline, dataLayer: baseline.dataLayer!.map((g) => ({ ...g, paths: g.paths.map((p) => ({ ...p, classes: ['secret'] })) })) };
+  expect(JSON.stringify(invalid)).toContain('secret');
+  expect(() => parseBaseline(JSON.stringify(invalid), 'bad.json')).toThrow('invalid dataLayer section');
 });

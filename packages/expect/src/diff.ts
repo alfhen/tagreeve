@@ -1,3 +1,4 @@
+import type { ValueClass } from './value-class.ts';
 import { maskValuePath, sameGcdState, stripSandboxPrefix } from '@tagreeve/decoders';
 import type { ConsentEpoch, Hit, HitIds, RunRecords } from '@tagreeve/core';
 import { consentFields } from './scenario.ts';
@@ -142,6 +143,12 @@ export interface PushTypeChange extends PushRef {
   b: string[];
 }
 
+export interface PushClassChange extends PushRef {
+  path: string;
+  a: ValueClass[];
+  b: ValueClass[];
+}
+
 export interface PushMove {
   event: string;
   /** The first side's recorded name, when the event table or a user map joined it to `event`. */
@@ -204,6 +211,7 @@ export interface PushDiff {
   /** A key path that is missing in one epoch and new in the neighbour epoch, with the same event, push kind, frame and types. It is in neither `pathsAdded` nor `pathsRemoved`. */
   pathsMoved: PushPathMove[];
   typeChanges: PushTypeChange[];
+  classChanges: PushClassChange[];
   moved: PushMove[];
   /** An event that has one group on each side, and a different push kind on each. The two groups are compared. */
   kindChanged: PushKindChange[];
@@ -231,24 +239,28 @@ export function pushGroups(run: RunRecords): PushGroup[] {
     const label = epochForHit(epochs, e.t)?.label ?? NO_EPOCH;
     byEpoch.set(label, [...(byEpoch.get(label) ?? []), e]);
   }
-  const groups = new Map<string, { group: PushGroup; types: Map<string, Set<string>> }>();
+  const groups = new Map<string, { group: PushGroup; types: Map<string, Set<string>>; classes: Map<string, Set<ValueClass>> }>();
   for (const [epoch, dataLayerEvents] of [...byEpoch].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
     for (const step of pushShapes({ steps: run.steps, dataLayerEvents }).steps) {
       for (const shape of step.events) {
         const id = JSON.stringify([epoch, shape.event, shape.kind, shape.frame]);
-        const entry = groups.get(id) ?? groups.set(id, { group: { epoch, event: shape.event, kind: shape.kind, frame: shape.frame, paths: [] }, types: new Map() }).get(id)!;
+        const entry = groups.get(id) ?? groups.set(id, { group: { epoch, event: shape.event, kind: shape.kind, frame: shape.frame, paths: [] }, types: new Map(), classes: new Map() }).get(id)!;
         for (const p of shape.paths) {
           const set = entry.types.get(p.path) ?? entry.types.set(p.path, new Set()).get(p.path)!;
           for (const t of p.types) set.add(t);
+          if (p.classes) {
+            const classes = entry.classes.get(p.path) ?? entry.classes.set(p.path, new Set()).get(p.path)!;
+            for (const c of p.classes) classes.add(c);
+          }
         }
       }
     }
   }
   return [...groups]
     .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))
-    .map(([, { group, types }]) => ({
+    .map(([, { group, types, classes }]) => ({
       ...group,
-      paths: [...types].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([path, set]) => ({ path, types: [...set].sort() })),
+      paths: [...types].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([path, set]) => ({ path, types: [...set].sort(), ...(classes.has(path) ? { classes: [...classes.get(path)!].sort() } : {}) })),
     }));
 }
 
@@ -259,6 +271,7 @@ interface PushNode {
   frame: string;
   frames: string[];
   types: Map<string, string[]>;
+  classes: Map<string, ValueClass[]>;
   renamedFrom?: string;
   joinedTo?: string;
 }
@@ -278,9 +291,10 @@ function pushNodes(groups: NamedGroup[], acrossFrames: boolean, mergeKinds: bool
     const frame = acrossFrames ? 'any' : g.frame;
     const kind = mergeKinds ? undefined : g.kind;
     const id = JSON.stringify([g.epoch, g.event, kind ?? null, frame]);
-    const node: PushNode = nodes.get(id) ?? { epoch: g.epoch, event: g.event, ...(kind === undefined ? {} : { kind }), frame, frames: [], types: new Map(), ...(g.renamedFrom === undefined ? {} : { renamedFrom: g.renamedFrom }), ...(g.joinedTo === undefined ? {} : { joinedTo: g.joinedTo }) };
+    const node: PushNode = nodes.get(id) ?? { epoch: g.epoch, event: g.event, ...(kind === undefined ? {} : { kind }), frame, frames: [], types: new Map(), classes: new Map(), ...(g.renamedFrom === undefined ? {} : { renamedFrom: g.renamedFrom }), ...(g.joinedTo === undefined ? {} : { joinedTo: g.joinedTo }) };
     if (!node.frames.includes(g.frame)) node.frames.push(g.frame);
     for (const p of g.paths) node.types.set(p.path, [...new Set([...(node.types.get(p.path) ?? []), ...p.types])].sort());
+    for (const p of g.paths) if (p.classes) node.classes.set(p.path, [...new Set([...(node.classes.get(p.path) ?? []), ...p.classes])].sort());
     nodes.set(id, node);
   }
   return nodes;
@@ -365,7 +379,7 @@ function withoutEventName(n: PushNode, other: PushNode): PushNode {
 
 /** Compares push shapes. Nothing here is drift: the caller reports the changes as warnings. A cross-epoch join made by `pairNames` is kept as a move to its epoch. Same-name moves with no join use a greedy match in node order: a known limit. */
 export function diffPushes(a: PushGroup[], b: PushGroup[], options: PushDiffOptions = {}): PushDiff {
-  const result: PushDiff = { eventsAdded: [], eventsRemoved: [], pathsAdded: [], pathsRemoved: [], pathsMoved: [], typeChanges: [], moved: [], kindChanged: [], changed: false };
+  const result: PushDiff = { eventsAdded: [], eventsRemoved: [], pathsAdded: [], pathsRemoved: [], pathsMoved: [], typeChanges: [], classChanges: [], moved: [], kindChanged: [], changed: false };
   const mergeKinds = kindsMerged(a, b);
   const order = options.epochOrder ?? [];
   const na = pushNodes(pairNames(a, b, options.eventMap, { epochOrder: order, acrossFrames: options.acrossFrames, mergeKinds }), options.acrossFrames ?? false, mergeKinds);
@@ -377,6 +391,11 @@ export function diffPushes(a: PushGroup[], b: PushGroup[], options: PushDiffOpti
       const before = x.types.get(path);
       if (!before) result.pathsAdded.push({ ...nodeRef(y, x.renamedFrom), path, types });
       else if (before.join() !== types.join()) result.typeChanges.push({ ...nodeRef(y, x.renamedFrom), path, a: before, b: types });
+      else {
+        const a = x.classes.get(path) ?? [];
+        const b = y.classes.get(path) ?? [];
+        if (a.join() !== b.join()) result.classChanges.push({ ...nodeRef(y, x.renamedFrom), path, a, b });
+      }
     }
     for (const [path, types] of x.types) if (!y.types.has(path)) result.pathsRemoved.push({ ...nodeRef(x), path, types });
     if (x.frames.slice().sort().join() !== y.frames.slice().sort().join()) {
@@ -436,7 +455,7 @@ export function diffPushes(a: PushGroup[], b: PushGroup[], options: PushDiffOpti
   }
   result.pathsRemoved = result.pathsRemoved.filter((r) => !paired.has(r));
   result.pathsAdded = result.pathsAdded.filter((n) => !paired.has(n));
-  result.changed = result.eventsAdded.length + result.eventsRemoved.length + result.pathsAdded.length + result.pathsRemoved.length + result.typeChanges.length + result.kindChanged.length > 0;
+  result.changed = result.eventsAdded.length + result.eventsRemoved.length + result.pathsAdded.length + result.pathsRemoved.length + result.typeChanges.length + result.classChanges.length + result.kindChanged.length > 0;
   return result;
 }
 

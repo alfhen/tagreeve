@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>DataLayer value classes</title></head>
+<body><h1>DataLayer value classes</h1>
+<script>
+var build = new URLSearchParams(location.search).get('build');
+window.dataLayer = window.dataLayer || [];
+window.dataLayer.push({ event: 'purchase', ecommerce: { currency: build === 'b' ? '' : 'USD', items: [{ item_id: build === 'b' ? '40000000001' : 'gid://shopify/ProductVariant/40000000001' }] } });
+</script></body></html>
