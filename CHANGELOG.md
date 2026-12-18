@@ -16,7 +16,7 @@
 ### Upgrading from 0.13.1
 
 - **A baseline saved by 0.13.1 may have no classes.** A baseline that has a string path without `classes` still loads. The check compares the types as before, skips the classes of those paths and warns once: `dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.` A baseline with no string path gets no such warning. Save the baseline again to compare the classes.
-- **A class-only difference sets `changed`.** When both sides carry classes, a path whose types match and whose classes differ makes `diff` report `changed`, so a run can differ from its baseline only in classes. The `classes` and `classChanges` fields are optional. The record schema is unchanged.
+- **A class-only difference sets `changed`.** When both sides carry classes, a path whose types match and whose classes differ makes `diff` report `changed`, so a run can differ from its baseline only in classes. A path's `classes` is left out when it has no class. In `diff --json`, the `dataLayer` section may be absent; when it is present, its `classChanges` array is always there, empty when nothing changed. The record schema is unchanged.
 - **A class outside the closed set is refused.** A baseline `dataLayer` section that holds one is invalid, and `run` exits 2 with the existing message.
 - **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve@next`. On amd64 the command builds nothing.
 
