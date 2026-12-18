@@ -1,11 +1,11 @@
 # Plan for 0.14.0
 
-0.14.0 is a minor release after 0.13.0. It adds value classes to the `dataLayer` push shapes, #935, so a push whose value changes its form shows in `diff` and in a baseline check without printing a value. It also fixes the e2e test that fails now and then on `main`, so a red `ci` run means a real problem again.
+0.14.0 is a minor release after 0.13.1. It adds value classes to the `dataLayer` push shapes, #935, so a push whose value changes its form shows in `diff` and in a baseline check without printing a value. It also fixes the e2e test that fails now and then on `main`, so a red `ci` run means a real problem again.
 
 - **Value classes in push shapes (#935).** Each string leaf of a push gets a class from a closed set, such as `numeric`, `currency code`, `empty` or `gid variant`. `diff` and a baseline check report a class change on a key path, for example an item ID that changes from a variant GID to a plain number, or a currency that becomes empty.
 - **Fix the card-select refusal e2e test.** The fixture test that rejects a card-field select off loopback and allows it on loopback fails now and then with `Run failed: step "consent-1": banner not shown`. Its cause is found and fixed where it lives, with no retry and no sleep.
 
-The plan was written from `main` at `c00453c88b71d4a2b423db1195eac3ea70c42f48` ("fix: release only after ci passes on the same commit"), after `v0.13.0` and `0.13.1` shipped. The required release change merged after the `v0.13.0` tag, and this plan starts only after that merge. No entry touches a 0.13.0 or 0.13.1 branch, version file, changelog section or release.
+The plan was written from `main` at `c00453c88b71d4a2b423db1195eac3ea70c42f48` ("fix: release only after ci passes on the same commit", #1850), after `v0.13.1` shipped. The release change merged after the `v0.13.0` tag, and this plan starts only after that merge. No entry touches a 0.13.0 or 0.13.1 branch, version file, changelog section or release.
 
 Each item is one PR. A PR is done when its acceptance tests pass in CI, a second agent's review reports no blockers or majors, and it is squash-merged. The release is cut as `0.14.0-rc.1` under `next`, field-tested, and then as `0.14.0` under `latest`.
 
@@ -41,25 +41,10 @@ Each claim about the code was checked against `main` at `c00453c88b71d4a2b423db1
 | #362 an MCP server | not built | none | `AGENTS.md`: CLI only. |
 | #1499 pipeline ledger | not built | none | Not product work. |
 | #1815, #1825, #1826, #1827, #1828 | 0.13.0 | none | In the 0.13.0 plan. This plan does not touch them. |
-| #1834 loader field name finding | next plan | none | Filed after this plan; included here so the maintainer can reconsider it. |
-| #1835 undecoded payload warning | next plan | none | Filed after this plan; included here so the maintainer can reconsider it. |
-| #1836 release prep for 0.13.0-rc.1 | next plan | none | Filed after this plan; release work is complete. |
-| #1837 release prep for 0.13.0 | next plan | none | Filed after this plan; release work is complete. |
-| #1838 Meta payload identifier fields | next plan | none | Field-test follow-up, already addressed in 0.13.1. |
-| #1839 Meta error-report build hash | next plan | none | Field-test follow-up, already addressed in 0.13.1. |
-| #1840 Latin-1 encoded payload | next plan | none | Field-test follow-up, already addressed in 0.13.1. |
-| #1841 HTML report path for undecoded payload | next plan | none | Field-test follow-up, already addressed in 0.13.1. |
-| #1842 dependency audit finding | next plan | none | Filed after this plan; addressed with the 0.13.1 release. |
-| #1843 plan for 0.13.1 | next plan | none | Filed after this plan; its work is complete. |
-| #1844 HTML report path for undecoded payload | next plan | none | Filed after this plan; addressed in 0.13.1. |
-| #1845 Meta error-report build hash | next plan | none | Filed after this plan; addressed in 0.13.1. |
-| #1846 Latin-1 encoded payload | next plan | none | Filed after this plan; addressed in 0.13.1. |
-| #1847 Meta payload identifier fields | next plan | none | Filed after this plan; addressed in 0.13.1. |
-| #1848 release prep for 0.13.1 | next plan | none | Filed after this plan; release work is complete. |
-| #1849 next release notes | next plan | none | Open issue filed after this plan. |
-| #1850 release only after ci passes | next plan | none | Filed after this plan; merged. |
+| #1838–#1842 0.13.1 fixes | 0.13.1 | none | All five issues were closed in 0.13.1: four findings from the 0.13.0 field test and the dependency audit. |
+| #1849 next release | next plan | none | Requests `node-forge` 1.4.5 once the two-week rule allows it from 2026-12-28, and a “Field test of 0.13.1” section in the next release notes. |
 
-Issues filed after this plan, the 0.13.0 field test findings among them, are added to this table by the plan PR with the call "next plan". A finding the maintainer wants in 0.14.0 gets an entry at the plan PR review.
+The four field-test findings in #1838–#1841 and the dependency audit in #1842 were addressed in 0.13.1. The open request #1849 concerns the next release and remains for a future plan.
 
 ### Code facts
 
@@ -90,7 +75,7 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 10. **T140, the owner.** The cause is fixed where it lives: the app, the test, the fixture or the runner. No retry, no sleep and no longer timeout. If the owner is a gated path, the maintainer merges the PR.
 11. **CHANGELOG and design.** No entry edits `CHANGELOG.md` or `docs/design.md`. Each PR body ends with `CHANGELOG: <one line>`. R140 writes the section and the design lines.
 12. **Closing keywords.** C140 closes #935. T140 closes #1851, the fixture-only card-select flake issue filed by this plan. The plan PR has no closing keyword.
-13. **Release.** This plan PR points the current-plan line of `AGENTS.md` here, after the release change merged following the `v0.13.0` tag.
+13. **Release.** This plan PR points the current-plan line of `AGENTS.md` here, after `v0.13.1` and the merge of #1850.
 
 ## Order and waves
 
@@ -108,7 +93,7 @@ One wave, then the release candidate, its field test and the final release.
 
 ## Rules for every PR
 
-The rules in `AGENTS.md` and `docs/plan-0.13.1.md` still hold: CLI only; no hosted service and no GTM API; fake IDs and identities only (`G-PWTEST0001`, `AW-000000001`, `100000000000001`, `GTM-PWTEST1`, `GTM-PWNOVER`); no cookie value, identity value, client ID, click ID, `gtmAuth` or container config in any output; e2e only against `fixtures/site` in `stub` mode, or in `server` mode on the fixture's own loopback host with its stand-in container; context-level hooks only, with no CDP session and no new browser flag; third-party code unmodified.
+The rules in `AGENTS.md` and `docs/plan-0.12.0.md` still hold: CLI only; no hosted service and no GTM API; fake IDs and identities only (`G-PWTEST0001`, `AW-000000001`, `100000000000001`, `GTM-PWTEST1`, `GTM-PWNOVER`); no cookie value, identity value, client ID, click ID, `gtmAuth` or container config in any output; e2e only against `fixtures/site` in `stub` mode, or in `server` mode on the fixture's own loopback host with its stand-in container; context-level hooks only, with no CDP session and no new browser flag; third-party code unmodified.
 
 More for 0.14.0:
 
@@ -152,10 +137,10 @@ Invariants: the test still proves both halves: a card select is refused off loop
 
 **R140 Release prep for 0.14.0-rc.1.** Round cap 2. Written after C140 and T140 have merged. It runs `scripts/bump-version.sh 0.14.0-rc.1`, which sets `package.json` and the version lines of the README, `docs/cli.md` and `docs/design.md`. It writes the `## 0.14.0-rc.1` section of `CHANGELOG.md` from the PR lines:
 
-- An opening paragraph: `npm i -g tagreeve@next` installs this candidate; a minor release after 0.13.0; value classes in push shapes; no new command, option, check or record field; the record stays at schema version 5 and baselines at `baselineSchemaVersion: 1`; a 0.13.0 record and baseline read as before.
-- **Known in 0.14.0-rc.1**: the items under "Known in 0.13.0" that still hold.
+- An opening paragraph: `npm i -g tagreeve@next` installs this candidate; a minor release after 0.13.1; value classes in push shapes; no new command, option, check or record field; the record stays at schema version 5 and baselines at `baselineSchemaVersion: 1`; a 0.13.1 record and baseline read as before.
+- **Known in 0.14.0-rc.1**: the items under "Known in 0.13.1" that still hold.
 
-It updates the README status and adds an "In 0.14.0-rc.1" block. It writes `docs/design.md`: the push shape lines gain classes, and §15.13 "Differences in 0.14" is new. It adds a `describe('0.14.0-rc.1')` block to `scripts/changelog-markers.test.ts`, as the earlier candidate blocks do. It re-records `site/demo/` if `pnpm docs:test` shows a change. `package.json` is gated, so a person merges it, and CI publishes it under `next` once `ci` is green on that commit.
+It updates the README status and adds an "In 0.14.0-rc.1" block. It writes `docs/design.md`: the milestone list adds 0.14 before Later, the push shape lines gain classes, and §15.14 "Differences in 0.14" is new. It adds a `describe('0.14.0-rc.1')` block to `scripts/changelog-markers.test.ts`, as the earlier candidate blocks do. It re-records `site/demo/` if `pnpm docs:test` shows a change. `package.json` is gated, so a person merges it, and CI publishes it under `next` once `ci` is green on that commit.
 
 Touches: `package.json`, `README.md`, the version line of `docs/cli.md`, `docs/design.md`, the `## 0.14.0-rc.1` section of `CHANGELOG.md`, `scripts/changelog-markers.test.ts`, `site/demo/`.
 
@@ -169,7 +154,7 @@ The field test of the candidate is read-only: an agent visits the maintainer's s
 
 - **C140.** Two runs of an unchanged store give no class change in `diff`. A baseline saved from one run and checked against the next gives no `dataLayer class change` warning. Which classes the store's item IDs, currencies and values get.
 - **T140.** Nothing on a store.
-- **No regression against 0.13.0.** The same rule results and consent matrix counts.
+- **No regression against 0.13.1.** The same rule results and consent matrix counts.
 
 The field test covers one plain GTM setup besides any shop platform. If none is at hand, the field notes say that the fixture's plain GTM page was the only plain case. Findings are filed as issues in fixture terms.
 
