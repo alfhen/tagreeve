@@ -135,6 +135,50 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.14.0', () => {
+    const final = sectionOf('0.14.0');
+    const partOf = (heading: string) => sectionPart(final, heading);
+
+    it('has the 0.14.0 section above rc.1 with the final install line', () => {
+      expect(final).not.toBe('');
+      expect(text.indexOf('## 0.14.0\n')).toBeLessThan(text.indexOf('## 0.14.0-rc.1\n'));
+      expect(final).toContain('`npm i -g tagreeve`');
+      expect(final).not.toContain('@next');
+      expect(final).toContain('schema version 5');
+    });
+
+    it('has a Field test of 0.14.0-rc.1 part that says no regression and what was not exercised', () => {
+      const field = partOf('Field test of 0.14.0-rc.1');
+      expect(field).toContain('No regression');
+      expect(field).toContain('Not exercised');
+    });
+
+    it('says in Upgrading from 0.13.1 that an old baseline loads with one warning', () => {
+      const up = partOf('Upgrading from 0.13.1');
+      expect(up).toContain('dataLayer value classes not compared');
+      expect(up).toContain('Save it again');
+    });
+
+    it('warns exact-match JSON readers of the new fields and says a class change is not drift', () => {
+      const up = partOf('Upgrading from 0.13.1');
+      expect(up).toContain('Exact-match JSON readers see new fields');
+      expect(up).toContain('`classChanges`');
+      expect(up).toContain('never counts as drift');
+    });
+
+    it('points Known in 0.14.0 at the rc.1 part it inherits, and that part exists and keeps the node-forge note', () => {
+      const known = partOf('Known in 0.14.0');
+      const inherited = sectionPart(sectionOf('0.14.0-rc.1'), 'Known in 0.14.0-rc.1');
+      expect(known).toContain('"Known in 0.14.0-rc.1"');
+      expect(inherited).toContain('Version 1.4.5');
+      expect(known).not.toContain('No field test');
+    });
+
+    it('has a package version of at least 0.14.0', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.14.0')!))).toBe(false);
+    });
+  });
+
   describe('0.14.0-rc.1', () => {
     const candidate = sectionOf('0.14.0-rc.1');
     const partOf = (heading: string) => sectionPart(candidate, heading);
