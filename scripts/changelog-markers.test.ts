@@ -120,22 +120,59 @@ describe('CHANGELOG.md', () => {
   const text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
 
+  const sectionOf = (version: string) => {
+    const start = text.indexOf(`## ${version}\n`);
+    const next = text.indexOf('\n## ', start + 1);
+    return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
+  };
+  const sectionPart = (section: string, heading: string) => {
+    const start = section.indexOf(`### ${heading}\n`);
+    const end = section.indexOf('\n### ', start + 1);
+    return start === -1 ? '' : section.slice(start, end === -1 ? undefined : end);
+  };
+
   it('starts with a real version section and has blank lines around every marker', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.14.0-rc.1', () => {
+    const candidate = sectionOf('0.14.0-rc.1');
+    const partOf = (heading: string) => sectionPart(candidate, heading);
+
+    it('has the 0.14.0-rc.1 section above 0.13.1 with the @next install line', () => {
+      expect(candidate).not.toBe('');
+      expect(text.indexOf('## 0.14.0-rc.1\n')).toBeLessThan(text.indexOf('## 0.13.1\n'));
+      expect(candidate).toContain('`npm i -g tagreeve@next`');
+      expect(candidate).toContain('schema version 5');
+      expect(candidate).toContain('`baselineSchemaVersion: 1`');
+    });
+
+    it('names #1856 for the value classes and #1855 for the card-select fix', () => {
+      expect(partOf('New in 0.14.0-rc.1')).toContain('#1856');
+      expect(partOf('Fixes in 0.14.0-rc.1')).toContain('#1855');
+    });
+
+    it('says in Upgrading from 0.13.1 that an old baseline loads with one warning', () => {
+      const up = partOf('Upgrading from 0.13.1');
+      expect(up).toContain('dataLayer value classes not compared');
+      expect(up).toContain('Save it again');
+    });
+
+    it('says in Known in 0.14.0-rc.1 that no field test has run and keeps the open 0.13.1 items', () => {
+      const known = partOf('Known in 0.14.0-rc.1');
+      expect(known).toContain('No field test of 0.14.0-rc.1');
+      expect(known).toContain('Version 1.4.5');
+      expect(known).not.toContain('No field test of 0.13.1');
+    });
+
+    it('has a package version of at least 0.14.0-rc.1', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.14.0-rc.1')!))).toBe(false);
+    });
+  });
+
   describe('0.13.1', () => {
-    const sectionOf = (version: string) => {
-      const start = text.indexOf(`## ${version}\n`);
-      const next = text.indexOf('\n## ', start + 1);
-      return start === -1 ? '' : text.slice(start, next === -1 ? undefined : next);
-    };
     const patch = sectionOf('0.13.1');
-    const partOf = (heading: string) => {
-      const start = patch.indexOf(`### ${heading}\n`);
-      const end = patch.indexOf('\n### ', start + 1);
-      return start === -1 ? '' : patch.slice(start, end === -1 ? undefined : end);
-    };
+    const partOf = (heading: string) => sectionPart(patch, heading);
 
     it('has the 0.13.1 section above 0.13.0 with the final install line', () => {
       expect(patch).not.toBe('');
