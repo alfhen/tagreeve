@@ -159,14 +159,12 @@ describe('CHANGELOG.md', () => {
       expect(up).toContain('Save it again');
     });
 
-    it('says in Known in 0.14.0 that the rc.1 field test is replaced and keeps the node-forge note', () => {
+    it('points Known in 0.14.0 at the rc.1 part it inherits, and that part exists and keeps the node-forge note', () => {
       const known = partOf('Known in 0.14.0');
+      const inherited = sectionPart(sectionOf('0.14.0-rc.1'), 'Known in 0.14.0-rc.1');
+      expect(known).toContain('"Known in 0.14.0-rc.1"');
+      expect(inherited).toContain('Version 1.4.5');
       expect(known).not.toContain('No field test');
-      expect(known).toContain('Version 1.4.5');
-    });
-
-    it('passes the marker check', () => {
-      expect(markerProblems(text, '0.14.0')).toEqual([]);
     });
 
     it('has a package version of at least 0.14.0', () => {

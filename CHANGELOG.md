@@ -16,8 +16,9 @@ The field test ran 0.14.0-rc.1 as a visitor in `stub` mode, with no log-in, chec
 
 ### Upgrading from 0.13.1
 
+- **Exact-match JSON readers see new fields.** `run --json` gains `classes` on each string path of a push shape, and `diff --json` gains `classChanges` in its `dataLayer` section. Both are additive, and the record schema is unchanged. A script that checks for exact objects must allow them.
 - **A baseline saved by 0.13.1 may have no classes.** A baseline that has a string path without `classes` still loads. The check compares the types as before, skips the classes of those paths and warns once: `dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.` A baseline with no string path gets no such warning. Save the baseline again to compare the classes.
-- **A class-only difference sets `changed`.** When both sides carry classes, a path whose types match and whose classes differ makes `diff` report `changed`, so a run can differ from its baseline only in classes. A path's `classes` is left out when it has no class. In `diff --json`, the `dataLayer` section may be absent; when it is present, its `classChanges` array is always there, empty when nothing changed. The record schema is unchanged.
+- **Class changes are warnings, not drift.** When both sides carry classes, a path whose types match and whose classes differ makes `diff` report `changed`, so two runs can differ only in the form of a value. A baseline check prints such a change as a `dataLayer class change` warning. It never counts as drift and does not change the exit code. A path's `classes` is left out when it has no class. In `diff --json`, the `dataLayer` section may be absent; when it is present, its `classChanges` array is always there, empty when nothing changed.
 - **A class outside the closed set is refused.** A baseline `dataLayer` section that holds one is invalid, and `run` exits 2 with the existing message.
 - **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. On amd64 the command builds nothing.
 
