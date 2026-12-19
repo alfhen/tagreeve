@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.14.0
+
+`npm i -g tagreeve` installs this release. 0.14.0 is 0.14.0-rc.1 plus release prep, with no code change, and the field test of 0.14.0-rc.1 found no regression. It adds value classes to the `dataLayer` push shapes (#935), so a change in the form of a value shows in `diff` and in a baseline check without printing the value. It has no new command, option, check or record field. The record stays at schema version 5, and baselines stay at `baselineSchemaVersion: 1`. A 0.13.1 record and a baseline saved by 0.13.1 can still be read. To upgrade from 0.13.1, read the next sections.
+
+### Field test of 0.14.0-rc.1
+
+The field test ran 0.14.0-rc.1 as a visitor in `stub` mode, with no log-in, checkout, payment or handoff. It covered one shop site and the fixture's plain GTM shop, which was the only plain GTM setup. It ran 0.13.1 on the same site the same day for comparison. It filed no issue.
+
+- **No regression.** In a consent matrix of accept, reject, none and withdraw, the rule results, the built-in check results and the consent matrix hits, events and fields match 0.13.1 for all seven vendors.
+- **Value classes are stable.** Unchanged runs of the shop site gave no class change in `diff`, including a comparison with a 0.13.1 record. A baseline saved from one run and checked against the next gave no `dataLayer class change` warning. A baseline check of the second run did report drift, from the shop's own hits and cookie paths, not from classes. 319 of 471 push paths got a class. A run against a baseline saved by 0.13.1 warned once that classes were not compared.
+- **Which classes.** Product, product group and variant IDs read `numeric`. A SKU reads `text`, and a list of mixed SKUs reads `numeric|text`. Currency codes read `currency code`. Prices are numbers and get no class, and a price sent as a string reads `text`. No ID was a GID. Apart from event names, epoch labels and consent states, no pushed string appeared in the baseline file, the `diff` output or the run output.
+- **Plain GTM.** On the fixture's plain GTM shop, two runs and a baseline check gave no class change. `item_id` reads `text`, `currency` reads `currency code` and `value` is a number.
+- **Not exercised:** the three GID classes, a class change on a real shop, the class change count of `suite --baseline`, a production store and `server` mode.
+
+### Upgrading from 0.13.1
+
+- **A baseline saved by 0.13.1 may have no classes.** A baseline that has a string path without `classes` still loads. The check compares the types as before, skips the classes of those paths and warns once: `dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.` A baseline with no string path gets no such warning. Save the baseline again to compare the classes.
+- **A class-only difference sets `changed`.** When both sides carry classes, a path whose types match and whose classes differ makes `diff` report `changed`, so a run can differ from its baseline only in classes. A path's `classes` is left out when it has no class. In `diff --json`, the `dataLayer` section may be absent; when it is present, its `classChanges` array is always there, empty when nothing changed. The record schema is unchanged.
+- **A class outside the closed set is refused.** A baseline `dataLayer` section that holds one is invalid, and `run` exits 2 with the existing message.
+- **A new release needs a new server image.** On arm64 (Apple silicon), run `tagreeve server-container build` after `npm i -g tagreeve`. On amd64 the command builds nothing.
+
+### Known in 0.14.0
+
+The issues still open that you can meet are those under "Known in 0.14.0-rc.1", except the field test, which this release replaces. In addition:
+
+- A class names the form of a value, not the value. Two values of one form, such as two different numeric item IDs, read as the same class, so a change shows only when the form changes.
+- The GID classes and a class change on a real shop have not been seen in a field test. They have unit and fixture tests at most.
+- The card-select refusal test was reproduced on Linux with a DNS failure for a routed script request. Historical CI artifacts were unavailable, so that reproduction does not prove the cause of the specific run that failed (#1855).
+- `npm audit` can report `node-forge` again. Version 1.4.5, published on 2026-12-14, fixes new advisories in 1.4.4, and the project takes a dependency version only after two weeks. Tagreeve uses `node-forge` only to make the local certificates of a `--server-container` run, with RSA keys it makes itself. The high advisories are about checking certificate chains, RSA operations with a public key from outside, and parsing DER, PEM or PKCS#12 data from outside. Tagreeve does none of these: the only data it parses with `node-forge` is the private keys it has just made. A later release updates it.
+
 ## 0.14.0-rc.1
 
 `npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.13.1. 0.14.0-rc.1 is a minor release after 0.13.1. It adds value classes to the `dataLayer` push shapes (#935). Each string leaf of a push gets one class from a closed set of 13, such as `numeric`, `currency code` or `gid variant`, so a change in the form of a value shows in `diff` and in a baseline check without printing the value. It has no new command, option, check or record field. The record stays at schema version 5, and baselines stay at `baselineSchemaVersion: 1`. A 0.13.1 record and a baseline saved by 0.13.1 read as before.
