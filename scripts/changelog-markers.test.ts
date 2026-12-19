@@ -159,6 +159,13 @@ describe('CHANGELOG.md', () => {
       expect(up).toContain('Save it again');
     });
 
+    it('warns exact-match JSON readers of the new fields and says a class change is not drift', () => {
+      const up = partOf('Upgrading from 0.13.1');
+      expect(up).toContain('Exact-match JSON readers see new fields');
+      expect(up).toContain('`classChanges`');
+      expect(up).toContain('never counts as drift');
+    });
+
     it('points Known in 0.14.0 at the rc.1 part it inherits, and that part exists and keeps the node-forge note', () => {
       const known = partOf('Known in 0.14.0');
       const inherited = sectionPart(sectionOf('0.14.0-rc.1'), 'Known in 0.14.0-rc.1');
