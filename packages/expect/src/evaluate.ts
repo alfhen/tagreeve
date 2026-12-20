@@ -1947,37 +1947,53 @@ function withoutMetaBuildHash(url: string): string {
   return url.slice(0, start + 1) + query.replace(META_ERROR_REPORT_HASH, '$1') + url.slice(start + 1 + query.length);
 }
 
+const META_CONFIG_URL = /^https?:\/\/([^/?#\s]+)(\/signals\/config\/\d+)\?[^\s\x00-\x1f#]*$/i;
+
 function isMetaConfigUrl(text: string): boolean {
-  if (!/^https?:\/\/[^\s]*\?/i.test(text)) return false;
-  try {
-    const parsed = new URL(text);
-    return parsed.hostname.toLowerCase() === 'connect.facebook.net' && parsed.username === '' && parsed.password === '' && parsed.port === '' && /^\/signals\/config\/\d+$/.test(parsed.pathname);
-  } catch {
-    return false;
-  }
+  const m = META_CONFIG_URL.exec(text);
+  return m !== null && m[1]!.toLowerCase() === 'connect.facebook.net' && /^\/signals\/config\/\d+$/.test(m[2]!);
 }
 
-/** Blanks `hme` only when the whole value, read after up to two percent layers, is Meta's config URL. Text around the URL, such as a stack trace, keeps its hash. */
-function blankedConfigValue(value: string): string {
-  if (!/hme/i.test(value)) return value;
-  for (const layer of percentLayers(value).slice(0, 3)) {
-    if (isMetaConfigUrl(layer)) return value.replace(META_ERROR_REPORT_HASH, '$1');
-  }
-  return value;
+// How `?`, `&` and `=` read in raw text that holds the config URL after 0, 1 or 2 percent layers. A JSON string may also write them as \u escapes.
+const CONFIG_SEPARATORS = [
+  { query: '\\?', and: '&', eq: '=' },
+  { query: '%3F', and: '%26', eq: '%3D' },
+  { query: '%253F', and: '%2526', eq: '%253D' },
+];
+
+function blankedConfigHash(raw: string, layer: number, json: boolean): string {
+  const s = CONFIG_SEPARATORS[layer]!;
+  const [query, and, eq] = json && layer === 0 ? [`(?:${s.query}|\\\\u003f)`, '(?:&|\\\\u0026)', '(?:=|\\\\u003d)'] : [s.query, s.and, s.eq];
+  const first = new RegExp(query, 'i').exec(raw);
+  if (!first) return raw;
+  const cut = first.index + first[0].length;
+  return raw.slice(0, cut) + raw.slice(cut).replace(new RegExp(`(^|${and})(hme${eq})[0-9a-f]{64}(?=${and}|$)`, 'gi'), '$1$2');
 }
 
-function blankedConfigJson(text: string, depth = 0): string {
-  if (depth > 4 || !/hme/i.test(text)) return text;
+/** Blanks the hash of the `hme` parameter only when the whole value, read after up to two percent layers, is Meta's config URL. `text` is `raw` as a person reads it. */
+function blankedConfigValue(raw: string, json = false, text = raw): string {
+  if (!/hme/i.test(raw)) return raw;
+  const layer = percentLayers(text).slice(0, 3).findIndex(isMetaConfigUrl);
+  return layer < 0 ? raw : blankedConfigHash(raw, layer, json);
+}
+
+const CONFIG_JSON_START = /^\s*[[{"]/;
+
+// Only string values are edited, never a key. A string that holds JSON is read as JSON, at any depth.
+function blankedConfigJson(text: string): string {
+  if (!CONFIG_JSON_START.test(text) || !/hme/i.test(text)) return text;
   try {
     JSON.parse(text);
   } catch {
     return text;
   }
-  return text.replace(/"(?:[^"\\]|\\.)*"/g, (literal) => {
-    if (!/hme/i.test(literal)) return literal;
-    const value = JSON.parse(literal) as string;
-    const next = /^\s*[[{]/.test(value) ? blankedConfigJson(value, depth + 1) : blankedConfigValue(value);
-    return next === value ? literal : JSON.stringify(next);
+  return text.replace(/"((?:[^"\\]|\\.)*)"(\s*:)?/g, (literal, body: string, key?: string) => {
+    if (key || !/hme/i.test(body)) return literal;
+    const value = JSON.parse(`"${body}"`) as string;
+    const nested = blankedConfigJson(value);
+    if (nested !== value) return JSON.stringify(nested);
+    const blanked = blankedConfigValue(body, true, value);
+    return blanked === body ? literal : `"${blanked}"`;
   });
 }
 
@@ -1991,14 +2007,15 @@ function blankedConfigPairs(text: string): string {
     .join('&');
 }
 
-/** Blanks the build hash of Meta's config URL where that URL is a whole value: the request URL, a query, form or multipart value, or a JSON string at any depth. */
+/** Blanks the build hash of Meta's config URL where that URL is a whole value: the request URL, a query, form or multipart text value, or a JSON string at any depth. */
 function withoutMetaConfigHash(url: string, postData: string, headers: Record<string, string>): { url: string; postData: string } {
   let nextUrl = url;
   const start = url.indexOf('?');
   if (start >= 0) {
-    const query = queryOf(url);
-    const whole = isMetaConfigUrl(url.split('#')[0]!);
-    nextUrl = url.slice(0, start + 1) + (whole ? query.replace(META_ERROR_REPORT_HASH, '$1') : blankedConfigPairs(query)) + url.slice(start + 1 + query.length);
+    const hash = url.indexOf('#');
+    const end = hash < 0 ? url.length : hash;
+    const whole = blankedConfigValue(url.slice(0, end));
+    nextUrl = (whole !== url.slice(0, end) ? whole : url.slice(0, start + 1) + blankedConfigPairs(queryOf(url))) + url.slice(end);
   }
   if (postData === '' || !/hme/i.test(postData)) return { url: nextUrl, postData };
   let nextBody = postData;
@@ -2006,13 +2023,17 @@ function withoutMetaConfigHash(url: string, postData: string, headers: Record<st
   if (split?.parts.length) {
     nextBody = split.chunks
       .map(({ raw, part }) => {
-        if (!part) return raw;
-        const blanked = /^\s*[[{]/.test(part.body) ? blankedConfigJson(part.body) : blankedConfigValue(part.body);
-        return blanked === part.body ? raw : raw.slice(0, part.bodyStart) + blanked + raw.slice(part.bodyStart + part.body.length);
+        if (!part || multipartPartName(part) === undefined || /\bfilename\*?=/i.test(part.headers['content-disposition'] ?? '')) return raw;
+        const asJson = blankedConfigJson(part.body);
+        const blanked = asJson !== part.body ? asJson : blankedConfigValue(part.body);
+        if (blanked === part.body || isBinaryBody(part.headers, blanked) !== isBinaryBody(part.headers, part.body)) return raw;
+        return raw.slice(0, part.bodyStart) + blanked + raw.slice(part.bodyStart + part.body.length);
       })
       .join(`--${split.boundary}`);
-  } else if (/^\s*[[{]/.test(postData)) nextBody = blankedConfigJson(postData);
+  } else if (CONFIG_JSON_START.test(postData)) nextBody = blankedConfigJson(postData);
   else if (!/[\r\n]/.test(postData.trim())) nextBody = blankedConfigPairs(postData);
+  // The scan skips a body that is mostly control characters, so shortening one must not change that.
+  if (nextBody !== postData && isBinaryText(nextBody) !== isBinaryText(postData)) nextBody = postData;
   return { url: nextUrl, postData: nextBody };
 }
 

@@ -560,6 +560,7 @@ test('possibleRealData ignores hashes in script load URLs', () => {
   const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
   expect(find(evaluate([script.req], parseScenario('start: /'), { identity })).pass).toBe(true);
   expect(find(evaluate([pixel.req], parseScenario('start: /'), { identity })).pass).toBe(false);
+  expect(findForeignData([pixel.req], [], identity).flatMap((f) => f.places)).toEqual(['em']);
 });
 
 test('possibleRealData ignores hashes in asset paths but scans their queries', () => {
@@ -2009,20 +2010,58 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
   });
 
   test('a hash under another name on the config URL, or on another host, path or name, is still reported', () => {
-    const cases: [string, string][] = [
-      ['another name on the URL', `${CONFIG}&em=${OTHER}`],
-      ['host suffix', configUrl(HEX, 'connect.facebook.net.shop.example')],
-      ['other path', configUrl(HEX, 'connect.facebook.net', '/signals/other/100000000000001')],
-      ['name xhme', configUrl(HEX, 'connect.facebook.net', '/signals/config/100000000000001', 'xhme')],
-      ['name hmx', configUrl(HEX, 'connect.facebook.net', '/signals/config/100000000000001', 'hmx')],
-      ['inside a stack trace', `at load (${CONFIG}:1:2)`],
+    const cases: [string, string, string[]][] = [
+      ['another name on the URL', `${CONFIG}&em=${OTHER}`, ['payload.listener_registrations[]']],
+      ['host suffix', configUrl(HEX, 'connect.facebook.net.shop.example'), ['payload.listener_registrations[]']],
+      ['other path', configUrl(HEX, 'connect.facebook.net', '/signals/other/100000000000001'), ['payload.listener_registrations[]']],
+      ['name xhme', configUrl(HEX, 'connect.facebook.net', '/signals/config/100000000000001', 'xhme'), ['payload.listener_registrations[]']],
+      ['name hmx', configUrl(HEX, 'connect.facebook.net', '/signals/config/100000000000001', 'hmx'), ['payload.listener_registrations[]']],
+      ['inside a stack trace', `at load (${CONFIG}:1:2)`, ['payload.listener_registrations[]']],
+      ['followed by prose', `${CONFIG} was loaded`, ['payload.listener_registrations[]']],
+      ['prose in a later parameter', `${CONFIG}&note=see this`, ['payload.listener_registrations[]']],
+      ['a position suffix with no space', `${CONFIG}:1:2`, ['payload.listener_registrations[]']],
     ];
-    for (const [label, url] of cases) {
+    for (const [label, url, expected] of cases) {
       const r = post(telemetry(url));
       expect(r.postData, label).toMatch(/[0-9a-f]{64}/);
-      expect(places(r), label).toHaveLength(1);
+      expect(places(r), label).toEqual(expected);
       expect(passes(r), label).toBe(false);
     }
+  });
+
+  test('only the hme hash is blanked: the same hash under another name, in a key, or in a copied URL stays', () => {
+    const base = 'https://connect.facebook.net/signals/config/100000000000001';
+    const leading = `${base}?hme=${HEX}&v=2`;
+    expect(places(post(telemetry(leading)))).toEqual([]);
+    const cases: [string, Request][] = [
+      ['same hash under em', post(telemetry(`${base}?hme=${HEX}&em=${HEX}`))],
+      ['hash in a copied URL value', post(telemetry(`${base}?v=1&u=${once(`https://x.example/p?hme=${HEX}`)}`))],
+      ['a key', post(JSON.stringify({ [CONFIG]: 1 }))],
+      ['a file part', post(`--XB\r\nContent-Disposition: form-data; name="f"; filename="a.txt"\r\n\r\n${CONFIG}\r\n--XB--\r\n`, { 'content-type': 'multipart/form-data; boundary=XB' })],
+    ];
+    for (const [label, r] of cases) {
+      expect(r.postData, label).toContain(HEX);
+      expect(places(r), label).toHaveLength(1);
+    }
+  });
+
+  test('a root JSON string and JSON nested more than four times are read as whole values', () => {
+    let nested = JSON.stringify({ script_url: CONFIG });
+    for (let i = 0; i < 6; i++) nested = JSON.stringify({ inner: nested });
+    for (const [label, body] of [['root string', JSON.stringify(CONFIG)], ['six layers', nested]] as const) {
+      const r = post(body);
+      expect(r.postData, label).toContain(HEX);
+      expect(places(r), label).toEqual([]);
+    }
+  });
+
+  test('shortening a body never makes the scan skip it as binary, so the other hash is still found', () => {
+    const head = `u=${once(CONFIG)}&e=${OTHER}&p=`;
+    const controls = 40;
+    const body = head + '\u0001'.repeat(controls) + 'x'.repeat(10 * controls + 64 - head.length - controls);
+    const r = post(body, FORM_TYPE);
+    expect(r.postData!.length - 64).toBe(10 * controls);
+    expect(places(r)).toEqual(['e', 'u']);
   });
 
   test('a longer hex run after hme behaves as on 0.14.0', () => {
