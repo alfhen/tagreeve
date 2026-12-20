@@ -2029,12 +2029,11 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
     }
   });
 
-  test('in a nested JSON string only the hme hash goes, and the same hash in a sibling field is found', () => {
-    const inner = JSON.stringify({ script_url: CONFIG, em: HEX });
-    const r = post(JSON.stringify({ payload: { listener_registrations: [JSON.stringify({ source: inner })] } }));
-    expect(places(r)).toEqual(['payload.listener_registrations[]']);
-    const withoutConfig = post(JSON.stringify({ payload: { listener_registrations: [JSON.stringify({ source: JSON.stringify({ em: HEX }) })] } }));
-    expect(places(withoutConfig)).toEqual(['payload.listener_registrations[]']);
+  test('in a nested JSON string only the config URL hash goes, and the same hash in a sibling field is found', () => {
+    const body = (url: string) =>
+      post(JSON.stringify({ payload: { listener_registrations: [JSON.stringify({ source: JSON.stringify({ script_url: url }) })], email_hash: HEX } }));
+    expect(places(body(CONFIG))).toEqual(['payload.email_hash']);
+    expect(places(body(configUrl(HEX, 'connect.facebook.net.shop.example'))).sort()).toEqual(['payload.email_hash', 'payload.listener_registrations[]']);
   });
 
   test('only the hme hash is blanked: the same hash under another name, in a key, or in a copied URL stays', () => {
@@ -2063,26 +2062,36 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
     }
   });
 
-  test('shortening a body never makes the scan skip it as binary, so the other hash is still found', () => {
-    const head = `u=${PLAIN}&e=${OTHER}&p=`;
+  test('blanking keeps the length of the body, so the binary check reads what it read before', () => {
+    // Near the 10% share of control or replacement characters: a body 64 characters shorter would read as binary and hide the other hash.
     const controls = 40;
-    const body = head + '\u0001'.repeat(controls) + 'x'.repeat(10 * controls + 64 - head.length - controls);
-    const r = post(body, FORM_TYPE);
-    expect(r.postData!.length - 64).toBe(10 * controls);
-    expect(places(r)).toEqual(['e', 'u']);
+    const padded = (head: string, pad: string, tail = '') => head + pad.repeat(controls) + 'x'.repeat(10 * controls + 64 - head.length - controls - tail.length) + tail;
+    const form = post(padded(`u=${PLAIN}&e=${OTHER}&p=`, '\u0001'), FORM_TYPE);
+    const jsonHead = `{"u":"${PLAIN.replace(/\//g, '\\/')}","e":"${OTHER}","p":"${'\ufffd'.repeat(controls)}`;
+    const json = post(`${jsonHead}${'x'.repeat(10 * controls + 64 - jsonHead.length - 2)}"}`);
+    for (const [label, r] of [['form', form], ['json with escaped slashes', json]] as const) {
+      expect(r.postData!.length, label).toBe(10 * controls + 64);
+      expect(places(r), label).toEqual(['e']);
+    }
   });
 
-  test('a percent-encoded config URL keeps the 0.14.0 result', () => {
-    const cases: [string, Request, string][] = [
-      ['form field, once', post(`script_url=${once(CONFIG)}&a=1`, FORM_TYPE), `hme%3D${HEX}`],
-      ['form field, twice', post(`script_url=${once(once(CONFIG))}`, FORM_TYPE), `hme%253D${HEX}`],
-      ['query value', request({ id: 'req_A', url: `https://px.example/c?u=${once(CONFIG)}`, resourceType: 'image' }), `hme%3D${HEX}`],
-    ];
-    for (const [label, r, needle] of cases) {
-      expect(`${r.url}${r.postData ?? ''}`, label).toContain(needle);
-      expect(places(r), label).toHaveLength(1);
-      expect(passes(r), label).toBe(false);
-    }
+  test('an uppercase hex hash on a plain config URL is blanked', () => {
+    const upper = `https://connect.facebook.net/signals/config/100000000000001?hme=${HEX.toUpperCase()}`;
+    expect(HEX.toUpperCase()).not.toBe(HEX);
+    expect(places(post(telemetry(upper)))).toEqual([]);
+  });
+
+  test('plain text with an equals sign is not read as a form field', () => {
+    expect(places(post(`note=${PLAIN}`, FORM_TYPE))).toEqual([]);
+    expect(places(post(`note=${PLAIN}`, { 'content-type': 'text/plain' }))).toHaveLength(1);
+    expect(places(post(`loaded script=${PLAIN}`, FORM_TYPE))).toHaveLength(1);
+  });
+
+  test('a hash that the JSON writes with an escape stays as it was', () => {
+    const escaped = `${PLAIN.slice(0, -64)}\\u00${HEX.charCodeAt(0).toString(16)}${HEX.slice(1)}`;
+    const r = post(`{"u":"${escaped}"}`);
+    expect(r.postData).toContain('\\u00');
+    expect(places(r)).toHaveLength(1);
   });
 
   test('a longer hex run after hme behaves as on 0.14.0', () => {

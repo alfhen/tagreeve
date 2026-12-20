@@ -1954,16 +1954,33 @@ function isMetaConfigUrl(text: string): boolean {
   return m !== null && m[1]!.toLowerCase() === 'connect.facebook.net' && /^\/signals\/config\/\d+$/.test(m[2]!);
 }
 
-/** Blanks the hash of the `hme` parameter only when the whole value is Meta's config URL, written plainly. A percent-encoded URL is left as it was in 0.14.0. */
+/** Blanks the hash of the `hme` parameter only when the whole value is Meta's config URL, written plainly. A percent-encoded URL is left as it was in 0.14.0.
+ *  The hash becomes as many `x` as it had characters, so no text moves and the binary check of a body reads what it read before. */
 function blankedConfigValue(text: string): string {
   if (!isMetaConfigUrl(text)) return text;
   const cut = text.indexOf('?') + 1;
-  return text.slice(0, cut) + text.slice(cut).replace(/(^|&)(hme=)[0-9a-f]{64}(?=&|$)/g, '$1$2');
+  return text.slice(0, cut) + text.slice(cut).replace(/(^|&)(hme=)[0-9a-fA-F]{64}(?=&|$)/g, (_, lead: string, name: string) => `${lead}${name}${'x'.repeat(64)}`);
 }
 
 const CONFIG_JSON_START = /^\s*[[{"]/;
 
-// Only string values are edited, never a key. A string that holds JSON is read as JSON, at any depth.
+// Writes the changed characters of `next` into the raw text of a JSON string, so an escape such as \/ keeps its width. A character that
+// the raw text writes as an escape cannot take the change, and then the string stays as it was.
+function withDecodedChanges(raw: string, value: string, next: string): string {
+  const starts: number[] = [];
+  for (let i = 0; i < raw.length; i += raw[i] === '\\' ? (raw[i + 1] === 'u' ? 6 : 2) : 1) starts.push(i);
+  starts.push(raw.length);
+  if (starts.length - 1 !== value.length || next.length !== value.length) return raw;
+  const chars = raw.split('');
+  for (let k = 0; k < value.length; k++) {
+    if (value[k] === next[k]) continue;
+    if (starts[k + 1]! - starts[k]! !== 1) return raw;
+    chars[starts[k]!] = next[k]!;
+  }
+  return chars.join('');
+}
+
+// Only string values are edited, never a key. A string that holds JSON is read as JSON, at any depth. The text keeps its length.
 function blankedConfigJson(text: string): string {
   if (!CONFIG_JSON_START.test(text) || !/hme/i.test(text)) return text;
   try {
@@ -1976,16 +1993,17 @@ function blankedConfigJson(text: string): string {
     const value = JSON.parse(`"${body}"`) as string;
     const asJson = blankedConfigJson(value);
     const next = asJson !== value ? asJson : blankedConfigValue(value);
-    return next === value ? literal : JSON.stringify(next);
+    return next === value ? literal : `"${withDecodedChanges(body, value, next)}"`;
   });
 }
 
+// A pair counts only when its name looks like a field name, so prose that holds an equals sign is not read as a form.
 function blankedConfigPairs(text: string): string {
   return text
     .split('&')
     .map((pair) => {
       const eq = pair.indexOf('=');
-      return eq < 0 ? pair : pair.slice(0, eq + 1) + blankedConfigValue(pair.slice(eq + 1));
+      return eq <= 0 || !/^[\w.[\]%+-]+$/.test(pair.slice(0, eq)) ? pair : pair.slice(0, eq + 1) + blankedConfigValue(pair.slice(eq + 1));
     })
     .join('&');
 }
@@ -1993,10 +2011,10 @@ function blankedConfigPairs(text: string): string {
 /** Blanks the build hash of Meta's config URL where that URL is a whole value: the request URL, a query, form or multipart text value, or a JSON string at any depth. */
 function withoutMetaConfigHash(url: string, postData: string, headers: Record<string, string>): { url: string; postData: string } {
   let nextUrl = url;
+  const hash = url.indexOf('#');
+  const end = hash < 0 ? url.length : hash;
   const start = url.indexOf('?');
-  if (start >= 0) {
-    const hash = url.indexOf('#');
-    const end = hash < 0 ? url.length : hash;
+  if (start >= 0 && start < end) {
     const whole = blankedConfigValue(url.slice(0, end));
     nextUrl = (whole !== url.slice(0, end) ? whole : url.slice(0, start + 1) + blankedConfigPairs(queryOf(url))) + url.slice(end);
   }
@@ -2009,14 +2027,11 @@ function withoutMetaConfigHash(url: string, postData: string, headers: Record<st
         if (!part || multipartPartName(part) === undefined || /\bfilename\*?=/i.test(part.headers['content-disposition'] ?? '')) return raw;
         const asJson = blankedConfigJson(part.body);
         const blanked = asJson !== part.body ? asJson : blankedConfigValue(part.body);
-        if (blanked === part.body || isBinaryBody(part.headers, blanked) !== isBinaryBody(part.headers, part.body)) return raw;
         return raw.slice(0, part.bodyStart) + blanked + raw.slice(part.bodyStart + part.body.length);
       })
       .join(`--${split.boundary}`);
   } else if (CONFIG_JSON_START.test(postData)) nextBody = blankedConfigJson(postData);
-  else if (!/[\r\n]/.test(postData.trim())) nextBody = blankedConfigPairs(postData);
-  // The scan skips a body that is mostly control characters, so shortening one must not change that.
-  if (nextBody !== postData && isBinaryText(nextBody) !== isBinaryText(postData)) nextBody = postData;
+  else if (!/[\r\n]/.test(postData.trim()) && !/^text\/plain/i.test(headers['content-type'] ?? '')) nextBody = blankedConfigPairs(postData);
   return { url: nextUrl, postData: nextBody };
 }
 
