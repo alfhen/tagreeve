@@ -1947,6 +1947,75 @@ function withoutMetaBuildHash(url: string): string {
   return url.slice(0, start + 1) + query.replace(META_ERROR_REPORT_HASH, '$1') + url.slice(start + 1 + query.length);
 }
 
+function isMetaConfigUrl(text: string): boolean {
+  if (!/^https?:\/\/[^\s]*\?/i.test(text)) return false;
+  try {
+    const parsed = new URL(text);
+    return parsed.hostname.toLowerCase() === 'connect.facebook.net' && parsed.username === '' && parsed.password === '' && parsed.port === '' && /^\/signals\/config\/\d+$/.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Blanks `hme` only when the whole value, read after up to two percent layers, is Meta's config URL. Text around the URL, such as a stack trace, keeps its hash. */
+function blankedConfigValue(value: string): string {
+  if (!/hme/i.test(value)) return value;
+  for (const layer of percentLayers(value).slice(0, 3)) {
+    if (isMetaConfigUrl(layer)) return value.replace(META_ERROR_REPORT_HASH, '$1');
+  }
+  return value;
+}
+
+function blankedConfigJson(text: string, depth = 0): string {
+  if (depth > 4 || !/hme/i.test(text)) return text;
+  try {
+    JSON.parse(text);
+  } catch {
+    return text;
+  }
+  return text.replace(/"(?:[^"\\]|\\.)*"/g, (literal) => {
+    if (!/hme/i.test(literal)) return literal;
+    const value = JSON.parse(literal) as string;
+    const next = /^\s*[[{]/.test(value) ? blankedConfigJson(value, depth + 1) : blankedConfigValue(value);
+    return next === value ? literal : JSON.stringify(next);
+  });
+}
+
+function blankedConfigPairs(text: string): string {
+  return text
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      return eq < 0 ? pair : pair.slice(0, eq + 1) + blankedConfigValue(pair.slice(eq + 1));
+    })
+    .join('&');
+}
+
+/** Blanks the build hash of Meta's config URL where that URL is a whole value: the request URL, a query, form or multipart value, or a JSON string at any depth. */
+function withoutMetaConfigHash(url: string, postData: string, headers: Record<string, string>): { url: string; postData: string } {
+  let nextUrl = url;
+  const start = url.indexOf('?');
+  if (start >= 0) {
+    const query = queryOf(url);
+    const whole = isMetaConfigUrl(url.split('#')[0]!);
+    nextUrl = url.slice(0, start + 1) + (whole ? query.replace(META_ERROR_REPORT_HASH, '$1') : blankedConfigPairs(query)) + url.slice(start + 1 + query.length);
+  }
+  if (postData === '' || !/hme/i.test(postData)) return { url: nextUrl, postData };
+  let nextBody = postData;
+  const split = splitMultipart(postData, headers);
+  if (split?.parts.length) {
+    nextBody = split.chunks
+      .map(({ raw, part }) => {
+        if (!part) return raw;
+        const blanked = /^\s*[[{]/.test(part.body) ? blankedConfigJson(part.body) : blankedConfigValue(part.body);
+        return blanked === part.body ? raw : raw.slice(0, part.bodyStart) + blanked + raw.slice(part.bodyStart + part.body.length);
+      })
+      .join(`--${split.boundary}`);
+  } else if (/^\s*[[{]/.test(postData)) nextBody = blankedConfigJson(postData);
+  else if (!/[\r\n]/.test(postData.trim())) nextBody = blankedConfigPairs(postData);
+  return { url: nextUrl, postData: nextBody };
+}
+
 export interface ForeignData {
   /** `push` findings come from a `dataLayer` push, `request` findings from a request and its hits. */
   source: 'request' | 'push';
@@ -2016,7 +2085,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
       ];
     };
     const pluginBlanked = withoutPluginEventId(url, persisted.postData, request.headers, vendorsByRequest.get(request.id));
-    const blanked = { url: withoutMetaBuildHash(pluginBlanked.url), postData: pluginBlanked.postData };
+    const blanked = withoutMetaConfigHash(withoutMetaBuildHash(pluginBlanked.url), pluginBlanked.postData, request.headers);
     const rawTexts = requestTexts(url, persisted.postData);
     // A loop, not a spread: a body of 130000 pairs overflows the stack.
     for (const t of rawTexts) entry.stable.push(t);

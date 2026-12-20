@@ -554,7 +554,7 @@ test('possibleRealData skips a hash repeated under ID keys but not a hashed non-
 });
 
 test('possibleRealData ignores hashes in script load URLs', () => {
-  const url = `https://connect.facebook.net/signals/config/100000000000001?hme=${'ab'.repeat(32)}`;
+  const url = `https://connect.facebook.net/signals/config/100000000000001?hme=${'ab'.repeat(32)}&em=${'cd'.repeat(32)}`;
   const script = hit({}, { url, resourceType: 'script' });
   const pixel = hit({}, { url, resourceType: 'image' });
   const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
@@ -1955,5 +1955,83 @@ describe('the build hash in an error report of Meta\'s library', () => {
     const found = findForeignData([a, b, c], hitsOf([a, b]), identity);
     expect(found.map((f) => f.requestId).sort()).toEqual(['req_A', 'req_B']);
     for (const f of found) expect(f.places).toEqual(['external_id']);
+  });
+});
+
+describe('the build hash of Meta\'s config URL as a whole value', () => {
+  const HEX = createHash('sha256').update('pw-build-hash').digest('hex');
+  const OTHER = hashEmail('pw-other.user@example.test').hex;
+  const configUrl = (hme = HEX, host = 'connect.facebook.net', path = '/signals/config/100000000000001', name = 'hme') =>
+    `https://${host}${path}?v=2.9.451&r=stable&domain=localhost&${name}=${hme}`;
+  const CONFIG = configUrl();
+  const once = (t: string) => encodeURIComponent(t);
+  const JSON_TYPE = { 'content-type': 'application/json' };
+  const FORM_TYPE = { 'content-type': 'application/x-www-form-urlencoded' };
+  const post = (postData: string, headers: Record<string, string> = JSON_TYPE) =>
+    request({ id: 'req_A', method: 'POST', url: 'http://localhost:3000/api/event/collect', resourceType: 'fetch', headers, postData });
+  const telemetry = (url: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      schema_id: 'storefront_observer_events/1.1',
+      payload: { listener_registrations: [JSON.stringify({ source: { script_url: url } })], ...extra },
+    });
+  const multipart = (fields: Record<string, string>) =>
+    `${Object.entries(fields).map(([k, v]) => `--XB\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join('')}--XB--\r\n`;
+  const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
+  const passes = (r: Request) => find(evaluate([r] as never, parseScenario('start: /'), { identity })).pass;
+  const places = (r: Request) => findForeignData([r], [], identity).flatMap((f) => f.places);
+
+  test('is not counted when the URL is a whole value, however it is carried', () => {
+    const cases: [string, Request, string][] = [
+      ['the body of the issue', post(telemetry(CONFIG)), HEX],
+      ['a plain JSON field', post(JSON.stringify({ script_url: CONFIG })), HEX],
+      ['a JSON field with escaped slashes', post(`{"script_url":"${CONFIG.replace(/\//g, '\\/')}"}`), '\\/'],
+      ['a form field, once', post(`script_url=${once(CONFIG)}&a=1`, FORM_TYPE), `hme%3D${HEX}`],
+      ['a form field, twice', post(`script_url=${once(once(CONFIG))}`, FORM_TYPE), `hme%253D${HEX}`],
+      ['a multipart text field', post(multipart({ script_url: CONFIG }), { 'content-type': 'multipart/form-data; boundary=XB' }), HEX],
+      ['a whole query value', request({ id: 'req_A', url: `https://px.example/c?u=${once(CONFIG)}`, resourceType: 'image' }), `hme%3D${HEX}`],
+      ['the URL of a fetch request', request({ id: 'req_A', url: CONFIG, resourceType: 'fetch' }), `hme=${HEX}`],
+      ['a mixed-case host', request({ id: 'req_A', url: configUrl(HEX, 'Connect.Facebook.NET'), resourceType: 'image' }), `hme=${HEX}`],
+    ];
+    for (const [label, r, needle] of cases) {
+      expect(`${r.url}${r.postData ?? ''}`, label).toContain(needle);
+      expect(findForeignData([r], [], identity), label).toEqual([]);
+      expect(passes(r), label).toBe(true);
+    }
+  });
+
+  test('another hash in the same body is the only finding', () => {
+    const r = post(telemetry(CONFIG, { email_hash: OTHER }));
+    expect(r.postData).toContain(HEX);
+    const found = findForeignData([r], [], identity);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.places).toEqual(['payload.email_hash']);
+    expect(found[0]!.detail).toContain('carries 1 hash value(s)');
+  });
+
+  test('a hash under another name on the config URL, or on another host, path or name, is still reported', () => {
+    const cases: [string, string][] = [
+      ['another name on the URL', `${CONFIG}&em=${OTHER}`],
+      ['host suffix', configUrl(HEX, 'connect.facebook.net.shop.example')],
+      ['other path', configUrl(HEX, 'connect.facebook.net', '/signals/other/100000000000001')],
+      ['name xhme', configUrl(HEX, 'connect.facebook.net', '/signals/config/100000000000001', 'xhme')],
+      ['name hmx', configUrl(HEX, 'connect.facebook.net', '/signals/config/100000000000001', 'hmx')],
+      ['inside a stack trace', `at load (${CONFIG}:1:2)`],
+    ];
+    for (const [label, url] of cases) {
+      const r = post(telemetry(url));
+      expect(r.postData, label).toMatch(/[0-9a-f]{64}/);
+      expect(places(r), label).toHaveLength(1);
+      expect(passes(r), label).toBe(false);
+    }
+  });
+
+  test('a longer hex run after hme behaves as on 0.14.0', () => {
+    const longer = `${HEX}0`;
+    expect(longer).toHaveLength(65);
+    const r = post(telemetry(configUrl(longer)));
+    expect(r.postData).toContain(longer);
+    const withExtra = post(telemetry(configUrl(longer), { email_hash: OTHER }));
+    expect(places(withExtra)).toEqual(['payload.email_hash']);
+    expect(places(r)).toEqual([]);
   });
 });
