@@ -135,6 +135,53 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.14.1', () => {
+    const patch = sectionOf('0.14.1');
+    const partOf = (heading: string) => sectionPart(patch, heading);
+
+    it('has the 0.14.1 section above 0.14.0 with the final install line', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.14.1\n')).toBeLessThan(text.indexOf('## 0.14.0\n'));
+      expect(patch).toContain('`npm i -g tagreeve`');
+      expect(patch).not.toContain('@next');
+      expect(patch).toContain('schema version 5');
+    });
+
+    it('names node-forge 1.4.5 and tldts 7.6.6 in Fixes', () => {
+      const fixes = partOf('Fixes');
+      expect(fixes).toContain('`node-forge` 1.4.5');
+      expect(fixes).toContain('`tldts` 7.6.6');
+    });
+
+    it('has a Field test of 0.13.1 part that says no regression and what was not tested', () => {
+      const field = partOf('Field test of 0.13.1');
+      expect(field).toContain('No regression');
+      expect(field).toContain('Not tested:');
+    });
+
+    it('says in Upgrading from 0.14.0 that the suffix data changed and names what was checked', () => {
+      const up = partOf('Upgrading from 0.14.0');
+      expect(up).toContain('`tldts` 7.6.6');
+      expect(up).toContain('9,154 hostnames');
+      expect(up).toContain('`tagreeve server-container build`');
+    });
+
+    it('holds neither the node-forge item nor a line that says no field test of 0.13.1 has run', () => {
+      const known = partOf('Known in 0.14.1');
+      expect(known).not.toContain('node-forge');
+      expect(known).not.toContain('No field test of 0.13.1');
+      expect(known).toContain('#1853');
+    });
+
+    it('passes the marker check', () => {
+      expect(markerProblems(text, '0.14.1')).toEqual([]);
+    });
+
+    it('has a package version of at least 0.14.1', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.14.1')!))).toBe(false);
+    });
+  });
+
   describe('0.14.0', () => {
     const final = sectionOf('0.14.0');
     const partOf = (heading: string) => sectionPart(final, heading);

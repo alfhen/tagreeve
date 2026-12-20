@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.14.1
+
+`npm i -g tagreeve` installs this release. 0.14.1 is a patch release after 0.14.0. It updates two dependencies and adds the field test of 0.13.1 to the notes. It has no code change, no new command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, and baselines stay at `baselineSchemaVersion: 1`. The Meta build hash fix (#1853) is not in this release. It moves to 0.14.2. To upgrade from 0.14.0, read the next sections.
+
+### Fixes
+
+- **`node-forge` 1.4.5.** The certificate package of `--server-container` moves from 1.4.4 to 1.4.5, which fixes advisories that cover 1.4.4 (#1849). 1.4.5 was published on 2026-12-14, so the project's two-week rule for a new dependency would allow it from 2026-12-28. This release takes it early under a one-package exception to `minimumReleaseAge`, which is named in `pnpm-workspace.yaml`. The exception covers only `node-forge` 1.4.5, and no other dependency.
+- **`tldts` 7.6.6.** The domain library that reads the Public Suffix List moves from 7.6.4 to 7.6.6, the newest version two weeks old on the release prep. On the hostnames of the repository's fixtures and docs, 9,154 names, the domain, public suffix and subdomain read the same under 7.6.4 and 7.6.6.
+
+### Field test of 0.13.1
+
+The field test ran 0.13.1 on one development site and two production sites. It checked the fixes of 0.13.1 against 0.13.0-rc.1 and filed no issue.
+
+- **No regression.** The rule results on both production sites and the marks in the consent matrix match 0.13.0-rc.1.
+- **Filled personal fields.** The real Meta web tag sent filled fields for a fake customer: a hashed `email`, and `firstname`, `lastname`, `address` and `postcode`. All five were read as personal fields in `idFields`. 0.13.0-rc.1 read only `email` (#1838).
+- **Decoding.** All 40 Meta web tag requests were decoded: 28 were answered by the stub and 12 by the local server container. Real traffic gave no `undecodedPayload` flag.
+- **Made-up requests.** #1839, #1840 and #1841 were checked with made-up requests. Meta's library sent no error report of its own during the runs.
+- **Server container.** 32 server container calls were seen, and none was left unlinked.
+
+Not tested:
+
+- A real logged-in customer, or a checkout.
+- `phone`, and a raw `email`, from the real tag.
+- `deniedIdentifiers` on a hit from the real tag after a reject. A hand-made request was used, because the sites send none then.
+- A `POST` from the Meta web tag.
+- The GTM override loader under a path prefix, the server reporter in a GTM workspace, a wildcard host with a path, overlapping `serverHosts` prefixes, and a Docker group permission error on Linux.
+- A plain GTM setup. All three sites run on the same shop platform.
+
+### Upgrading from 0.14.0
+
+- **No rule changes.** This release changes no check, rule or record. `node-forge` is used only for the local certificates of `--server-container`.
+- **The certificate package changed.** `--server-container` makes its local certificates with `node-forge` 1.4.5. Run `tagreeve server-container build` after the upgrade on arm64 (Apple silicon), as with earlier releases. On amd64 the command builds nothing.
+- **The suffix data changed.** `tldts` 7.6.6 has new Public Suffix List data. On the 9,154 hostnames checked from the repository's fixtures and docs, the domain, public suffix and subdomain read the same as under 7.6.4. Hostnames outside that set were not checked.
+
+### Known in 0.14.1
+
+The issues still open that you can meet are those under "Known in 0.14.0", except the `npm audit` item, which this release fixes. In addition:
+
+- The Meta build hash in a site's own telemetry (#1853) is not fixed in this release. `possibleRealData` can still fail at random when a request copies the URL of Meta's config script into a field. The fix moves to 0.14.2.
+- The field test of 0.13.1 has the not-tested list above. A filled personal field, a phone, a raw email and a `POST` from the Meta web tag have unit and fixture tests only.
+
+
 ## 0.14.0
 
 `npm i -g tagreeve` installs this release. 0.14.0 is 0.14.0-rc.1 plus release prep, with no code change, and the field test of 0.14.0-rc.1 found no regression. It adds value classes to the `dataLayer` push shapes (#935), so a change in the form of a value shows in `diff` and in a baseline check without printing the value. It has no new command, option, check or record field. The record stays at schema version 5, and baselines stay at `baselineSchemaVersion: 1`. A 0.13.1 record and a baseline saved by 0.13.1 can still be read. To upgrade from 0.13.1, read the next sections.
