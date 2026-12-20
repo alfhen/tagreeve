@@ -1,6 +1,8 @@
 # Plan for 0.14.1
 
-0.14.1 is a patch release after 0.14.0. It fixes one false alarm of `possibleRealData`, #1853, and takes the `node-forge` update and the release text that #1849 asks for.
+> **Status, 2026-12-21:** the captain chose to release 0.14.1 without #1853. E141 moves to 0.14.2, and its entry below is not built in 0.14.1. The node-forge pin ships now under a one-package exception to `minimumReleaseAge` (1.4.5 is inside the two-week rule until 2026-12-28), and the field test of 0.13.1 ships in the notes (#1849). R141 does not wait for E141.
+
+0.14.1 is a patch release after 0.14.0. It takes the `node-forge` update and the release text that #1849 asks for. The fix for one false alarm of `possibleRealData`, #1853, moves to 0.14.2.
 
 - **Ignore the build hash of Meta's config URL in a site's own telemetry (#1853).** `possibleRealData` can fail at random when a request copies the URL of Meta's config script into a field. The `hme` value on that URL is a build hash, not a visitor's data.
 - **Update `node-forge` to 1.4.5 and add the field test of 0.13.1 to the notes (#1849).** 1.4.5 fixes advisories that cover 1.4.4. The two-week rule allows it from 2026-12-28.
@@ -26,7 +28,7 @@ Each claim about the code was checked against `main` at `5ada344`. The issues us
 
 | Issue | Call | Entry | Why |
 | --- | --- | --- | --- |
-| #1853 `possibleRealData` flags Meta's build hash in first-party telemetry | 0.14.1 | E141 | A random failure makes a CI run unreliable. The issue's fixture body reproduces it on `main`. |
+| #1853 `possibleRealData` flags Meta's build hash in first-party telemetry | 0.14.2 | E141 | Moved from 0.14.1 by the captain's choice. A random failure makes a CI run unreliable. The issue's fixture body reproduces it on `main`. |
 | #1849 `node-forge` 1.4.5 and the field test of 0.13.1 in the notes | 0.14.1 | R141 | The pin and the release prep are both gated. 1.4.5 is past the two-week rule from 2026-12-28. |
 | #1854 optional keys in saved baselines | next minor | none | It adds an opt-in marker to the baseline format. That is new interface, not a fix. |
 | #939 compare values of non-identity keys | not built | none | A new feature. It needs the value classes of 0.14.0 in use first. |
@@ -80,8 +82,8 @@ flowchart LR
 
 The plan PR, one entry, then the release prep once `node-forge` 1.4.5 is two weeks old.
 
-- **Wave 1 holds E141.** It can be built and merged before 2026-12-28.
-- **R141 waits for E141 and for 2026-12-28.** The version bump releases `main` as it stands, so E141 must be on `main` first.
+- **Wave 1 holds E141.** In 0.14.1 it moves to 0.14.2, so this wave is not built for this release. It can be built and merged before 2026-12-28.
+- **R141 does not wait for E141 or for 2026-12-28 in this release.** The captain chose to ship now, and the one-package exception to `minimumReleaseAge` covers node-forge 1.4.5. The version bump releases `main` as it stands, which no longer includes E141.
 
 ## Rules for every PR
 
@@ -102,7 +104,7 @@ More for 0.14.1:
 
 ### Wave 1
 
-**E141 Ignore the build hash of Meta's config URL (#1853).** Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutMetaBuildHash` and the `blanked` line in `findForeignData`; in `evaluate.test.ts` a new `describe` block after "the build hash in an error report of Meta's library", and the `image` and `script` cases of "possibleRealData ignores hashes in script load URLs", which share one config URL with the same second hash; one sentence in the `possibleRealData` paragraph of `docs/cli.md`, after the `/log/error` sentences; the platform telemetry sentences of the `possibleRealData` item in `docs/guide/reading-results.md`.
+**E141 Ignore the build hash of Meta's config URL (#1853).** Moved to 0.14.2 by the captain's choice; not built for 0.14.1. Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutMetaBuildHash` and the `blanked` line in `findForeignData`; in `evaluate.test.ts` a new `describe` block after "the build hash in an error report of Meta's library", and the `image` and `script` cases of "possibleRealData ignores hashes in script load URLs", which share one config URL with the same second hash; one sentence in the `possibleRealData` paragraph of `docs/cli.md`, after the `/log/error` sentences; the platform telemetry sentences of the `possibleRealData` item in `docs/guide/reading-results.md`.
 Closes #1853
 - Follows Decisions 3 to 6.
 
