@@ -1954,27 +1954,11 @@ function isMetaConfigUrl(text: string): boolean {
   return m !== null && m[1]!.toLowerCase() === 'connect.facebook.net' && /^\/signals\/config\/\d+$/.test(m[2]!);
 }
 
-// How `?`, `&` and `=` read in raw text that holds the config URL after 0, 1 or 2 percent layers. A JSON string may also write them as \u escapes.
-const CONFIG_SEPARATORS = [
-  { query: '\\?', and: '&', eq: '=' },
-  { query: '%3F', and: '%26', eq: '%3D' },
-  { query: '%253F', and: '%2526', eq: '%253D' },
-];
-
-function blankedConfigHash(raw: string, layer: number, json: boolean): string {
-  const s = CONFIG_SEPARATORS[layer]!;
-  const [query, and, eq] = json && layer === 0 ? [`(?:${s.query}|\\\\u003f)`, '(?:&|\\\\u0026)', '(?:=|\\\\u003d)'] : [s.query, s.and, s.eq];
-  const first = new RegExp(query, 'i').exec(raw);
-  if (!first) return raw;
-  const cut = first.index + first[0].length;
-  return raw.slice(0, cut) + raw.slice(cut).replace(new RegExp(`(^|${and})(hme${eq})[0-9a-f]{64}(?=${and}|$)`, 'gi'), '$1$2');
-}
-
-/** Blanks the hash of the `hme` parameter only when the whole value, read after up to two percent layers, is Meta's config URL. `text` is `raw` as a person reads it. */
-function blankedConfigValue(raw: string, json = false, text = raw): string {
-  if (!/hme/i.test(raw)) return raw;
-  const layer = percentLayers(text).slice(0, 3).findIndex(isMetaConfigUrl);
-  return layer < 0 ? raw : blankedConfigHash(raw, layer, json);
+/** Blanks the hash of the `hme` parameter only when the whole value is Meta's config URL, written plainly. A percent-encoded URL is left as it was in 0.14.0. */
+function blankedConfigValue(text: string): string {
+  if (!isMetaConfigUrl(text)) return text;
+  const cut = text.indexOf('?') + 1;
+  return text.slice(0, cut) + text.slice(cut).replace(/(^|&)(hme=)[0-9a-f]{64}(?=&|$)/g, '$1$2');
 }
 
 const CONFIG_JSON_START = /^\s*[[{"]/;
@@ -1990,10 +1974,9 @@ function blankedConfigJson(text: string): string {
   return text.replace(/"((?:[^"\\]|\\.)*)"(\s*:)?/g, (literal, body: string, key?: string) => {
     if (key || !/hme/i.test(body)) return literal;
     const value = JSON.parse(`"${body}"`) as string;
-    const nested = blankedConfigJson(value);
-    if (nested !== value) return JSON.stringify(nested);
-    const blanked = blankedConfigValue(body, true, value);
-    return blanked === body ? literal : `"${blanked}"`;
+    const asJson = blankedConfigJson(value);
+    const next = asJson !== value ? asJson : blankedConfigValue(value);
+    return next === value ? literal : JSON.stringify(next);
   });
 }
 

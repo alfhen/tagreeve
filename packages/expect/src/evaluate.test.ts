@@ -1965,6 +1965,8 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
   const configUrl = (hme = HEX, host = 'connect.facebook.net', path = '/signals/config/100000000000001', name = 'hme') =>
     `https://${host}${path}?v=2.9.451&r=stable&domain=localhost&${name}=${hme}`;
   const CONFIG = configUrl();
+  // A plain form or query value cannot hold a second parameter, so its config URL has only hme.
+  const PLAIN = `https://connect.facebook.net/signals/config/100000000000001?hme=${HEX}`;
   const once = (t: string) => encodeURIComponent(t);
   const JSON_TYPE = { 'content-type': 'application/json' };
   const FORM_TYPE = { 'content-type': 'application/x-www-form-urlencoded' };
@@ -1986,10 +1988,9 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
       ['the body of the issue', post(telemetry(CONFIG)), HEX],
       ['a plain JSON field', post(JSON.stringify({ script_url: CONFIG })), HEX],
       ['a JSON field with escaped slashes', post(`{"script_url":"${CONFIG.replace(/\//g, '\\/')}"}`), '\\/'],
-      ['a form field, once', post(`script_url=${once(CONFIG)}&a=1`, FORM_TYPE), `hme%3D${HEX}`],
-      ['a form field, twice', post(`script_url=${once(once(CONFIG))}`, FORM_TYPE), `hme%253D${HEX}`],
+      ['a plain form field', post(`a=1&script_url=${PLAIN}`, FORM_TYPE), `hme=${HEX}`],
       ['a multipart text field', post(multipart({ script_url: CONFIG }), { 'content-type': 'multipart/form-data; boundary=XB' }), HEX],
-      ['a whole query value', request({ id: 'req_A', url: `https://px.example/c?u=${once(CONFIG)}`, resourceType: 'image' }), `hme%3D${HEX}`],
+      ['a whole query value', request({ id: 'req_A', url: `https://px.example/c?u=${PLAIN}&k=1`, resourceType: 'image' }), `hme=${HEX}`],
       ['the URL of a fetch request', request({ id: 'req_A', url: CONFIG, resourceType: 'fetch' }), `hme=${HEX}`],
       ['a mixed-case host', request({ id: 'req_A', url: configUrl(HEX, 'Connect.Facebook.NET'), resourceType: 'image' }), `hme=${HEX}`],
     ];
@@ -2001,8 +2002,7 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
   });
 
   test('another hash in the same body is the only finding', () => {
-    const r = post(telemetry(CONFIG, { email_hash: OTHER }));
-    expect(r.postData).toContain(HEX);
+    const r = post(telemetry(CONFIG, { email_hash: HEX }));
     const found = findForeignData([r], [], identity);
     expect(found).toHaveLength(1);
     expect(found[0]!.places).toEqual(['payload.email_hash']);
@@ -2027,6 +2027,14 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
       expect(places(r), label).toEqual(expected);
       expect(passes(r), label).toBe(false);
     }
+  });
+
+  test('in a nested JSON string only the hme hash goes, and the same hash in a sibling field is found', () => {
+    const inner = JSON.stringify({ script_url: CONFIG, em: HEX });
+    const r = post(JSON.stringify({ payload: { listener_registrations: [JSON.stringify({ source: inner })] } }));
+    expect(places(r)).toEqual(['payload.listener_registrations[]']);
+    const withoutConfig = post(JSON.stringify({ payload: { listener_registrations: [JSON.stringify({ source: JSON.stringify({ em: HEX }) })] } }));
+    expect(places(withoutConfig)).toEqual(['payload.listener_registrations[]']);
   });
 
   test('only the hme hash is blanked: the same hash under another name, in a key, or in a copied URL stays', () => {
@@ -2056,12 +2064,25 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
   });
 
   test('shortening a body never makes the scan skip it as binary, so the other hash is still found', () => {
-    const head = `u=${once(CONFIG)}&e=${OTHER}&p=`;
+    const head = `u=${PLAIN}&e=${OTHER}&p=`;
     const controls = 40;
     const body = head + '\u0001'.repeat(controls) + 'x'.repeat(10 * controls + 64 - head.length - controls);
     const r = post(body, FORM_TYPE);
     expect(r.postData!.length - 64).toBe(10 * controls);
     expect(places(r)).toEqual(['e', 'u']);
+  });
+
+  test('a percent-encoded config URL keeps the 0.14.0 result', () => {
+    const cases: [string, Request, string][] = [
+      ['form field, once', post(`script_url=${once(CONFIG)}&a=1`, FORM_TYPE), `hme%3D${HEX}`],
+      ['form field, twice', post(`script_url=${once(once(CONFIG))}`, FORM_TYPE), `hme%253D${HEX}`],
+      ['query value', request({ id: 'req_A', url: `https://px.example/c?u=${once(CONFIG)}`, resourceType: 'image' }), `hme%3D${HEX}`],
+    ];
+    for (const [label, r, needle] of cases) {
+      expect(`${r.url}${r.postData ?? ''}`, label).toContain(needle);
+      expect(places(r), label).toHaveLength(1);
+      expect(passes(r), label).toBe(false);
+    }
   });
 
   test('a longer hex run after hme behaves as on 0.14.0', () => {
