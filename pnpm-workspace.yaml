@@ -3,3 +3,6 @@ packages:
   - fixtures/*
 
 minimumReleaseAge: 20160
+# node-forge 1.4.5 is 8 days old on 2026-12-21. Captain-approved one-package exception for 0.14.1, see the 0.14.1 section of CHANGELOG.md.
+minimumReleaseAgeExclude:
+  - node-forge@1.4.5
