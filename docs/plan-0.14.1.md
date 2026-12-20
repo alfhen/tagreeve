@@ -125,7 +125,7 @@ Closes #1849
 - The CHANGELOG section has an opening paragraph, Fixes, Field test of 0.13.1, Upgrading from 0.14.0 and Known in 0.14.1.
 - **Fixes:** the line from the E141 PR body, and `node-forge` at the version Decision 7 selects.
 - **Field test of 0.13.1:** the results and the not-tested list of #1849, in fixture terms.
-- **Upgrading from 0.14.0:** `possibleRealData` can now pass where it failed on the build hash of Meta's config URL. Nothing else changes. On arm64, run `tagreeve server-container build` after the upgrade. If R141 bumps `tldts` and the suffix list it ships changes a first-party classification, the note names the affected suffixes.
+- **Upgrading from 0.14.0:** `possibleRealData` can now pass where it failed on the build hash of Meta's config URL. On arm64, run `tagreeve server-container build` after the upgrade. If R141 bumps `tldts` and the suffix list it ships changes a first-party classification, the note names the affected suffixes.
 - **Known in 0.14.1:** see Decision 8.
 
 | ID | Kind | Statement | Check |
@@ -134,7 +134,7 @@ Closes #1849
 | R141-2 | behaviour | An install of the packed release in a new folder gives an `npm audit` with no `node-forge` finding. | `pnpm build`, then `pnpm pack` as CI does (`.github/workflows/ci.yml`), then `npm i <tarball>` and `npm audit --json` in a temporary folder. It needs the network, so it is a check by hand and not a test. |
 | R141-3 | behaviour | The `0.14.1` section has the part "Field test of 0.13.1". "Known in 0.14.1" holds neither the `node-forge` item nor a line that says no field test of 0.13.1 has run. | The new block in `scripts/changelog-markers.test.ts`. |
 | R141-4 | behaviour | The release and docs checks pass. | `pnpm exec vitest run --project unit scripts/bump-version.test.ts scripts/changelog-markers.test.ts` and `pnpm docs:test`. |
-| R141-5 | behaviour | `tldts` in the root, `packages/recorder` and `packages/expect` package files pins the newest version that is at least two weeks old on the release date. If a newer eligible version exists, R141 takes it in those three files and the lockfile, as its own commit; if not, current pins stay as they are. No explanation waives a due update. | `npm view tldts time --json` on the release date, compared with the three files. It needs the network, so it is a check by hand and not a test. |
+| R141-5 | behaviour | `tldts` in the root, `packages/recorder` and `packages/expect` package files pins the newest version that is at least two weeks old during release prep. If a newer eligible version exists, R141 takes it in those three files and the lockfile, as its own commit; if not, current pins stay as they are. No explanation waives a due update. | `npm view tldts time --json` during release prep, compared with the three files. It needs the network, so it is a check by hand and not a test. |
 
 Acceptance: R141-1 to R141-5 pass.
 
