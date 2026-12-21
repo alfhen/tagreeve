@@ -103,7 +103,7 @@ More for 0.14.2:
 
 ### Merged in PR #1862
 
-**E141 Ignore the build hash of Meta's config URL (#1853).** Built in PR #1862 at 7c616a3, unchanged from the entry in `docs/plan-0.14.1.md`. Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutMetaBuildHash` and the `blanked` line in `findForeignData`; in `evaluate.test.ts` a new `describe` block after "the build hash in an error report of Meta's library", and the `image` and `script` cases of "possibleRealData ignores hashes in script load URLs", which share one config URL with the same second hash; one sentence in the `possibleRealData` paragraph of `docs/cli.md`, after the `/log/error` sentences; the platform telemetry sentences of the `possibleRealData` item in `docs/guide/reading-results.md`.
+**E141 Ignore the build hash of Meta's config URL (#1853).** Merged in PR #1862 as fb3662b (the head reviewed was 7c616a3), unchanged from the entry in `docs/plan-0.14.1.md`. Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutMetaBuildHash` and the `blanked` line in `findForeignData`; in `evaluate.test.ts` a new `describe` block after "the build hash in an error report of Meta's library", and the `image` and `script` cases of "possibleRealData ignores hashes in script load URLs", which share one config URL with the same second hash; one sentence in the `possibleRealData` paragraph of `docs/cli.md`, after the `/log/error` sentences; the platform telemetry sentences of the `possibleRealData` item in `docs/guide/reading-results.md`.
 Closes #1853 in its 0.14.2 PR
 - Follows Decisions 3 to 6 of `docs/plan-0.14.1.md` as built in PR #1862 (see E141 as built, below).
 
