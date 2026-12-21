@@ -2105,6 +2105,21 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
     }
   });
 
+  test('still counts when the tool decides which hashes are stable IDs, also for a whole config URL', () => {
+    const pixel = (id: `req_${string}`) => request({ id, url: `https://www.facebook.com/tr/?id=100000000000001&ev=PageView&ud[external_id]=${HEX}`, resourceType: 'image' });
+    const a = pixel('req_A');
+    const b = pixel('req_B');
+    const hitsOf = (rs: Request[]) => rs.flatMap((r) => decodeRequest(r, () => newId('hit')));
+    expect(findForeignData([a, b], hitsOf([a, b]), identity)).toEqual([]);
+    // The third carrier is a config URL that is blanked, but the stable count reads it before the blanking, as on 0.14.0.
+    const c = post(telemetry(CONFIG));
+    c.id = 'req_C';
+    expect(c.postData).toContain(HEX);
+    const found = findForeignData([a, b, c], hitsOf([a, b]), identity);
+    expect(found.map((f) => f.requestId).sort()).toEqual(['req_A', 'req_B']);
+    for (const f of found) expect(f.places).toEqual(['external_id']);
+  });
+
   test('a hash that the JSON writes with an escape stays as it was', () => {
     const escaped = `${PLAIN.slice(0, -64)}\\u00${HEX.charCodeAt(0).toString(16)}${HEX.slice(1)}`;
     const r = post(`{"u":"${escaped}"}`);
