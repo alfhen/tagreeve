@@ -40,7 +40,8 @@ Each claim about the code was checked against `main` at `f4c3b58`. The issues us
 ### Field test of 0.14.1, points that are not issues
 
 - **Same as 0.14.0, nothing to fix:** the package (`dist/cli.js`, the templates and the rules, byte-identical apart from `node-forge` and `tldts`), the rule results, hit counts and consent matrix marks, the value classes, the server container build on arm64, and the 87 `tldts` hosts from earlier records.
-- **Advisory notes:** the field test asks that the release notes link the advisory IDs. R142 names the 16 `node-forge` advisories fixed in 1.4.5 and links the forge repository's advisory list. R142 also says that `npm audit` and GitHub's global database listed none against 1.4.4 on 2026-12-21, so a reader who sees 0 on 0.14.0 knows why the update matters.
+- **Advisory notes:** the field test asks that the release notes link the advisory IDs. The forge repository lists the 16 `node-forge` advisories fixed in 1.4.5, at https://github.com/digitalbazaar/forge/security/advisories, and the 0.14.2 notes name them. Two sources say what 1.4.4 is exposed to, and the notes keep them apart: the field tester's observation that GitHub's global advisory database lists none against 1.4.4 on 2026-12-21, and the plan author's `npm audit` of a scratch 1.4.4 install on the same day, which reported 0 vulnerabilities. See Flagged concerns.
+- **Limits kept from the field test:** E142 covers only a script, stylesheet or font load. A body that copies the URL is still reported, and the query of the same request is still scanned. Carried forward unchanged from the field test's not-tested list: a logged-in customer, a checkout or a payment; the `gid product` and `gid other` classes; a host under one of the changed `tldts` rules.
 - **Not tested, added to the notes:** a plain GTM setup (all three stores run on one shop platform). The field test's other not-tested items stay.
 - **Known in 0.14.2:** the folder-name gap of E142 and the whole-value limits of E141 (see Flagged concerns).
 
@@ -60,14 +61,14 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 
 1. **Scope of E142.** The captain chose a name-and-hash folder in any script, stylesheet or font load. Not a platform-only rule, and not a skip of every library path. The rule reads a folder layout, so it is platform-neutral.
 2. **Patch rules (0.14.2).** No new command, option, check, note value, vendor key, flag kind, JSON field or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, `baselineSchemaVersion` and `configSchemaVersion` at 1. E141 and E142 each remove findings in one shape. Neither can make a run fail that passed on 0.14.1.
-3. **E141.** Decisions 3 to 6 of `docs/plan-0.14.1.md` hold for E141 as built in PR #1862.
+3. **E141.** E141 is as built in PR #1862. Where Decisions 3 to 6 of `docs/plan-0.14.1.md` describe a percent-encoded config URL as exempt, the PR's behavior holds instead: only a plain whole value is blanked (see E141 as built, below the E141 entry).
 4. **E142, the rule.** The rule is the folder twin of the file-name rule, for `script`, `stylesheet` and `font` requests that are not a vendor hit. Its text is in the E142 entry.
 5. **E142, what is still reported.** A hash in the query of the same request. The same folder on `fetch`, `xhr`, `image`, `ping`, `media` and every other request type. A bare `/<64 hex>/` folder. `key=<hex>/`. A longer hex run, as on `main`. The file-name rule, the library-load skip, the `/log/error` rule and E141 do not change.
 6. **E142 leaves bodies alone.** The field test showed only the script load. A store's own telemetry that copies a loaded script URL into its body is still a finding, as before (Flagged concerns).
-7. **Order.** E142 builds on E141's approved version, because both edit the one-line `possibleRealData` paragraph of `docs/cli.md`. R142 waits for both merged, because the version bump releases `main` as it stands.
-8. **#1849.** The plan's work closes #1849 with a comment that 0.14.1 shipped it, since #1861 had no closing line. The comment and the close are one action each, taken when this plan is merged, and each needs the captain's yes first.
+7. **Order.** E142 builds on E141's approved version, because both edit the one-line `possibleRealData` paragraph of `docs/cli.md`. R142 waits for both merged, or, on the fallback in R142, for E141 merged and the maintainer's word, because the version bump releases `main` as it stands.
+8. **#1849 and sequence.** Before this plan PR merges, two writes on #1849 happen, each with its own yes from the captain: first a comment that 0.14.1 shipped it, then the close. The E142 issue is opened first, so the plan's Closes line names a real number. P3 reads #1849 back. The merge of PR #1862 is not a condition of this sequence.
 9. **Closing keywords.** E141's PR closes #1853. E142's PR closes its own issue (#TBD). Each keyword goes on its own line. R142 closes nothing. This plan PR has no closing keyword.
-10. **Advisory IDs.** The 16 IDs are named in the `## 0.14.2` section, not added to the released `## 0.14.1` section. The 0.14.1 notes are published text.
+10. **Advisory IDs.** The 16 IDs are named in the `## 0.14.2` section, labelled as a follow-up to 0.14.1. The released `## 0.14.1` section is not edited.
 11. **CHANGELOG and design.** E142 does not edit `CHANGELOG.md` or `docs/design.md`. Its PR body ends with `CHANGELOG: <one line>`. R142 writes the section and the design text.
 12. **Release.** `0.14.2` under `latest`, with no release candidate.
 
@@ -81,7 +82,7 @@ flowchart LR
   E2 --> R
 ```
 
-The plan PR comes first. E141 is already built, so E142 starts on its approved version. R142 starts after both are merged.
+The plan PR comes first. E141 is already built, so E142 starts on its approved version. R142 starts after both are merged, or, on the fallback in R142, after E141 is merged and the maintainer's word is given.
 
 ## Rules for every PR
 
@@ -104,27 +105,29 @@ More for 0.14.2:
 
 **E141 Ignore the build hash of Meta's config URL (#1853).** Built in PR #1862 at 7c616a3, unchanged from the entry in `docs/plan-0.14.1.md`. Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutMetaBuildHash` and the `blanked` line in `findForeignData`; in `evaluate.test.ts` a new `describe` block after "the build hash in an error report of Meta's library", and the `image` and `script` cases of "possibleRealData ignores hashes in script load URLs", which share one config URL with the same second hash; one sentence in the `possibleRealData` paragraph of `docs/cli.md`, after the `/log/error` sentences; the platform telemetry sentences of the `possibleRealData` item in `docs/guide/reading-results.md`.
 Closes #1853 in its 0.14.2 PR
-- Follows Decisions 3 to 6.
+- Follows Decisions 3 to 6 of `docs/plan-0.14.1.md` as built in PR #1862 (see E141 as built, below).
 
 Invariants: every finding in a request without an exact config URL is as on `main`. The `script` library rule, the `/log/error` rule, the plugin event ID rule, the inner names and `findStableHashes` behave as on `main`. No value is printed.
 
 | ID | Kind | Statement | Check |
 | --- | --- | --- | --- |
-| E141-1 | behaviour | `findForeignData` finds nothing in a `POST` to `http://localhost:3000/api/event/collect` with the body of #1853: `schema_id` is `storefront_observer_events/1.1`, and `payload.listener_registrations[]` holds one JSON string whose `source.script_url` is `https://connect.facebook.net/signals/config/100000000000001?v=2.9.451&r=stable&domain=localhost&hme=<64 hex>`. The same holds for the URL as a plain JSON field, with `\/` escapes, as a form field percent-encoded once or twice, as a multipart text field, as a whole query value and as the URL of a `fetch` request. `possibleRealData` passes for each. | `pnpm exec vitest run --project unit packages/expect/src/evaluate.test.ts`. It fails on `main`. |
+| E141-1 | behaviour | `findForeignData` finds nothing in a `POST` to `http://localhost:3000/api/event/collect` with the body of #1853: `schema_id` is `storefront_observer_events/1.1`, and `payload.listener_registrations[]` holds one JSON string whose `source.script_url` is `https://connect.facebook.net/signals/config/100000000000001?v=2.9.451&r=stable&domain=localhost&hme=<64 hex>`. The same holds for the URL as a plain JSON field, with `\/` escapes, as a form field written plainly in a one-line form body, as a multipart text field, as a whole query value and as the URL of a `fetch` request. `possibleRealData` passes for each. | `pnpm exec vitest run --project unit packages/expect/src/evaluate.test.ts`. It fails on `main`. |
 | E141-2 | error path | With another hash in `payload.email_hash`, the body of #1853 gives one finding of one hash, in `payload.email_hash` only. A hash under another name on the same config URL is found. The hash is still found on `connect.facebook.net.shop.example`, on `/signals/other/<id>`, under `xhme` and `hmx`, and inside longer text such as `at load (<config URL>:1:2)`. Each input is first checked to hold the 64 hex characters. A 65-character hex run gives the same findings as on `main`. | The same file. |
 | E141-3 | regression | Every case of "the build hash in an error report of Meta's library" passes unchanged, its "in a body" case included. A `script` request to the config URL is skipped as before. | The same file. |
 | E141-4 | regression | The `image` case of "possibleRealData ignores hashes in script load URLs" and the `script` case of the same test, both on the config URL with the same second hash under another name, behave as follows: the `image` case still fails `possibleRealData`, and the `script` case passes. | The same file. |
 
 Acceptance: E141-1 passes and fails on `main`, and E141-2 to E141-4 pass.
 
+**E141 as built (PR #1862, `7c616a3`).** The rule blanks the 64 characters after `hme=` only where the whole value is Meta's config URL, written plainly: the request URL, a whole query value, a plain value of a one-line form-urlencoded body, a multipart text part without a file name, or a JSON string at any depth (keys are never edited). A percent-encoded config URL is still reported, as in 0.14.0, and so is a config URL inside longer text. A file part is not read. A `script` load of the config URL is still skipped as a library load. Each blanked character becomes `x`, so the text keeps its length and the binary check of a body reads what it read before.
+
 ### E142
 
 **E142 Ignore a build hash in the folder name of a library load (#TBD).** New, from the field test of 0.14.1. Round cap 2. If the review still finds a blocker after round 2, E142 moves to 0.14.3 by the maintainer's word, and R142 releases without it. The issue is opened for this entry in fixture terms, with no store name or host.
 
-Touches: in `packages/expect/src/evaluate.ts`, one constant beside `NAMED_HASH_IN_SEGMENT` and one line in `scannedUrl`; in `evaluate.test.ts`, one new test after "possibleRealData skips a digest inside a file name but not a bare digest segment"; in `fixtures/site/public/shared-hashes.html`, one script load and a `?leak=folder` variant; in `fixtures/site/README.md`, the `/shared-hashes` paragraph; the new `e2e/scenarios/shared-hashes-leak-folder.yml`; in `e2e/stable-ids.e2e.test.ts`, one `test.each` row; in `docs/cli.md`, one sentence in the `possibleRealData` paragraph, after E141's sentence, naming the rule and its gap. No edit to `CHANGELOG.md` or `docs/design.md`.
+Touches: in `packages/expect/src/evaluate.ts`, one constant beside `NAMED_HASH_IN_SEGMENT`, one line in `scannedUrl`, and one line in `findForeignData` that keeps the `stable` texts on the URL before the folder blank; in `evaluate.test.ts`, one new test after "possibleRealData skips a digest inside a file name but not a bare digest segment"; in `fixtures/site/public/shared-hashes.html`, one script load and a `?leak=folder` variant; in `fixtures/site/src/index.ts`, one JavaScript response for that script path; in `fixtures/site/README.md`, the `/shared-hashes` paragraph; the new `e2e/scenarios/shared-hashes-leak-folder.yml`; in `e2e/stable-ids.e2e.test.ts`, one `test.each` row; in `docs/cli.md`, one sentence in the `possibleRealData` paragraph, after E141's sentence, naming the rule and its gap. No edit to `CHANGELOG.md` or `docs/design.md`.
 Closes #TBD
 
-- **Rule.** In `scannedUrl`, for a `script`, `stylesheet` or `font` request that is not a vendor hit, blank a 64-hex run (any letter case) that follows a name and a `-`, `_` or `.` and ends a folder segment. It is the folder twin of `NAMED_HASH_IN_SEGMENT`: `/(?<=\/[^/=;]+[-_.])[0-9a-f]{64}(?=\/)/gi`. `scannedUrl` feeds the stable texts too, as the file-name rule does.
+- **Rule.** In `scannedUrl`, for a `script`, `stylesheet` or `font` request that is not a vendor hit, blank a 64-hex run (any letter case) that follows a name and a `-`, `_` or `.` and ends a folder segment. It is the folder twin of `NAMED_HASH_IN_SEGMENT`: `/(?<=\/[^/=;]+[-_.])[0-9a-f]{64}(?=\/)/gi`. The folder blank changes the scan texts only: `findStableHashes` reads the URL as 0.14.1 gives it, so no digest changes its stable classification. Each matched run is replaced in place by 64 `x` characters, not deleted as the file-name rule deletes it, since a deletion can join segments and let URL normalization remove the segment after a `..`.
 - **Still reported.** A hash in the query of the same request. The same folder on `fetch`, `xhr`, `image`, `ping`, `media` and every other request type. A bare `/<64 hex>/` folder. `key=<hex>/`. A longer hex run, as on `main`. The file-name rule, the library-load skip, the `/log/error` rule and E141 do not change.
 
 | ID | Kind | Statement | Check |
@@ -132,26 +135,36 @@ Closes #TBD
 | E142-1 | behaviour | `possibleRealData` passes for a script, a stylesheet and a font request to `https://cdn.shop.example/extensions/01a29720-a400-75e9-a032-476b8dacbf5c/test-app-426-<64 hex>/assets/loader.js`, with the hex in lower and upper case. | Unit, `packages/expect/src/evaluate.test.ts`. It fails on `main`. |
 | E142-2 | error path | Each still fails, and the place is named: the same URL with `?uid=<sha256 of other.person@example.com>` (place `uid` only); the same URL as `fetch`, `xhr`, `image`, `ping` and `media`; a bare hex folder; `em=<hex>/`. Each input is first checked to hold the 64 hex characters. A 65-hex run gives the same result as on `main`. | The same file. |
 | E142-3 | regression | The two existing file-name tests pass unchanged. The old form `test-app-425/` passes. | The same file. |
-| E142-4 | behaviour | `/shared-hashes` loads the script from the fixture's third-party host at the E142-1 path, and `shared-hashes` still finds none. `shared-hashes-leak-folder` adds the `uid` query, fails, and its evidence holds that script request. | `pnpm e2e` on `e2e/stable-ids.e2e.test.ts`. |
+| E142-4 | behaviour | The fixture's third-party host answers every path with a 1x1 GIF (`fixtures/site/src/index.ts`), so the E142-1 script path gets a local JavaScript response. `/shared-hashes` loads that script from the third-party host, and `shared-hashes` still finds none; the positive run asserts that the script request occurred. `shared-hashes-leak-folder` adds `?leak=folder`, which sends the `uid` hash in a request's query. The adverse run requires exactly one finding, the query one, at `uid`, and its evidence holds the script request. | `pnpm e2e` on `e2e/stable-ids.e2e.test.ts`. |
+| E142-5 | regression | A repeated value keeps its own finding. The 64-hex value of the script's folder hash, sent as `uid` in a separate `fetch` on the same page, gives the `uid` finding. A different 64-hex value in another folder of the same script path is still reported. `findStableHashes` gets the same texts as 0.14.1 (the folder blank is not applied to `stable`). | Unit, `packages/expect/src/evaluate.test.ts`; it fails if the folder blank reaches `stable` or deletes a neighbouring run. |
 
-Acceptance: E142-1 and E142-4 pass and fail on `main`; E142-2 and E142-3 pass.
+Acceptance: E142-1 and E142-4 pass and fail on `main`; E142-2, E142-3 and E142-5 pass.
 
 ### Release
 
-**R142 Prepare 0.14.2.** Round cap 2. Written with this plan. It starts after E141 and E142 are merged, because the version bump releases `main` as it stands. Gated: the maintainer merges it, and the merge publishes 0.14.2. Touches: `scripts/bump-version.sh 0.14.2` (the files it writes); the README status line; the `## 0.14.2` section of `CHANGELOG.md`; `docs/design.md` (revision 58: §13 gets E141, E142 and E142's gap; §15.14 gets 0.14.2); `scripts/changelog-markers.test.ts` (a `describe('0.14.2')` block); `pnpm-workspace.yaml` (the `node-forge@1.4.5` entry of `minimumReleaseAgeExclude` and its comment, dropped when prep runs on or after 2026-12-28; a newer `tldts` only past the two-week rule); `site/demo/` only if `pnpm docs:test` shows a change.
+**R142 Prepare 0.14.2.** Round cap 2. Written with this plan. It starts after E141 and E142 are merged, or, on the fallback below, after E141 is merged and the maintainer's word moves E142 to 0.14.3. The version bump releases `main` as it stands. Gated: the maintainer merges it, and the merge publishes 0.14.2. Touches, as `docs/release.md` lists them:
+
+- written by `scripts/bump-version.sh 0.14.2`: `package.json`, the README Status line, the current-release sentence in `docs/cli.md`, and line 3 of `docs/design.md`;
+- written by hand: the `## 0.14.2` section of `CHANGELOG.md`, the README "In 0.14.2" line, the design §15 milestone line (§15.14), and the design revision line (revision 58, with §13 gaining E141, and E142 and its gap when E142 merges);
+- `scripts/changelog-markers.test.ts`: a `describe('0.14.2')` block;
+- the tldts pins in `package.json`, `packages/recorder/package.json` and `packages/expect/package.json`, and `pnpm-lock.yaml`, only when a newer version is at least two weeks old;
+- `pnpm-workspace.yaml`: the `node-forge@1.4.5` entry of `minimumReleaseAgeExclude` and its comment, dropped when prep runs on or after 2026-12-28;
+- `site/demo/` only if `pnpm docs:test` shows a change.
+
 Closes nothing.
 
 - The CHANGELOG section has an opening paragraph, Fixes, Field test of 0.14.1, Upgrading from 0.14.1 and Known in 0.14.2.
-- **Fixes:** #1853 (E141) and E142's issue (#TBD).
+- **Fixes:** #1853 (E141), and E142's issue (#TBD) when E142 merges.
 - **Field test of 0.14.1:** the results and the not-tested list of the field test, in fixture terms. The not-tested list adds "A plain GTM setup": all three stores run on one shop platform, and `docs/goals.md` asks for one each release.
-- **Advisories:** the 16 `node-forge` advisories fixed in 1.4.5, in this section, with a link to the forge repository's advisory list: GHSA-v534-89xw-5wvm, GHSA-g43v-85q5-vxpx, GHSA-hvfg-x766-5wj9, GHSA-6pgf-8pq2-6hv6, GHSA-fmgx-xj44-xhxr, GHSA-c8g7-6j84-27x3, GHSA-ch2x-r546-f75q, GHSA-2j99-9xr9-8qvj, GHSA-c2f4-jhh5-6jxf, GHSA-7748-3pxh-4r6r, GHSA-mvv2-m5qf-cfcc, GHSA-x728-49rf-gm68, GHSA-fx9c-v7fv-x2gr, GHSA-3749-gxg9-4qm7, GHSA-m29p-c7xq-xwj3, GHSA-4f2g-8g52-xpr2. Say that `npm audit` and GitHub's global database listed none against 1.4.4 on 2026-12-21.
+- **Advisories, as a follow-up to 0.14.1:** the released 0.14.1 section stays as published. This section names the 16 `node-forge` advisories fixed in 1.4.5, links the forge repository's advisory page (https://github.com/digitalbazaar/forge/security/advisories), and says that `npm audit` listed none against 1.4.4 on 2026-12-21, and that the field test found none in GitHub's global advisory database. The IDs: GHSA-v534-89xw-5wvm, GHSA-g43v-85q5-vxpx, GHSA-hvfg-x766-5wj9, GHSA-6pgf-8pq2-6hv6, GHSA-fmgx-xj44-xhxr, GHSA-c8g7-6j84-27x3, GHSA-ch2x-r546-f75q, GHSA-2j99-9xr9-8qvj, GHSA-c2f4-jhh5-6jxf, GHSA-7748-3pxh-4r6r, GHSA-mvv2-m5qf-cfcc, GHSA-x728-49rf-gm68, GHSA-fx9c-v7fv-x2gr, GHSA-3749-gxg9-4qm7, GHSA-m29p-c7xq-xwj3, GHSA-4f2g-8g52-xpr2.
 - **Upgrading from 0.14.1:** no configuration change.
-- **Known in 0.14.2:** the folder-name gap of E142 (a `u-<hex>/` folder in a script load passes), and E141's whole-value limits (a config URL inside longer text, or percent-encoded more than twice, is still counted).
+- **Known in 0.14.2:** the folder-name gap of E142 (a `u-<hex>/` folder in a script load passes), and E141's plain-value limit (a percent-encoded config URL and a config URL inside longer text are still counted).
+- **Fallback, if E142 moves to 0.14.3:** R142 still releases 0.14.2 with E141 alone. Fixes names only #1853; Known omits the E142 gap; the E142 notes and the E142 line of the design text are not written. R142-1 to R142-5 stand.
 
 | ID | Kind | Statement | Check |
 | --- | --- | --- | --- |
-| R142-1 | behaviour | `scripts/bump-version.sh 0.14.2` writes every version file, and the release tests pass. | `pnpm exec vitest run --project unit scripts/bump-version.test.ts scripts/changelog-markers.test.ts`. |
-| R142-2 | behaviour | The `## 0.14.2` section has the four parts in order, Fixes names #1853 and E142's issue, the Field test part has the plain GTM setup line, and the 16 advisory IDs appear in that section. | The new `describe('0.14.2')` block in `scripts/changelog-markers.test.ts`. |
+| R142-1 | behaviour | `scripts/bump-version.sh 0.14.2` writes every file it writes, and the release tests pass. | `pnpm exec vitest run --project unit scripts/bump-version.test.ts scripts/changelog-markers.test.ts`. |
+| R142-2 | behaviour | The `## 0.14.2` section has the four parts in order. Fixes names #1853 and, when E142 merges, E142's issue. The Field test part has the plain GTM setup line. The 16 advisory IDs appear in that section, labelled as a follow-up to 0.14.1, and nowhere in the released 0.14.1 section. | The new `describe('0.14.2')` block in `scripts/changelog-markers.test.ts`. |
 | R142-3 | behaviour | An install of the packed release in an empty folder gives an `npm audit` with no `node-forge` finding, and the `npm ls` output of `node-forge` and `tldts` is kept with it. | By hand, with the network: `pnpm build`, `pnpm pack` as CI does, then `npm i <tarball>` and `npm audit --json` in a temporary folder. |
 | R142-4 | behaviour | The docs checks pass. | `pnpm docs:test`. |
 | R142-5 | behaviour | `tldts` in the root, `packages/recorder` and `packages/expect` package files pins the newest version that is at least two weeks old during release prep. | By hand: `npm view tldts time --json` compared with the three files. |
@@ -164,12 +177,12 @@ After CI publishes, run `node scripts/check-npm-dist-tag.ts 0.14.2` and the inst
 
 ## Flagged concerns
 
-- **PR #1862 names its closing keyword inside a paragraph.** Its body reads `Closes #1853` in the "Why" paragraph, not on its own line as `AGENTS.md` asks. The maintainer should check that #1853 closes on merge, and close it by hand if it does not.
+- **#1853 closing line (E141's work).** PR #1862's body writes `Closes #1853` inside a paragraph, not on its own line, as `AGENTS.md` asks. E141's owner puts the keyword on its own line, and reads #1853 back after merge. If it stays open, E141's owner closes it with the captain's consent. This plan does not carry that correction.
 - **(E141) No vendor doc names `hme`.** The value is the same on every load and for every visitor, and it never matches the run identity. That is the evidence that it is a build hash. A hash of personal data put under `hme` on that exact URL would be missed.
 - **(E141) A config URL inside longer text is still counted.** A site's own error telemetry with a stack trace that names the URL can still fail at random. Widen the rule only when a real site shows it.
 - **(E142) A hashed ID under a short prefix in a folder passes.** A `u-<hex>/` folder in a script load is not flagged after E142, as the card's sketch showed. It is flagged on 0.14.1. The file-name rule has the same shape of gap. This is the cost of the chosen scope, and the notes name it.
 - **(E142) Bodies are not covered.** A store's own telemetry that copies a loaded script URL into its body still fails, as in #1853. The field test showed only the script load, so E142 does not widen the rule to bodies.
-- **(R142) The advisory IDs are not checked in the global database.** The IDs come from the forge repository's advisory page, as the field test noted. The global advisory route returned 404 from the sign-in used to write this plan, so the IDs are not confirmed there. `npm audit` on 1.4.4 reports 0 vulnerabilities, which is the check that matters for a reader.
+- **(R142) Advisory sources.** The IDs come from the forge repository's advisory page, as the field test found. The field tester's report says GitHub's global advisory database lists none against 1.4.4. The global advisory route returned 404 from the sign-in used for this plan, so that line is not re-verified here. The plan author's `npm audit` of a scratch 1.4.4 install reported 0 vulnerabilities on 2026-12-21. That is a separate source, and the one the notes cite with it.
 
 ## Out of scope
 
