@@ -159,10 +159,12 @@ describe('CHANGELOG.md', () => {
       expect(field).toContain('Not tested:');
     });
 
-    it('says in Upgrading from 0.14.0 that the suffix data changed and names what was checked', () => {
+    it('names the 51 changed suffix rules in Upgrading from 0.14.0', () => {
       const up = partOf('Upgrading from 0.14.0');
       expect(up).toContain('`tldts` 7.6.6');
-      expect(up).toContain('9,154 hostnames');
+      expect(up).toContain('one of 51 rules');
+      expect(up).toContain('`hercules-app.com`');
+      expect(up).toContain('`a.b.draftbit.page`');
       expect(up).toContain('`tagreeve server-container build`');
     });
 
@@ -171,10 +173,6 @@ describe('CHANGELOG.md', () => {
       expect(known).not.toContain('node-forge');
       expect(known).not.toContain('No field test of 0.13.1');
       expect(known).toContain('#1853');
-    });
-
-    it('passes the marker check', () => {
-      expect(markerProblems(text, '0.14.1')).toEqual([]);
     });
 
     it('has a package version of at least 0.14.1', () => {

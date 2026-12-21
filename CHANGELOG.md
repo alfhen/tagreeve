@@ -7,7 +7,7 @@
 ### Fixes
 
 - **`node-forge` 1.4.5.** The certificate package of `--server-container` moves from 1.4.4 to 1.4.5, which fixes advisories that cover 1.4.4 (#1849). 1.4.5 was published on 2026-12-14, so the project's two-week rule for a new dependency would allow it from 2026-12-28. This release takes it early under a one-package exception to `minimumReleaseAge`, which is named in `pnpm-workspace.yaml`. The exception covers only `node-forge` 1.4.5, and no other dependency.
-- **`tldts` 7.6.6.** The domain library that reads the Public Suffix List moves from 7.6.4 to 7.6.6, the newest version two weeks old on the release prep. On the hostnames of the repository's fixtures and docs, 9,154 names, the domain, public suffix and subdomain read the same under 7.6.4 and 7.6.6.
+- **`tldts` 7.6.6.** The domain library that reads the Public Suffix List moves from 7.6.4 to 7.6.6, the newest version at least two weeks old on the release prep. Its data changes 51 private suffix rules, which changes the registrable domain of some hosts. See Upgrading from 0.14.0.
 
 ### Field test of 0.13.1
 
@@ -30,16 +30,17 @@ Not tested:
 
 ### Upgrading from 0.14.0
 
-- **No rule changes.** This release changes no check, rule or record. `node-forge` is used only for the local certificates of `--server-container`.
+- **No new interface.** This release adds no check, option, flag kind or record field. `node-forge` is used only for the local certificates of `--server-container`.
 - **The certificate package changed.** `--server-container` makes its local certificates with `node-forge` 1.4.5. Run `tagreeve server-container build` after the upgrade on arm64 (Apple silicon), as with earlier releases. On amd64 the command builds nothing.
-- **The suffix data changed.** `tldts` 7.6.6 has new Public Suffix List data. On the 9,154 hostnames checked from the repository's fixtures and docs, the domain, public suffix and subdomain read the same as under 7.6.4. Hostnames outside that set were not checked.
+- **The registrable domain of some hosts changes.** Tagreeve reads private suffixes, so `tldts` 7.6.6 changes the domain of a host under one of 51 rules: 50 are added and one, `hercules-app.com`, is removed. Under an added rule, a host that used to share the domain of its suffix's parent now has its own domain: `a.b.draftbit.page` was `draftbit.page` and is `b.draftbit.page`. A host that is itself a suffix, such as `site.hercules.cloud`, has no registrable domain now. The rules are: `*.hercules.cloud`, `*.litng.ai`, `*.loop32.app`, `*.strw.app`, `*.xver.run`, `1sol.pk`, `abasthan.app`, `api.myxclade.com`, `applippli.site`, `apps.aos.qa.quanticxusercontent.com`, `apps.aos.quanticxusercontent.com`, `artifen.site`, `bigscoots-staging.com`, `brainerce.app`, `c-om.kr`, `c-om.us`, `cans.page`, `digicompute.dev`, `draftbit.dev`, `draftbit.page`, `dyn.ninja`, `editor-canvas-dev.weweb.app`, `editor-canvas.weweb.app`, `elf.site`, `ferrite.run`, `flypod.page`, `foundable.app`, `framersandbox.com`, `frmr.app`, `hercules.cloud`, `hidns.cc`, `html2site.com`, `kgdrop.com`, `lifedb.host`, `litng.ai`, `loop32.app`, `mysoftr.app`, `myxclade.com`, `nanou.page`, `pdaspace.cz`, `preview.vekrunapp.com`, `production.weweb.app`, `skyscribe.site`, `staging.weweb.app`, `suddn.page`, `threadedstack.dev`, `visordeploy.com`, `xver.run`, `zite.so`, `zzo.kr`.
+  None of the 9,154 hostnames in the repository's fixtures and docs is under a changed rule, so the repository's own tests do not exercise this change.
 
 ### Known in 0.14.1
 
 The issues still open that you can meet are those under "Known in 0.14.0", except the `npm audit` item, which this release fixes. In addition:
 
 - The Meta build hash in a site's own telemetry (#1853) is not fixed in this release. `possibleRealData` can still fail at random when a request copies the URL of Meta's config script into a field. The fix moves to 0.14.2.
-- The field test of 0.13.1 has the not-tested list above. A filled personal field, a phone, a raw email and a `POST` from the Meta web tag have unit and fixture tests only.
+- The items of the field test of 0.13.1 that were not tested have unit and fixture tests only: a phone and a raw email from the real tag, a `POST` from the Meta web tag, and `deniedIdentifiers` on a real hit after a reject.
 
 
 ## 0.14.0
