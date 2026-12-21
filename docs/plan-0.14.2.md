@@ -27,7 +27,7 @@ Each claim about the code was checked against `main` at `f4c3b58`. The issues us
 | Issue | Call | Entry | Why |
 | --- | --- | --- | --- |
 | #1853 `possibleRealData` flags Meta's build hash in first-party telemetry | 0.14.2 | E141 | Merged in PR #1862 as `fb3662b`, which closed #1853. |
-| New, from the 0.14.1 field test: a build hash in a script's folder name | 0.14.2 | E142 | Fails every run on an affected site. Opened as its own issue in fixture terms (#TBD). |
+| New, from the 0.14.1 field test: a build hash in a script's folder name | 0.14.2 | E142 | Fails every run on an affected site. Opened as its own issue in fixture terms (#1872). |
 | #1849 `node-forge` 1.4.5 and the field test of 0.13.1 in the notes | shipped in 0.14.1 | none | 0.14.1 shipped it in #1861, which carried no closing line. The issue is still open, so it is closed with a comment that 0.14.1 shipped it (Decision 8). |
 | #1854 optional keys in saved baselines | next minor | none | It adds an opt-in marker to the baseline format, which is new interface. The field test saw a second case (a cookieless GA4 `page_view` missing in one of two accept runs). That second case does not change the call. |
 | #939 compare values of non-identity keys | not built | none | A new feature. It needs the value classes of 0.14.0 in use first. |
@@ -67,7 +67,7 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 6. **E142 leaves bodies alone.** The field test showed only the script load. A store's own telemetry that copies a loaded script URL into its body is still a finding, as before (Flagged concerns).
 7. **Order.** E142 builds on main, where E141 is merged, because both edit the one-line `possibleRealData` paragraph of `docs/cli.md`. R142 waits for both merged, or, on the fallback in R142, for E141 merged and the maintainer's word, because the version bump releases `main` as it stands.
 8. **#1849 and sequence.** Before this plan PR merges, two writes on #1849 happen, each with its own yes from the captain: first a comment that 0.14.1 shipped it, then the close. The E142 issue is opened first, so the plan's Closes line names a real number. P3 reads #1849 back. The merge of PR #1862 is not a condition of this sequence.
-9. **Closing keywords.** PR #1862's merge closed #1853. E142's PR closes its own issue (#TBD). Each keyword goes on its own line. R142 closes nothing. This plan PR has no closing keyword.
+9. **Closing keywords.** PR #1862's merge closed #1853. E142's PR closes its own issue (#1872). Each keyword goes on its own line. R142 closes nothing. This plan PR has no closing keyword.
 10. **Advisory IDs.** The 16 IDs are named in the `## 0.14.2` section, labelled as a follow-up to 0.14.1. The released `## 0.14.1` section is not edited.
 11. **CHANGELOG and design.** E142 does not edit `CHANGELOG.md` or `docs/design.md`. Its PR body ends with `CHANGELOG: <one line>`. R142 writes the section and the design text.
 12. **Release.** `0.14.2` under `latest`, with no release candidate.
@@ -122,10 +122,10 @@ Acceptance: E141-1 fails on `f4c3b58`, before PR #1862, and passes now; E141-2 t
 
 ### E142
 
-**E142 Ignore a build hash in the folder name of a library load (#TBD).** New, from the field test of 0.14.1. Round cap 2. If the review still finds a blocker after round 2, E142 moves to 0.14.3 by the maintainer's word, and R142 releases without it. The issue is opened for this entry in fixture terms, with no store name or host.
+**E142 Ignore a build hash in the folder name of a library load (#1872).** New, from the field test of 0.14.1. Round cap 2. If the review still finds a blocker after round 2, E142 moves to 0.14.3 by the maintainer's word, and R142 releases without it. The issue is opened for this entry in fixture terms, with no store name or host.
 
 Touches: in `packages/expect/src/evaluate.ts`, one constant beside `NAMED_HASH_IN_SEGMENT`, one line in `scannedUrl`, and one line in `findForeignData` that keeps the `stable` texts on the URL before the folder blank; in `evaluate.test.ts`, one new test after "possibleRealData skips a digest inside a file name but not a bare digest segment" for E142-1 to E142-3, and one `describe` block for E142-5 to E142-7 beside it; in `fixtures/site/public/shared-hashes.html`, one script load and a `?leak=folder` variant; in `fixtures/site/src/index.ts`, one JavaScript response for that script path; in `fixtures/site/README.md`, the `/shared-hashes` paragraph; the new `e2e/scenarios/shared-hashes-leak-folder.yml`; in `e2e/stable-ids.e2e.test.ts`, one new focused test that covers both E142-4 outcomes (the positive script request, and exactly one query finding in the adverse run), with the older cases unchanged; in `docs/cli.md`, one sentence in the `possibleRealData` paragraph, after E141's sentence, naming the rule and its gap. No edit to `CHANGELOG.md` or `docs/design.md`.
-Closes #TBD
+Closes #1872
 
 - **Rule.** In `scannedUrl`, for a `script`, `stylesheet` or `font` request that is not a vendor hit, blank a 64-hex run (any letter case) that follows a name and a `-`, `_` or `.` and ends a folder segment. It is the folder twin of `NAMED_HASH_IN_SEGMENT`: `/(?<=\/[^/=;]+[-_.])[0-9a-f]{64}(?=\/)/gi`. The folder blank changes the scan texts only: `findStableHashes` reads the URL as 0.14.1 gives it, so no digest changes its stable classification. Each matched run is replaced in place by 64 `x` characters, not deleted as the file-name rule deletes it, since a deletion can join segments and let URL normalization remove the segment after a `..`.
 - **Still reported.** A hash in the query of the same request. The same folder on `fetch`, `xhr`, `image`, `ping`, `media` and every other request type. A bare `/<64 hex>/` folder. `key=<hex>/`. A longer hex run, as on `main`. The file-name rule, the library-load skip, the `/log/error` rule and E141 do not change.
@@ -156,7 +156,7 @@ Acceptance: E142-1 and E142-4 pass and fail on `main`; E142-2, E142-3 and E142-5
 Closes nothing.
 
 - The CHANGELOG section has an opening paragraph, Fixes, Field test of 0.14.1, Upgrading from 0.14.1 and Known in 0.14.2.
-- **Fixes:** #1853 (E141), and E142's issue (#TBD) when E142 merges.
+- **Fixes:** #1853 (E141), and E142's issue (#1872) when E142 merges.
 - **Field test of 0.14.1:** the results and the not-tested list of the field test, in fixture terms. The not-tested list adds "A plain GTM setup": all three stores run on one shop platform, and `docs/goals.md` asks for one each release.
 - **Advisories, as a follow-up to 0.14.1:** the released 0.14.1 section stays as published. This section names the 16 `node-forge` advisories fixed in 1.4.5, links the forge repository's advisory page (https://github.com/digitalbazaar/forge/security/advisories), and says that `npm audit` listed none against 1.4.4 on 2026-12-21, and that the field test found none in GitHub's global advisory database. The IDs: GHSA-v534-89xw-5wvm, GHSA-g43v-85q5-vxpx, GHSA-hvfg-x766-5wj9, GHSA-6pgf-8pq2-6hv6, GHSA-fmgx-xj44-xhxr, GHSA-c8g7-6j84-27x3, GHSA-ch2x-r546-f75q, GHSA-2j99-9xr9-8qvj, GHSA-c2f4-jhh5-6jxf, GHSA-7748-3pxh-4r6r, GHSA-mvv2-m5qf-cfcc, GHSA-x728-49rf-gm68, GHSA-fx9c-v7fv-x2gr, GHSA-3749-gxg9-4qm7, GHSA-m29p-c7xq-xwj3, GHSA-4f2g-8g52-xpr2.
 - **Upgrading from 0.14.1:** no configuration change.
