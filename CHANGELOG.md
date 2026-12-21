@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.14.1
+
+`npm i -g tagreeve` installs this release. 0.14.1 is a patch release after 0.14.0. It updates two dependencies and adds the field test of 0.13.1 to the notes. It has no code change, no new command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, and baselines stay at `baselineSchemaVersion: 1`. The Meta build hash fix (#1853) is not in this release. It moves to 0.14.2. To upgrade from 0.14.0, read the next sections.
+
+### Fixes
+
+- **`node-forge` 1.4.5.** The certificate package of `--server-container` moves from 1.4.4 to 1.4.5, which fixes advisories that cover 1.4.4 (#1849). 1.4.5 was published on 2026-12-14, so the project's two-week rule for a new dependency would allow it from 2026-12-28. This release takes it early under a one-package exception to `minimumReleaseAge`, which is named in `pnpm-workspace.yaml`. The exception covers only `node-forge` 1.4.5, and no other dependency.
+- **`tldts` 7.6.6.** The domain library that reads the Public Suffix List moves from 7.6.4 to 7.6.6, the newest version at least two weeks old on the release prep. Its data changes 51 private suffix rules, which changes the registrable domain of some hosts. See Upgrading from 0.14.0.
+
+### Field test of 0.13.1
+
+The field test ran 0.13.1 on one development site and two production sites. It checked the fixes of 0.13.1 against 0.13.0-rc.1 and filed no issue.
+
+- **No regression.** The rule results on both production sites and the marks in the consent matrix match 0.13.0-rc.1.
+- **Filled personal fields.** The real Meta web tag sent filled fields for a fake customer: a hashed `email`, and `firstname`, `lastname`, `address` and `postcode`. All five were read as personal fields in `idFields`. 0.13.0-rc.1 read only `email` (#1838).
+- **Decoding.** All 40 Meta web tag requests were decoded: 28 were answered by the stub and 12 by the local server container. Real traffic gave no `undecodedPayload` flag.
+- **Made-up requests.** #1839, #1840 and #1841 were checked with made-up requests. Meta's library sent no error report of its own during the runs.
+- **Server container.** 32 server container calls were seen, and none was left unlinked.
+
+Not tested:
+
+- A real logged-in customer, or a checkout.
+- `phone`, and a raw `email`, from the real tag.
+- `deniedIdentifiers` on a hit from the real tag after a reject. A hand-made request was used, because the sites send none then.
+- A `POST` from the Meta web tag.
+- The GTM override loader under a path prefix, the server reporter in a GTM workspace, a wildcard host with a path, overlapping `serverHosts` prefixes, and a Docker group permission error on Linux.
+- A plain GTM setup. All three sites run on the same shop platform.
+
+### Upgrading from 0.14.0
+
+- **No new interface.** This release adds no check, option, flag kind or record field. `node-forge` is used only for the local certificates of `--server-container`.
+- **The certificate package changed.** `--server-container` makes its local certificates with `node-forge` 1.4.5. Run `tagreeve server-container build` after the upgrade on arm64 (Apple silicon), as with earlier releases. On amd64 the command builds nothing.
+- **The registrable domain of some hosts changes.** Tagreeve reads private suffixes, so `tldts` 7.6.6 changes the domain of a host under one of 51 rules: 50 are added and one, `hercules-app.com`, is removed. Under an added rule, a host that used to share the domain of its suffix's parent now has its own domain: `a.b.draftbit.page` was `draftbit.page` and is `b.draftbit.page`. A host that is itself a suffix, such as `site.hercules.cloud`, has no registrable domain now. The rules are: `*.hercules.cloud`, `*.litng.ai`, `*.loop32.app`, `*.strw.app`, `*.xver.run`, `1sol.pk`, `abasthan.app`, `api.myxclade.com`, `applippli.site`, `apps.aos.qa.quanticxusercontent.com`, `apps.aos.quanticxusercontent.com`, `artifen.site`, `bigscoots-staging.com`, `brainerce.app`, `c-om.kr`, `c-om.us`, `cans.page`, `digicompute.dev`, `draftbit.dev`, `draftbit.page`, `dyn.ninja`, `editor-canvas-dev.weweb.app`, `editor-canvas.weweb.app`, `elf.site`, `ferrite.run`, `flypod.page`, `foundable.app`, `framersandbox.com`, `frmr.app`, `hercules.cloud`, `hidns.cc`, `html2site.com`, `kgdrop.com`, `lifedb.host`, `litng.ai`, `loop32.app`, `mysoftr.app`, `myxclade.com`, `nanou.page`, `pdaspace.cz`, `preview.vekrunapp.com`, `production.weweb.app`, `skyscribe.site`, `staging.weweb.app`, `suddn.page`, `threadedstack.dev`, `visordeploy.com`, `xver.run`, `zite.so`, `zzo.kr`.
+  None of the 9,154 hostnames in the repository's fixtures and docs is under a changed rule, so the repository's own tests do not exercise this change.
+
+### Known in 0.14.1
+
+The issues still open that you can meet are these. Items from 0.13 and earlier are in their own sections.
+
+- A class names the form of a value, not the value. Two values of one form, such as two different numeric item IDs, read as the same class, so a change shows only when the form changes.
+- The GID classes and a class change on a real shop have not been seen in a field test. They have unit and fixture tests at most.
+- The card-select refusal test was reproduced on Linux with a DNS failure for a routed script request. Historical CI artifacts were unavailable, so that reproduction does not prove the cause of the specific run that failed (#1855).
+- The six names come from recorded requests, not from a vendor doc. Personal data under another name of a `meta-sgtm` payload that is not in the `deniedIdentifiers` table of `docs/cli.md` is missed, and so is a number in one of the six fields, unless the value is 64 hex characters or `identifierFields` names the field.
+- The build hash rule trusts the name `hme`. A hash of personal data put under that name in that error report would be missed.
+- A payload that is neither valid UTF-8 nor Latin-1, or UTF-8 text that holds a replacement character, can decode with wrong letters. For a `meta-sgtm` hit this can change the event name and the page in the record.
+- A `serverHosts` path prefix has no wildcard, such as `shop.example/*/collect`. List each prefix.
+- The `meta-sgtm` match rests on recorded requests, not on a vendor doc. It needs four fields, so a change by the tag's author makes the requests unmatched again. In `stub` mode the request then gets an `undecodedPayload` flag on the site's own host.
+- `undecodedPayload` may fire on a site's own encoded parameters. It is a warning only. It covers `stub` mode, the site's own host and a request URL, not `server` mode, a subdomain or a request body.
+- The event ID rule trusts the plugin's prefix. Data put behind that exact prefix in an event ID field would be missed.
+- The items listed as not exercised in the field test of 0.13.0-rc.1 have unit and fixture tests at most. No field test has covered overlapping `serverHosts` prefixes, a prefix of more than one segment or a Docker group permission error on Linux either.
+- #1760 is not built, because no Microsoft doc names the other UET paths. The tracker list matches Microsoft UET on `bat.bing.com` at `/action/0` only. Add the other paths with `--tracker-list`.
+- The Meta build hash in a site's own telemetry (#1853) is not fixed in this release. `possibleRealData` can still fail at random when a request copies the URL of Meta's config script into a field. The fix moves to 0.14.2.
+- The items of the field test of 0.13.1 that were not tested have unit and fixture tests only: a phone and a raw email from the real tag, a `POST` from the Meta web tag, and `deniedIdentifiers` on a real hit after a reject.
+
+
 ## 0.14.0
 
 `npm i -g tagreeve` installs this release. 0.14.0 is 0.14.0-rc.1 plus release prep, with no code change, and the field test of 0.14.0-rc.1 found no regression. It adds value classes to the `dataLayer` push shapes (#935), so a change in the form of a value shows in `diff` and in a baseline check without printing the value. It has no new command, option, check or record field. The record stays at schema version 5, and baselines stay at `baselineSchemaVersion: 1`. A 0.13.1 record and a baseline saved by 0.13.1 can still be read. To upgrade from 0.13.1, read the next sections.

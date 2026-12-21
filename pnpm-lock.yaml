@@ -15,14 +15,14 @@ importers:
         specifier: 10.6.0
         version: 10.6.0
       node-forge:
-        specifier: 1.4.4
-        version: 1.4.4
+        specifier: 1.4.5
+        version: 1.4.5
       playwright:
         specifier: 1.64.1
         version: 1.64.1
       tldts:
-        specifier: 7.6.4
-        version: 7.6.4
+        specifier: 7.6.6
+        version: 7.6.6
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -139,8 +139,8 @@ importers:
         specifier: workspace:*
         version: link:../decoders
       tldts:
-        specifier: 7.6.4
-        version: 7.6.4
+        specifier: 7.6.6
+        version: 7.6.6
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -160,14 +160,14 @@ importers:
         specifier: workspace:*
         version: link:../expect
       node-forge:
-        specifier: 1.4.4
-        version: 1.4.4
+        specifier: 1.4.5
+        version: 1.4.5
       playwright:
         specifier: 1.64.1
         version: 1.64.1
       tldts:
-        specifier: 7.6.4
-        version: 7.6.4
+        specifier: 7.6.6
+        version: 7.6.6
     devDependencies:
       '@tagreeve/fixture-site':
         specifier: workspace:*
@@ -2637,8 +2637,8 @@ packages:
   node-fetch-native@1.6.7:
     resolution: {integrity: sha512-g9yhqoedzIUm0nTnTqAQvueMPVOuIY16bqgAJJC8XOOubYFNwz6IER9qs0Gq2Xd0+CecCKFjtdDTMA4u4xG06Q==}
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.4.5:
+    resolution: {integrity: sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==}
     engines: {node: '>= 6.13.0'}
 
   node-html-parser@6.1.13:
@@ -2985,11 +2985,14 @@ packages:
   tldts-core@7.6.4:
     resolution: {integrity: sha512-QywQ9lgQyZMuc3NVlqmuxHOhlwirSdvgD/vDLvX8dZYcYgy1cdri5rY/TXDHcF4J3VBSdJLcJNIJI6zGJ7jE+w==}
 
+  tldts-core@7.6.6:
+    resolution: {integrity: sha512-WcgEuYSUY9eVtmGxUBFaKiTsjagUcZnyJJQMcP8db+s4jVItviIr6xScEoXHYrncORvePkWp+1r2jINTAJ/v4g==}
+
   tldts-experimental@7.4.18:
     resolution: {integrity: sha512-IErxVvjgDme6GfcjahlKkVpjgrtvOIzUs8oSc9vftTjFen8/R+oKlBlJ1jIY/ffVo/eYAZVzf3he/aBC304PyQ==}
 
-  tldts@7.6.4:
-    resolution: {integrity: sha512-wp+ZdvQyov404xynNcjbXoJyeGM28W/aCwMmry/rJ+Y0SsObukJYkWwuxWGbNpIjeqMaEbNUtXPNtPPfI5cTFA==}
+  tldts@7.6.6:
+    resolution: {integrity: sha512-adv1gIMp9hXM1LDU2qSVPNvU40sORbc3GFqxN8cyc/dIqEIyOyCrdUu/rTRtnajqbIJtOHcq7To5roZvMymKxw==}
     hasBin: true
 
   totalist@3.0.1:
@@ -5968,7 +5971,7 @@ snapshots:
 
   node-fetch-native@1.6.7: {}
 
-  node-forge@1.4.4: {}
+  node-forge@1.4.5: {}
 
   node-html-parser@6.1.13:
     dependencies:
@@ -6348,13 +6351,15 @@ snapshots:
 
   tldts-core@7.6.4: {}
 
+  tldts-core@7.6.6: {}
+
   tldts-experimental@7.4.18:
     dependencies:
       tldts-core: 7.4.18
 
-  tldts@7.6.4:
+  tldts@7.6.6:
     dependencies:
-      tldts-core: 7.6.4
+      tldts-core: 7.6.6
 
   totalist@3.0.1: {}
 

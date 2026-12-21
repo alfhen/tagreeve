@@ -1,9 +1,11 @@
 # Plan for 0.14.1
 
-0.14.1 is a patch release after 0.14.0. It fixes one false alarm of `possibleRealData`, #1853, and takes the `node-forge` update and the release text that #1849 asks for.
+> **Status, 2026-12-21:** the captain chose to release 0.14.1 without #1853. E141 moves to 0.14.2 and is not part of 0.14.1; its entry is under Deferred to 0.14.2. This plan file ships in the R141 PR. The node-forge pin ships now under a one-package exception to `minimumReleaseAge` (1.4.5 is inside the two-week rule until 2026-12-28), and the field test of 0.13.1 ships in the notes (#1849). R141 does not wait for E141.
 
-- **Ignore the build hash of Meta's config URL in a site's own telemetry (#1853).** `possibleRealData` can fail at random when a request copies the URL of Meta's config script into a field. The `hme` value on that URL is a build hash, not a visitor's data.
-- **Update `node-forge` to 1.4.5 and add the field test of 0.13.1 to the notes (#1849).** 1.4.5 fixes advisories that cover 1.4.4. The two-week rule allows it from 2026-12-28.
+0.14.1 is a patch release after 0.14.0. It takes the `node-forge` update and the release text that #1849 asks for. The fix for one false alarm of `possibleRealData`, #1853, moves to 0.14.2.
+
+- **Deferred to 0.14.2: ignore the build hash of Meta's config URL in a site's own telemetry (#1853).** `possibleRealData` can fail at random when a request copies the URL of Meta's config script into a field. The `hme` value on that URL is a build hash, not a visitor's data.
+- **Update `node-forge` to 1.4.5 and add the field test of 0.13.1 to the notes (#1849).** 1.4.5 fixes advisories that cover 1.4.4. The two-week rule would allow it from 2026-12-28. The captain chose to release on 2026-12-21 under a one-package exception.
 
 The plan was written from `main` at `5ada344` ("chore: release 0.14.0"), after `v0.14.0` shipped.
 
@@ -11,12 +13,12 @@ Each item is one PR. A PR is done when its acceptance tests pass in CI, a second
 
 ## Goals this release serves
 
-From `docs/goals.md`:
+From `docs/goals.md`. The E141 goals (a steady `possibleRealData`) belong to 0.14.2 and are not served by this release.
 
-- **Express expected behaviour as data, and report pass or fail with evidence.** E141 removes a failure that comes and goes with no change on the site.
-- **Make it easy to change a GTM config reliably.** A check that fails at random is not a trusted signal. E141 makes `possibleRealData` steady on a site whose own telemetry lists the scripts it loaded.
-- **Be safe by default.** E141 ignores one value on one exact URL. Every other hash, email and phone in the same request is still reported. R141 keeps `npm audit` clean after an install.
-- **Keep the core platform-neutral.** E141 keys on Meta's URL, not on a platform's telemetry endpoint, so it holds on any site.
+- **Express expected behaviour as data, and report pass or fail with evidence.** R141 checks the packed release with `npm audit` and shows which tldts suffix rules change.
+- **Make it easy to change a GTM config reliably.** R141 changes no check, so every check on a site behaves as it did on 0.14.0, apart from the suffix rules named in the changelog.
+- **Be safe by default.** R141 keeps `npm audit` clean after an install.
+- **Keep the core platform-neutral.** R141 adds no platform-specific rule.
 
 No entry widens the product or touches a non-goal.
 
@@ -26,8 +28,8 @@ Each claim about the code was checked against `main` at `5ada344`. The issues us
 
 | Issue | Call | Entry | Why |
 | --- | --- | --- | --- |
-| #1853 `possibleRealData` flags Meta's build hash in first-party telemetry | 0.14.1 | E141 | A random failure makes a CI run unreliable. The issue's fixture body reproduces it on `main`. |
-| #1849 `node-forge` 1.4.5 and the field test of 0.13.1 in the notes | 0.14.1 | R141 | The pin and the release prep are both gated. 1.4.5 is past the two-week rule from 2026-12-28. |
+| #1853 `possibleRealData` flags Meta's build hash in first-party telemetry | 0.14.2 | E141 | Moved from 0.14.1 by the captain's choice. A random failure makes a CI run unreliable. The issue's fixture body reproduces it on `main`. |
+| #1849 `node-forge` 1.4.5 and the field test of 0.13.1 in the notes | 0.14.1 | R141 | The pin and the release prep are both gated. 1.4.5 is past the two-week rule from 2026-12-28. The captain's exception releases it on 2026-12-21. |
 | #1854 optional keys in saved baselines | next minor | none | It adds an opt-in marker to the baseline format. That is new interface, not a fix. |
 | #939 compare values of non-identity keys | not built | none | A new feature. It needs the value classes of 0.14.0 in use first. |
 | #938 link a `dataLayer` push to its tag reports and hits | not built | none | A feature of its own size. |
@@ -53,35 +55,35 @@ Checked against `main` at `5ada344`.
 
 Taken by the plan author. The maintainer may change any of them at the plan review.
 
-1. **Scope.** #1853 and #1849. No other issue is built. See Triage.
-2. **Patch rules.** No new command, option, check, note value, vendor key, flag kind, JSON field or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, `baselineSchemaVersion` and `configSchemaVersion` at 1. One change can show on a site: E141 can pass a run that failed at random. E141 cannot make a run fail that passed on 0.14.0.
-3. **E141, where the hash is ignored.** A config URL is `http` or `https`, the host `connect.facebook.net` in any letter case, the path `/signals/config/<digits>`, and a query. Before the scan, the 64 hex characters after `hme=` in its query are blanked when the config URL is a whole value:
+1. **Scope.** #1849 for 0.14.1. #1853 (E141) moves to 0.14.2 and is not built here. No other issue is built. See Triage.
+2. **Patch rules (0.14.1).** No new command, option, check, note value, vendor key, flag kind, JSON field or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, `baselineSchemaVersion` and `configSchemaVersion` at 1. **(0.14.2)** One change can show on a site: E141 can pass a run that failed at random. E141 cannot make a run fail that passed on 0.14.0.
+3. **E141 (0.14.2), where the hash is ignored.** A config URL is `http` or `https`, the host `connect.facebook.net` in any letter case, the path `/signals/config/<digits>`, and a query. Before the scan, the 64 hex characters after `hme=` in its query are blanked when the config URL is a whole value:
    - the request URL, for a request that is not already skipped as a library load;
    - the whole value of a query parameter, a form field or a multipart text field;
    - the whole value of a JSON string at any depth, also inside a JSON string that holds JSON, as in #1853.
 
    The URL may be written with `\/` for `/`, or percent-encoded once or twice. The `=` and the `&` may be plain or percent-encoded once or twice, as the `/log/error` rule reads them.
-4. **E141, what is still reported.** Every other parameter of the same URL, so a hash under another name on that URL is found. Another host, such as `connect.facebook.net.shop.example`. Another path. Another name, such as `xhme` or `hmx`. A config URL inside longer text, such as a stack trace: whole values follow the words of #1853 and keep every 0.13.1 case of the `/log/error` rule. A longer hex run is not a finding, as on `main`, which matches exactly 64 hex characters; the 0.14.0 result is kept. The `/log/error` rule and the `script` library rule do not change.
-5. **E141, stable hashes.** `stable` keeps the texts before the blanking, so `findStableHashes` does not change.
-6. **E141, the existing control.** The `image` case of "possibleRealData ignores hashes in script load URLs" changes on purpose. Its URL gets a second hash under another name, and the `script` case gets the same URL with the same second hash, so the two cases together prove that only a `script` load is skipped whole. The commit message and the PR body say so.
-7. **R141, the version.** `node-forge` goes to 1.4.5 in both `package.json` files and the lockfile, as its own commit, on or after 2026-12-28. If a newer version is out and past the two-week rule by then, the builder checks its advisories, takes it and says so in the PR body. `@types/node-forge` stays. The dependency files and the release prep are both gated, so one PR saves the maintainer a merge, as R131 did.
-8. **R141, the release text.** The `## 0.14.1` section has a part "Field test of 0.13.1" from #1849, in fixture terms, with what was not tested. "Known in 0.14.1" holds neither the `node-forge` item nor a line that says no field test of 0.13.1 has run, also not through a section it points at. It replaces the build hash item with one that names both rules.
-9. **CHANGELOG and design.** E141 does not edit `CHANGELOG.md` or `docs/design.md`. Its PR body ends with `CHANGELOG: <one line>`. R141 writes the section and the design text.
-10. **Closing keywords.** E141 closes #1853. R141 closes #1849. Each is on its own line. The plan PR has no closing keyword.
+4. **E141 (0.14.2), what is still reported.** Every other parameter of the same URL, so a hash under another name on that URL is found. Another host, such as `connect.facebook.net.shop.example`. Another path. Another name, such as `xhme` or `hmx`. A config URL inside longer text, such as a stack trace: whole values follow the words of #1853 and keep every 0.13.1 case of the `/log/error` rule. A longer hex run is not a finding, as on `main`, which matches exactly 64 hex characters; the 0.14.0 result is kept. The `/log/error` rule and the `script` library rule do not change.
+5. **E141 (0.14.2), stable hashes.** `stable` keeps the texts before the blanking, so `findStableHashes` does not change.
+6. **E141 (0.14.2), the existing control.** The `image` case of "possibleRealData ignores hashes in script load URLs" changes on purpose. Its URL gets a second hash under another name, and the `script` case gets the same URL with the same second hash, so the two cases together prove that only a `script` load is skipped whole. The commit message and the PR body say so.
+7. **R141, the version.** `node-forge` goes to 1.4.5 in both `package.json` files and the lockfile, as its own commit. The start date is 2026-12-21 under the captain's one-package exception, not 2026-12-28. If a newer version is out and past the two-week rule by then, the builder checks its advisories, takes it and says so in the PR body. `@types/node-forge` stays. The dependency files and the release prep are both gated, so one PR saves the maintainer a merge, as R131 did.
+8. **R141, the release text.** The `## 0.14.1` section has a part "Field test of 0.13.1" from #1849, in fixture terms, with what was not tested. "Known in 0.14.1" names its open items itself, from 0.14.0 and 0.14.0-rc.1, and points at no other `Known in` section, because those carry the `node-forge` item. It holds neither the `node-forge` item nor a line that says no field test of 0.13.1 has run. It names #1853 as moved to 0.14.2, and nothing else about the build hash. The Fixes part holds no #1853 entry.
+9. **CHANGELOG and design.** E141 (0.14.2) does not edit `CHANGELOG.md` or `docs/design.md`. Its PR body ends with `CHANGELOG: <one line>`. R141 writes the section and the design text.
+10. **Closing keywords.** E141, in its 0.14.2 PR, closes #1853. R141 closes #1849. Each is on its own line. The plan PR has no closing keyword.
 11. **Release.** `0.14.1` under `latest`, with no release candidate. This plan PR points the current-plan line of `AGENTS.md` here.
 
 ## Order and waves
 
 ```mermaid
 flowchart LR
-  P["Plan PR"] --> W1["Wave 1: E141"]
-  W1 --> R["R141: node-forge and release prep for 0.14.1, from 2026-12-28"]
+  P["Plan PR"] --> R["R141: node-forge and release prep for 0.14.1, on 2026-12-21"]
+  R --> N["0.14.2: E141, not built for 0.14.1"]
 ```
 
-The plan PR, one entry, then the release prep once `node-forge` 1.4.5 is two weeks old.
+The plan PR, then the one release entry, R141. E141 is for 0.14.2.
 
-- **Wave 1 holds E141.** It can be built and merged before 2026-12-28.
-- **R141 waits for E141 and for 2026-12-28.** The version bump releases `main` as it stands, so E141 must be on `main` first.
+- **0.14.1 is R141 alone.** The captain chose to release without #1853, so no E141 change is built or merged for this release.
+- **R141 does not wait for a date or for E141.** The captain chose to ship now, and the one-package exception to `minimumReleaseAge` covers node-forge 1.4.5. The version bump releases `main` as it stands, so no #1853 change may land on `main` before 0.14.1 is published.
 
 ## Rules for every PR
 
@@ -100,10 +102,10 @@ More for 0.14.1:
 
 ## PRs
 
-### Wave 1
+### Deferred to 0.14.2
 
-**E141 Ignore the build hash of Meta's config URL (#1853).** Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutMetaBuildHash` and the `blanked` line in `findForeignData`; in `evaluate.test.ts` a new `describe` block after "the build hash in an error report of Meta's library", and the `image` and `script` cases of "possibleRealData ignores hashes in script load URLs", which share one config URL with the same second hash; one sentence in the `possibleRealData` paragraph of `docs/cli.md`, after the `/log/error` sentences; the platform telemetry sentences of the `possibleRealData` item in `docs/guide/reading-results.md`.
-Closes #1853
+**E141 Ignore the build hash of Meta's config URL (#1853).** Moved to 0.14.2 by the captain's choice; not built for 0.14.1. Round cap 2. Touches: in `packages/expect/src/evaluate.ts` one new helper beside `withoutMetaBuildHash` and the `blanked` line in `findForeignData`; in `evaluate.test.ts` a new `describe` block after "the build hash in an error report of Meta's library", and the `image` and `script` cases of "possibleRealData ignores hashes in script load URLs", which share one config URL with the same second hash; one sentence in the `possibleRealData` paragraph of `docs/cli.md`, after the `/log/error` sentences; the platform telemetry sentences of the `possibleRealData` item in `docs/guide/reading-results.md`.
+Closes #1853 in its 0.14.2 PR
 - Follows Decisions 3 to 6.
 
 Invariants: every finding in a request without an exact config URL is as on `main`. The `script` library rule, the `/log/error` rule, the plugin event ID rule, the inner names and `findStableHashes` behave as on `main`. No value is printed.
@@ -119,40 +121,42 @@ Acceptance: E141-1 passes and fails on `main`, and E141-2 to E141-4 pass.
 
 ### Release
 
-**R141 Update `node-forge` and prepare 0.14.1 (#1849).** Round cap 2. Written on or after 2026-12-28, after E141 has merged. Gated: the maintainer merges it, and the merge publishes 0.14.1. Touches: `package.json`, `packages/recorder/package.json` and `pnpm-lock.yaml` (`node-forge` at the version Decision 7 selects, its own commit); and, as a separate commit only when R141-5 finds a newer eligible version, `tldts` in the three manifests `package.json`, `packages/recorder/package.json` and `packages/expect/package.json`, with `pnpm-lock.yaml`; the files `scripts/bump-version.sh 0.14.1` writes; the `## 0.14.1` section of `CHANGELOG.md`; the README status line and one "In 0.14.1" entry; `docs/design.md` (the revision line, §15 item 14, §15.14 and the build hash text of §13); a `describe('0.14.1')` block in `scripts/changelog-markers.test.ts`; `site/demo/` only if `pnpm docs:test` shows a change.
+**R141 Update `node-forge` and prepare 0.14.1 (#1849).** Round cap 2. Written on 2026-12-21, with this plan file. It does not wait for E141, which moved to 0.14.2. Gated: the maintainer merges it, and the merge publishes 0.14.1. Touches: `package.json`, `packages/recorder/package.json` and `pnpm-lock.yaml` (`node-forge` at the version Decision 7 selects, its own commit); and, as a separate commit only when R141-5 finds a newer eligible version, `tldts` in the three manifests `package.json`, `packages/recorder/package.json` and `packages/expect/package.json`, with `pnpm-lock.yaml`; the files `scripts/bump-version.sh 0.14.1` writes; the `## 0.14.1` section of `CHANGELOG.md`; the README status line and one "In 0.14.1" entry; `docs/design.md` (the revision line, §15 item 14 and §15.14); `pnpm-workspace.yaml` (the exception and its comment); `docs/plan-0.14.1.md` (this file, which the captain chose to include); a `describe('0.14.1')` block in `scripts/changelog-markers.test.ts`; `site/demo/` only if `pnpm docs:test` shows a change.
 Closes #1849
 
 - The CHANGELOG section has an opening paragraph, Fixes, Field test of 0.13.1, Upgrading from 0.14.0 and Known in 0.14.1.
-- **Fixes:** the line from the E141 PR body, and `node-forge` at the version Decision 7 selects.
+- **Fixes:** `node-forge` at the version Decision 7 selects, under the one-package exception, and `tldts` 7.6.6.
 - **Field test of 0.13.1:** the results and the not-tested list of #1849, in fixture terms.
-- **Upgrading from 0.14.0:** `possibleRealData` can now pass where it failed on the build hash of Meta's config URL. On arm64, run `tagreeve server-container build` after the upgrade. If R141 bumps `tldts` and the suffix list it ships changes a first-party classification, the note names the affected suffixes.
+- **Upgrading from 0.14.0:** the 51 private suffix rules that `tldts` 7.6.6 changes, named in full, with the example of a host that changes its registrable domain. On arm64, run `tagreeve server-container build` after the upgrade.
 - **Known in 0.14.1:** see Decision 8.
 
 | ID | Kind | Statement | Check |
 | --- | --- | --- | --- |
 | R141-1 | behaviour | Both `package.json` files pin `node-forge` at the version Decision 7 selects, the lockfile holds no other version, and the certificate tests pass. | `pnpm install --frozen-lockfile && pnpm exec vitest run --project unit packages/recorder/src/server-container`. |
-| R141-2 | behaviour | An install of the packed release in a new folder gives an `npm audit` with no `node-forge` finding. | `pnpm build`, then `pnpm pack` as CI does (`.github/workflows/ci.yml`), then `npm i <tarball>` and `npm audit --json` in a temporary folder. It needs the network, so it is a check by hand and not a test. |
-| R141-3 | behaviour | The `0.14.1` section has the part "Field test of 0.13.1". "Known in 0.14.1" holds neither the `node-forge` item nor a line that says no field test of 0.13.1 has run. | The new block in `scripts/changelog-markers.test.ts`. |
+| R141-2 | behaviour | An install of the packed release in a new folder gives an `npm audit` with no `node-forge` finding. The `npm ls` output of `node-forge` and `tldts` is kept with it, so the audit names the installed versions. | `pnpm build`, then `pnpm pack` as CI does (`.github/workflows/ci.yml`), then `npm i <tarball>` and `npm audit --json` in a temporary folder. It needs the network, so it is a check by hand and not a test. |
+| R141-3 | behaviour | The `0.14.1` section has the part "Field test of 0.13.1". Its "Fixes" part holds no `#1853` entry. "Known in 0.14.1" names its open items itself: it holds neither the `node-forge` item, nor a line that says no field test of 0.13.1 has run, nor a `Known in` reference to another section. | The new block in `scripts/changelog-markers.test.ts`. |
 | R141-4 | behaviour | The release and docs checks pass. | `pnpm exec vitest run --project unit scripts/bump-version.test.ts scripts/changelog-markers.test.ts` and `pnpm docs:test`. |
 | R141-5 | behaviour | `tldts` in the root, `packages/recorder` and `packages/expect` package files pins the newest version that is at least two weeks old during release prep. If a newer eligible version exists, R141 takes it in those three files and the lockfile, as its own commit; if not, current pins stay as they are. No explanation waives a due update. | `npm view tldts time --json` during release prep, compared with the three files. It needs the network, so it is a check by hand and not a test. |
+| R141-6 | behaviour | Under `tldts` 7.6.6 with `allowPrivateDomains`, the registrable domain of a host under each of the 51 suffix rules named in CHANGELOG 0.14.1 changes as that section says. No other host of the 9,154 checked changes. | A script that compares the 7.6.4 and 7.6.6 packages on those hosts, with the output kept as evidence with the npm install output. |
 
-Acceptance: R141-1 to R141-5 pass.
+Acceptance: R141-1 to R141-6 pass.
 
 ## After the PRs
 
-After CI publishes, run `node scripts/check-npm-dist-tag.ts 0.14.1` and the install check in `AGENTS.md`. A later field test checks that no accept run on a store whose telemetry lists loaded scripts fails on `payload.listener_registrations[]`, and covers one plain GTM setup.
+After CI publishes, run `node scripts/check-npm-dist-tag.ts 0.14.1` and the install check in `AGENTS.md`. **(0.14.2)** A later field test checks that no accept run on a store whose telemetry lists loaded scripts fails on `payload.listener_registrations[]`, and covers one plain GTM setup.
 
 ## Flagged concerns
 
-- **No vendor doc names `hme`.** The value is the same on every load and for every visitor, and it never matches the run identity. That is the evidence that it is a build hash. A hash of personal data put under `hme` on that exact URL would be missed.
-- **A config URL inside longer text is still counted.** A site's own error telemetry with a stack trace that names the URL can still fail at random. Widen the rule only when a real site shows it.
-- **R141 waits for a date.** pnpm refuses 1.4.5 before 2026-12-28, so the release cannot be cut earlier.
-- **`npm audit` may report 1.4.4 before then.** The 0.14.0 notes already say why Tagreeve is not exposed.
+- **(0.14.2) No vendor doc names `hme`.** The value is the same on every load and for every visitor, and it never matches the run identity. That is the evidence that it is a build hash. A hash of personal data put under `hme` on that exact URL would be missed.
+- **(0.14.2) A config URL inside longer text is still counted.** A site's own error telemetry with a stack trace that names the URL can still fail at random. Widen the rule only when a real site shows it.
+- **R141 needed the exception.** pnpm refuses 1.4.5 before 2026-12-28. The captain's one-package exception lets 0.14.1 ship on 2026-12-21.
+- **`npm audit` on 0.14.0 may report 1.4.4.** The 0.14.0 notes already say why Tagreeve is not exposed. 0.14.1 ships 1.4.5.
 
 ## Out of scope
 
 | Item | Why it waits |
 | --- | --- |
 | A config URL inside longer text | No real site has shown it. |
+| #1853 | E141, moved to 0.14.2 by the captain's choice. |
 | #1854 | New interface, for the next minor. |
 | #938, #939, #1760, #1442, #362, #1499 | See Triage. |
