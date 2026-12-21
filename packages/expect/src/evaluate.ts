@@ -2008,6 +2008,11 @@ function blankedConfigPairs(text: string): string {
     .join('&');
 }
 
+function isFormContentType(headers: Record<string, string>): boolean {
+  const key = Object.keys(headers).find((name) => name.toLowerCase() === 'content-type');
+  return key !== undefined && /^\s*application\/x-www-form-urlencoded\s*(;|$)/i.test(headers[key]!);
+}
+
 /** Blanks the build hash of Meta's config URL where that URL is a whole value: the request URL, a query, form or multipart text value, or a JSON string at any depth. */
 function withoutMetaConfigHash(url: string, postData: string, headers: Record<string, string>): { url: string; postData: string } {
   let nextUrl = url;
@@ -2031,7 +2036,7 @@ function withoutMetaConfigHash(url: string, postData: string, headers: Record<st
       })
       .join(`--${split.boundary}`);
   } else if (CONFIG_JSON_START.test(postData)) nextBody = blankedConfigJson(postData);
-  else if (!/[\r\n]/.test(postData.trim()) && !/^text\/plain/i.test(headers['content-type'] ?? '')) nextBody = blankedConfigPairs(postData);
+  else if (isFormContentType(headers) && !/[\r\n]/.test(postData.trim())) nextBody = blankedConfigPairs(postData);
   return { url: nextUrl, postData: nextBody };
 }
 

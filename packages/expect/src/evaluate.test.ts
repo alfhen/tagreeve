@@ -2081,10 +2081,28 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
     expect(places(post(telemetry(upper)))).toEqual([]);
   });
 
-  test('plain text with an equals sign is not read as a form field', () => {
-    expect(places(post(`note=${PLAIN}`, FORM_TYPE))).toEqual([]);
-    expect(places(post(`note=${PLAIN}`, { 'content-type': 'text/plain' }))).toHaveLength(1);
+  test('only a form body is read as form fields, whatever the case of its header name', () => {
+    const body = `note=${PLAIN}`;
+    expect(places(post(body, { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }))).toEqual([]);
+    expect(places(post(body, FORM_TYPE))).toEqual([]);
+    for (const [label, headers] of [['no header', {}], ['text/plain', { 'content-type': 'text/plain' }], ['Text/Plain', { 'Content-Type': 'Text/Plain' }], ['xml', { 'content-type': 'application/xml' }]] as const) {
+      expect(places(post(body, headers)), label).toHaveLength(1);
+    }
     expect(places(post(`loaded script=${PLAIN}`, FORM_TYPE))).toHaveLength(1);
+  });
+
+  test('a percent-encoded config URL is not decoded, so it keeps the 0.14.0 result', () => {
+    const cases: [string, Request, string][] = [
+      ['form field, once', post(`script_url=${once(CONFIG)}&a=1`, FORM_TYPE), `hme%3D${HEX}`],
+      ['form field, twice', post(`script_url=${once(once(CONFIG))}`, FORM_TYPE), `hme%253D${HEX}`],
+      ['query value', request({ id: 'req_A', url: `https://px.example/c?u=${once(CONFIG)}`, resourceType: 'image' }), `hme%3D${HEX}`],
+      ['JSON string', post(JSON.stringify({ u: once(CONFIG) })), `hme%3D${HEX}`],
+    ];
+    for (const [label, r, needle] of cases) {
+      expect(`${r.url}${r.postData ?? ''}`, label).toContain(needle);
+      expect(places(r), label).toHaveLength(1);
+      expect(passes(r), label).toBe(false);
+    }
   });
 
   test('a hash that the JSON writes with an escape stays as it was', () => {
