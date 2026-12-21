@@ -554,12 +554,13 @@ test('possibleRealData skips a hash repeated under ID keys but not a hashed non-
 });
 
 test('possibleRealData ignores hashes in script load URLs', () => {
-  const url = `https://connect.facebook.net/signals/config/100000000000001?hme=${'ab'.repeat(32)}`;
+  const url = `https://connect.facebook.net/signals/config/100000000000001?hme=${'ab'.repeat(32)}&em=${'cd'.repeat(32)}`;
   const script = hit({}, { url, resourceType: 'script' });
   const pixel = hit({}, { url, resourceType: 'image' });
   const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
   expect(find(evaluate([script.req], parseScenario('start: /'), { identity })).pass).toBe(true);
   expect(find(evaluate([pixel.req], parseScenario('start: /'), { identity })).pass).toBe(false);
+  expect(findForeignData([pixel.req], [], identity).flatMap((f) => f.places)).toEqual(['em']);
 });
 
 test('possibleRealData ignores hashes in asset paths but scans their queries', () => {
@@ -1955,5 +1956,184 @@ describe('the build hash in an error report of Meta\'s library', () => {
     const found = findForeignData([a, b, c], hitsOf([a, b]), identity);
     expect(found.map((f) => f.requestId).sort()).toEqual(['req_A', 'req_B']);
     for (const f of found) expect(f.places).toEqual(['external_id']);
+  });
+});
+
+describe('the build hash of Meta\'s config URL as a whole value', () => {
+  const HEX = createHash('sha256').update('pw-build-hash').digest('hex');
+  const OTHER = hashEmail('pw-other.user@example.test').hex;
+  const configUrl = (hme = HEX, host = 'connect.facebook.net', path = '/signals/config/100000000000001', name = 'hme') =>
+    `https://${host}${path}?v=2.9.451&r=stable&domain=localhost&${name}=${hme}`;
+  const CONFIG = configUrl();
+  // A plain form or query value cannot hold a second parameter, so its config URL has only hme.
+  const PLAIN = `https://connect.facebook.net/signals/config/100000000000001?hme=${HEX}`;
+  const once = (t: string) => encodeURIComponent(t);
+  const JSON_TYPE = { 'content-type': 'application/json' };
+  const FORM_TYPE = { 'content-type': 'application/x-www-form-urlencoded' };
+  const post = (postData: string, headers: Record<string, string> = JSON_TYPE) =>
+    request({ id: 'req_A', method: 'POST', url: 'http://localhost:3000/api/event/collect', resourceType: 'fetch', headers, postData });
+  const telemetry = (url: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      schema_id: 'storefront_observer_events/1.1',
+      payload: { listener_registrations: [JSON.stringify({ source: { script_url: url } })], ...extra },
+    });
+  const multipart = (fields: Record<string, string>) =>
+    `${Object.entries(fields).map(([k, v]) => `--XB\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join('')}--XB--\r\n`;
+  const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
+  const passes = (r: Request) => find(evaluate([r] as never, parseScenario('start: /'), { identity })).pass;
+  const places = (r: Request) => findForeignData([r], [], identity).flatMap((f) => f.places);
+
+  test('is not counted when the URL is a whole value, however it is carried', () => {
+    const cases: [string, Request, string][] = [
+      ['the body of the issue', post(telemetry(CONFIG)), HEX],
+      ['a plain JSON field', post(JSON.stringify({ script_url: CONFIG })), HEX],
+      ['a JSON field with escaped slashes', post(`{"script_url":"${CONFIG.replace(/\//g, '\\/')}"}`), '\\/'],
+      ['a plain form field', post(`a=1&script_url=${PLAIN}`, FORM_TYPE), `hme=${HEX}`],
+      ['a multipart text field', post(multipart({ script_url: CONFIG }), { 'content-type': 'multipart/form-data; boundary=XB' }), HEX],
+      ['a whole query value', request({ id: 'req_A', url: `https://px.example/c?u=${PLAIN}&k=1`, resourceType: 'image' }), `hme=${HEX}`],
+      ['the URL of a fetch request', request({ id: 'req_A', url: CONFIG, resourceType: 'fetch' }), `hme=${HEX}`],
+      ['a mixed-case host', request({ id: 'req_A', url: configUrl(HEX, 'Connect.Facebook.NET'), resourceType: 'image' }), `hme=${HEX}`],
+    ];
+    for (const [label, r, needle] of cases) {
+      expect(`${r.url}${r.postData ?? ''}`, label).toContain(needle);
+      expect(findForeignData([r], [], identity), label).toEqual([]);
+      expect(passes(r), label).toBe(true);
+    }
+  });
+
+  test('another hash in the same body is the only finding', () => {
+    const r = post(telemetry(CONFIG, { email_hash: HEX }));
+    const found = findForeignData([r], [], identity);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.places).toEqual(['payload.email_hash']);
+    expect(found[0]!.detail).toContain('carries 1 hash value(s)');
+  });
+
+  test('a hash under another name on the config URL, or on another host, path or name, is still reported', () => {
+    const cases: [string, string, string[]][] = [
+      ['another name on the URL', `${CONFIG}&em=${OTHER}`, ['payload.listener_registrations[]']],
+      ['host suffix', configUrl(HEX, 'connect.facebook.net.shop.example'), ['payload.listener_registrations[]']],
+      ['other path', configUrl(HEX, 'connect.facebook.net', '/signals/other/100000000000001'), ['payload.listener_registrations[]']],
+      ['name xhme', configUrl(HEX, 'connect.facebook.net', '/signals/config/100000000000001', 'xhme'), ['payload.listener_registrations[]']],
+      ['name hmx', configUrl(HEX, 'connect.facebook.net', '/signals/config/100000000000001', 'hmx'), ['payload.listener_registrations[]']],
+      ['inside a stack trace', `at load (${CONFIG}:1:2)`, ['payload.listener_registrations[]']],
+      ['followed by prose', `${CONFIG} was loaded`, ['payload.listener_registrations[]']],
+      ['prose in a later parameter', `${CONFIG}&note=see this`, ['payload.listener_registrations[]']],
+      ['a position suffix with no space', `${CONFIG}:1:2`, ['payload.listener_registrations[]']],
+    ];
+    for (const [label, url, expected] of cases) {
+      const r = post(telemetry(url));
+      expect(r.postData, label).toMatch(/[0-9a-f]{64}/);
+      expect(places(r), label).toEqual(expected);
+      expect(passes(r), label).toBe(false);
+    }
+  });
+
+  test('in a nested JSON string only the config URL hash goes, and the same hash in a sibling field is found', () => {
+    const body = (url: string) =>
+      post(JSON.stringify({ payload: { listener_registrations: [JSON.stringify({ source: JSON.stringify({ script_url: url }) })], email_hash: HEX } }));
+    expect(places(body(CONFIG))).toEqual(['payload.email_hash']);
+    expect(places(body(configUrl(HEX, 'connect.facebook.net.shop.example'))).sort()).toEqual(['payload.email_hash', 'payload.listener_registrations[]']);
+  });
+
+  test('only the hme hash is blanked: the same hash under another name, in a key, or in a copied URL stays', () => {
+    const base = 'https://connect.facebook.net/signals/config/100000000000001';
+    const leading = `${base}?hme=${HEX}&v=2`;
+    expect(places(post(telemetry(leading)))).toEqual([]);
+    const cases: [string, Request][] = [
+      ['same hash under em', post(telemetry(`${base}?hme=${HEX}&em=${HEX}`))],
+      ['hash in a copied URL value', post(telemetry(`${base}?v=1&u=${once(`https://x.example/p?hme=${HEX}`)}`))],
+      ['a key', post(JSON.stringify({ [CONFIG]: 1 }))],
+      ['a file part', post(`--XB\r\nContent-Disposition: form-data; name="f"; filename="a.txt"\r\n\r\n${CONFIG}\r\n--XB--\r\n`, { 'content-type': 'multipart/form-data; boundary=XB' })],
+    ];
+    for (const [label, r] of cases) {
+      expect(r.postData, label).toContain(HEX);
+      expect(places(r), label).toHaveLength(1);
+    }
+  });
+
+  test('a root JSON string and JSON nested more than four times are read as whole values', () => {
+    let nested = JSON.stringify({ script_url: CONFIG });
+    for (let i = 0; i < 6; i++) nested = JSON.stringify({ inner: nested });
+    for (const [label, body] of [['root string', JSON.stringify(CONFIG)], ['six layers', nested]] as const) {
+      const r = post(body);
+      expect(r.postData, label).toContain(HEX);
+      expect(places(r), label).toEqual([]);
+    }
+  });
+
+  test('blanking keeps the length of the body, so the binary check reads what it read before', () => {
+    // Near the 10% share of control or replacement characters: a body 64 characters shorter would read as binary and hide the other hash.
+    const controls = 40;
+    const padded = (head: string, pad: string, tail = '') => head + pad.repeat(controls) + 'x'.repeat(10 * controls + 64 - head.length - controls - tail.length) + tail;
+    const form = post(padded(`u=${PLAIN}&e=${OTHER}&p=`, '\u0001'), FORM_TYPE);
+    const jsonHead = `{"u":"${PLAIN.replace(/\//g, '\\/')}","e":"${OTHER}","p":"${'\ufffd'.repeat(controls)}`;
+    const json = post(`${jsonHead}${'x'.repeat(10 * controls + 64 - jsonHead.length - 2)}"}`);
+    for (const [label, r] of [['form', form], ['json with escaped slashes', json]] as const) {
+      expect(r.postData!.length, label).toBe(10 * controls + 64);
+      expect(places(r), label).toEqual(['e']);
+    }
+  });
+
+  test('an uppercase hex hash on a plain config URL is blanked', () => {
+    const upper = `https://connect.facebook.net/signals/config/100000000000001?hme=${HEX.toUpperCase()}`;
+    expect(HEX.toUpperCase()).not.toBe(HEX);
+    expect(places(post(telemetry(upper)))).toEqual([]);
+  });
+
+  test('only a form body is read as form fields, whatever the case of its header name', () => {
+    const body = `note=${PLAIN}`;
+    expect(places(post(body, { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }))).toEqual([]);
+    expect(places(post(body, FORM_TYPE))).toEqual([]);
+    for (const [label, headers] of [['no header', {}], ['text/plain', { 'content-type': 'text/plain' }], ['Text/Plain', { 'Content-Type': 'Text/Plain' }], ['xml', { 'content-type': 'application/xml' }]] as const) {
+      expect(places(post(body, headers)), label).toHaveLength(1);
+    }
+    expect(places(post(`loaded script=${PLAIN}`, FORM_TYPE))).toHaveLength(1);
+  });
+
+  test('a percent-encoded config URL is not decoded, so it keeps the 0.14.0 result', () => {
+    const cases: [string, Request, string][] = [
+      ['form field, once', post(`script_url=${once(CONFIG)}&a=1`, FORM_TYPE), `hme%3D${HEX}`],
+      ['form field, twice', post(`script_url=${once(once(CONFIG))}`, FORM_TYPE), `hme%253D${HEX}`],
+      ['query value', request({ id: 'req_A', url: `https://px.example/c?u=${once(CONFIG)}`, resourceType: 'image' }), `hme%3D${HEX}`],
+      ['JSON string', post(JSON.stringify({ u: once(CONFIG) })), `hme%3D${HEX}`],
+    ];
+    for (const [label, r, needle] of cases) {
+      expect(`${r.url}${r.postData ?? ''}`, label).toContain(needle);
+      expect(places(r), label).toHaveLength(1);
+      expect(passes(r), label).toBe(false);
+    }
+  });
+
+  test('still counts when the tool decides which hashes are stable IDs, also for a whole config URL', () => {
+    const pixel = (id: `req_${string}`) => request({ id, url: `https://www.facebook.com/tr/?id=100000000000001&ev=PageView&ud[external_id]=${HEX}`, resourceType: 'image' });
+    const a = pixel('req_A');
+    const b = pixel('req_B');
+    const hitsOf = (rs: Request[]) => rs.flatMap((r) => decodeRequest(r, () => newId('hit')));
+    expect(findForeignData([a, b], hitsOf([a, b]), identity)).toEqual([]);
+    // The third carrier is a config URL that is blanked, but the stable count reads it before the blanking, as on 0.14.0.
+    const c = post(telemetry(CONFIG));
+    c.id = 'req_C';
+    expect(c.postData).toContain(HEX);
+    const found = findForeignData([a, b, c], hitsOf([a, b]), identity);
+    expect(found.map((f) => f.requestId).sort()).toEqual(['req_A', 'req_B']);
+    for (const f of found) expect(f.places).toEqual(['external_id']);
+  });
+
+  test('a hash that the JSON writes with an escape stays as it was', () => {
+    const escaped = `${PLAIN.slice(0, -64)}\\u00${HEX.charCodeAt(0).toString(16)}${HEX.slice(1)}`;
+    const r = post(`{"u":"${escaped}"}`);
+    expect(r.postData).toContain('\\u00');
+    expect(places(r)).toHaveLength(1);
+  });
+
+  test('a longer hex run after hme behaves as on 0.14.0', () => {
+    const longer = `${HEX}0`;
+    expect(longer).toHaveLength(65);
+    const r = post(telemetry(configUrl(longer)));
+    expect(r.postData).toContain(longer);
+    const withExtra = post(telemetry(configUrl(longer), { email_hash: OTHER }));
+    expect(places(withExtra)).toEqual(['payload.email_hash']);
+    expect(places(r)).toEqual([]);
   });
 });

@@ -1947,6 +1947,99 @@ function withoutMetaBuildHash(url: string): string {
   return url.slice(0, start + 1) + query.replace(META_ERROR_REPORT_HASH, '$1') + url.slice(start + 1 + query.length);
 }
 
+const META_CONFIG_URL = /^https?:\/\/([^/?#\s]+)(\/signals\/config\/\d+)\?[^\s\x00-\x1f#]*$/i;
+
+function isMetaConfigUrl(text: string): boolean {
+  const m = META_CONFIG_URL.exec(text);
+  return m !== null && m[1]!.toLowerCase() === 'connect.facebook.net' && /^\/signals\/config\/\d+$/.test(m[2]!);
+}
+
+/** Blanks the hash of the `hme` parameter only when the whole value is Meta's config URL, written plainly. A percent-encoded URL is left as it was in 0.14.0.
+ *  The hash becomes as many `x` as it had characters, so no text moves and the binary check of a body reads what it read before. */
+function blankedConfigValue(text: string): string {
+  if (!isMetaConfigUrl(text)) return text;
+  const cut = text.indexOf('?') + 1;
+  return text.slice(0, cut) + text.slice(cut).replace(/(^|&)(hme=)[0-9a-fA-F]{64}(?=&|$)/g, (_, lead: string, name: string) => `${lead}${name}${'x'.repeat(64)}`);
+}
+
+const CONFIG_JSON_START = /^\s*[[{"]/;
+
+// Writes the changed characters of `next` into the raw text of a JSON string, so an escape such as \/ keeps its width. A character that
+// the raw text writes as an escape cannot take the change, and then the string stays as it was.
+function withDecodedChanges(raw: string, value: string, next: string): string {
+  const starts: number[] = [];
+  for (let i = 0; i < raw.length; i += raw[i] === '\\' ? (raw[i + 1] === 'u' ? 6 : 2) : 1) starts.push(i);
+  starts.push(raw.length);
+  if (starts.length - 1 !== value.length || next.length !== value.length) return raw;
+  const chars = raw.split('');
+  for (let k = 0; k < value.length; k++) {
+    if (value[k] === next[k]) continue;
+    if (starts[k + 1]! - starts[k]! !== 1) return raw;
+    chars[starts[k]!] = next[k]!;
+  }
+  return chars.join('');
+}
+
+// Only string values are edited, never a key. A string that holds JSON is read as JSON, at any depth. The text keeps its length.
+function blankedConfigJson(text: string): string {
+  if (!CONFIG_JSON_START.test(text) || !/hme/i.test(text)) return text;
+  try {
+    JSON.parse(text);
+  } catch {
+    return text;
+  }
+  return text.replace(/"((?:[^"\\]|\\.)*)"(\s*:)?/g, (literal, body: string, key?: string) => {
+    if (key || !/hme/i.test(body)) return literal;
+    const value = JSON.parse(`"${body}"`) as string;
+    const asJson = blankedConfigJson(value);
+    const next = asJson !== value ? asJson : blankedConfigValue(value);
+    return next === value ? literal : `"${withDecodedChanges(body, value, next)}"`;
+  });
+}
+
+// A pair counts only when its name looks like a field name, so prose that holds an equals sign is not read as a form.
+function blankedConfigPairs(text: string): string {
+  return text
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      return eq <= 0 || !/^[\w.[\]%+-]+$/.test(pair.slice(0, eq)) ? pair : pair.slice(0, eq + 1) + blankedConfigValue(pair.slice(eq + 1));
+    })
+    .join('&');
+}
+
+function isFormContentType(headers: Record<string, string>): boolean {
+  const key = Object.keys(headers).find((name) => name.toLowerCase() === 'content-type');
+  return key !== undefined && /^\s*application\/x-www-form-urlencoded\s*(;|$)/i.test(headers[key]!);
+}
+
+/** Blanks the build hash of Meta's config URL where that URL is a whole value: the request URL, a query, form or multipart text value, or a JSON string at any depth. */
+function withoutMetaConfigHash(url: string, postData: string, headers: Record<string, string>): { url: string; postData: string } {
+  let nextUrl = url;
+  const hash = url.indexOf('#');
+  const end = hash < 0 ? url.length : hash;
+  const start = url.indexOf('?');
+  if (start >= 0 && start < end) {
+    const whole = blankedConfigValue(url.slice(0, end));
+    nextUrl = (whole !== url.slice(0, end) ? whole : url.slice(0, start + 1) + blankedConfigPairs(queryOf(url))) + url.slice(end);
+  }
+  if (postData === '' || !/hme/i.test(postData)) return { url: nextUrl, postData };
+  let nextBody = postData;
+  const split = splitMultipart(postData, headers);
+  if (split?.parts.length) {
+    nextBody = split.chunks
+      .map(({ raw, part }) => {
+        if (!part || multipartPartName(part) === undefined || /\bfilename\*?=/i.test(part.headers['content-disposition'] ?? '')) return raw;
+        const asJson = blankedConfigJson(part.body);
+        const blanked = asJson !== part.body ? asJson : blankedConfigValue(part.body);
+        return raw.slice(0, part.bodyStart) + blanked + raw.slice(part.bodyStart + part.body.length);
+      })
+      .join(`--${split.boundary}`);
+  } else if (CONFIG_JSON_START.test(postData)) nextBody = blankedConfigJson(postData);
+  else if (isFormContentType(headers) && !/[\r\n]/.test(postData.trim())) nextBody = blankedConfigPairs(postData);
+  return { url: nextUrl, postData: nextBody };
+}
+
 export interface ForeignData {
   /** `push` findings come from a `dataLayer` push, `request` findings from a request and its hits. */
   source: 'request' | 'push';
@@ -2016,7 +2109,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
       ];
     };
     const pluginBlanked = withoutPluginEventId(url, persisted.postData, request.headers, vendorsByRequest.get(request.id));
-    const blanked = { url: withoutMetaBuildHash(pluginBlanked.url), postData: pluginBlanked.postData };
+    const blanked = withoutMetaConfigHash(withoutMetaBuildHash(pluginBlanked.url), pluginBlanked.postData, request.headers);
     const rawTexts = requestTexts(url, persisted.postData);
     // A loop, not a spread: a body of 130000 pairs overflows the stack.
     for (const t of rawTexts) entry.stable.push(t);
