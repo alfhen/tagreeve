@@ -56,7 +56,7 @@ Checked against `main` at `5ada344`.
 Taken by the plan author. The maintainer may change any of them at the plan review.
 
 1. **Scope.** #1849 for 0.14.1. #1853 (E141) moves to 0.14.2 and is not built here. No other issue is built. See Triage.
-2. **Patch rules.** No new command, option, check, note value, vendor key, flag kind, JSON field or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, `baselineSchemaVersion` and `configSchemaVersion` at 1. One change can show on a site: E141 can pass a run that failed at random. E141 cannot make a run fail that passed on 0.14.0.
+2. **Patch rules (0.14.1).** No new command, option, check, note value, vendor key, flag kind, JSON field or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, `baselineSchemaVersion` and `configSchemaVersion` at 1. **(0.14.2)** One change can show on a site: E141 can pass a run that failed at random. E141 cannot make a run fail that passed on 0.14.0.
 3. **E141 (0.14.2), where the hash is ignored.** A config URL is `http` or `https`, the host `connect.facebook.net` in any letter case, the path `/signals/config/<digits>`, and a query. Before the scan, the 64 hex characters after `hme=` in its query are blanked when the config URL is a whole value:
    - the request URL, for a request that is not already skipped as a library load;
    - the whole value of a query parameter, a form field or a multipart text field;
@@ -67,7 +67,7 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 5. **E141 (0.14.2), stable hashes.** `stable` keeps the texts before the blanking, so `findStableHashes` does not change.
 6. **E141 (0.14.2), the existing control.** The `image` case of "possibleRealData ignores hashes in script load URLs" changes on purpose. Its URL gets a second hash under another name, and the `script` case gets the same URL with the same second hash, so the two cases together prove that only a `script` load is skipped whole. The commit message and the PR body say so.
 7. **R141, the version.** `node-forge` goes to 1.4.5 in both `package.json` files and the lockfile, as its own commit. The start date is 2026-12-21 under the captain's one-package exception, not 2026-12-28. If a newer version is out and past the two-week rule by then, the builder checks its advisories, takes it and says so in the PR body. `@types/node-forge` stays. The dependency files and the release prep are both gated, so one PR saves the maintainer a merge, as R131 did.
-8. **R141, the release text.** The `## 0.14.1` section has a part "Field test of 0.13.1" from #1849, in fixture terms, with what was not tested. "Known in 0.14.1" holds neither the `node-forge` item nor a line that says no field test of 0.13.1 has run, also not through a section it points at. It names #1853 as moved to 0.14.2, and nothing else about the build hash.
+8. **R141, the release text.** The `## 0.14.1` section has a part "Field test of 0.13.1" from #1849, in fixture terms, with what was not tested. "Known in 0.14.1" names its open items itself, from 0.14.0 and 0.14.0-rc.1, and points at no other `Known in` section, because those carry the `node-forge` item. It holds neither the `node-forge` item nor a line that says no field test of 0.13.1 has run. It names #1853 as moved to 0.14.2, and nothing else about the build hash. The Fixes part holds no #1853 entry.
 9. **CHANGELOG and design.** E141 (0.14.2) does not edit `CHANGELOG.md` or `docs/design.md`. Its PR body ends with `CHANGELOG: <one line>`. R141 writes the section and the design text.
 10. **Closing keywords.** E141, in its 0.14.2 PR, closes #1853. R141 closes #1849. Each is on its own line. The plan PR has no closing keyword.
 11. **Release.** `0.14.1` under `latest`, with no release candidate. This plan PR points the current-plan line of `AGENTS.md` here.
@@ -134,7 +134,7 @@ Closes #1849
 | --- | --- | --- | --- |
 | R141-1 | behaviour | Both `package.json` files pin `node-forge` at the version Decision 7 selects, the lockfile holds no other version, and the certificate tests pass. | `pnpm install --frozen-lockfile && pnpm exec vitest run --project unit packages/recorder/src/server-container`. |
 | R141-2 | behaviour | An install of the packed release in a new folder gives an `npm audit` with no `node-forge` finding. The `npm ls` output of `node-forge` and `tldts` is kept with it, so the audit names the installed versions. | `pnpm build`, then `pnpm pack` as CI does (`.github/workflows/ci.yml`), then `npm i <tarball>` and `npm audit --json` in a temporary folder. It needs the network, so it is a check by hand and not a test. |
-| R141-3 | behaviour | The `0.14.1` section has the part "Field test of 0.13.1". "Known in 0.14.1" holds neither the `node-forge` item nor a line that says no field test of 0.13.1 has run. | The new block in `scripts/changelog-markers.test.ts`. |
+| R141-3 | behaviour | The `0.14.1` section has the part "Field test of 0.13.1". Its "Fixes" part holds no `#1853` entry. "Known in 0.14.1" names its open items itself: it holds neither the `node-forge` item, nor a line that says no field test of 0.13.1 has run, nor a `Known in` reference to another section. | The new block in `scripts/changelog-markers.test.ts`. |
 | R141-4 | behaviour | The release and docs checks pass. | `pnpm exec vitest run --project unit scripts/bump-version.test.ts scripts/changelog-markers.test.ts` and `pnpm docs:test`. |
 | R141-5 | behaviour | `tldts` in the root, `packages/recorder` and `packages/expect` package files pins the newest version that is at least two weeks old during release prep. If a newer eligible version exists, R141 takes it in those three files and the lockfile, as its own commit; if not, current pins stay as they are. No explanation waives a due update. | `npm view tldts time --json` during release prep, compared with the three files. It needs the network, so it is a check by hand and not a test. |
 | R141-6 | behaviour | Under `tldts` 7.6.6 with `allowPrivateDomains`, the registrable domain of a host under each of the 51 suffix rules named in CHANGELOG 0.14.1 changes as that section says. No other host of the 9,154 checked changes. | A script that compares the 7.6.4 and 7.6.6 packages on those hosts, with the output kept as evidence with the npm install output. |
@@ -143,7 +143,7 @@ Acceptance: R141-1 to R141-6 pass.
 
 ## After the PRs
 
-After CI publishes, run `node scripts/check-npm-dist-tag.ts 0.14.1` and the install check in `AGENTS.md`. A later field test checks that no accept run on a store whose telemetry lists loaded scripts fails on `payload.listener_registrations[]`, and covers one plain GTM setup.
+After CI publishes, run `node scripts/check-npm-dist-tag.ts 0.14.1` and the install check in `AGENTS.md`. **(0.14.2)** A later field test checks that no accept run on a store whose telemetry lists loaded scripts fails on `payload.listener_registrations[]`, and covers one plain GTM setup.
 
 ## Flagged concerns
 

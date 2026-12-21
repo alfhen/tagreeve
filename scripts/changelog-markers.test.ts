@@ -168,10 +168,16 @@ describe('CHANGELOG.md', () => {
       expect(up).toContain('`tagreeve server-container build`');
     });
 
-    it('holds neither the node-forge item nor a line that says no field test of 0.13.1 has run', () => {
+    it('has no #1853 entry in Fixes, since the fix moved to 0.14.2', () => {
+      expect(partOf('Fixes')).not.toContain('#1853');
+    });
+
+    it('names its open items itself: no node-forge item, no no-field-test line, no pointer to another Known section', () => {
       const known = partOf('Known in 0.14.1');
       expect(known).not.toContain('node-forge');
+      expect(known).not.toContain('npm audit');
       expect(known).not.toContain('No field test of 0.13.1');
+      expect(known.replace('### Known in 0.14.1', '')).not.toMatch(/Known in \d/);
       expect(known).toContain('#1853');
     });
 

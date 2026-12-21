@@ -37,8 +37,20 @@ Not tested:
 
 ### Known in 0.14.1
 
-The issues still open that you can meet are those under "Known in 0.14.0", except the `npm audit` item, which this release fixes. In addition:
+The issues still open that you can meet are these. Items from 0.13 and earlier are in their own sections.
 
+- A class names the form of a value, not the value. Two values of one form, such as two different numeric item IDs, read as the same class, so a change shows only when the form changes.
+- The GID classes and a class change on a real shop have not been seen in a field test. They have unit and fixture tests at most.
+- The card-select refusal test was reproduced on Linux with a DNS failure for a routed script request. Historical CI artifacts were unavailable, so that reproduction does not prove the cause of the specific run that failed (#1855).
+- The six names come from recorded requests, not from a vendor doc. Personal data under another name of a `meta-sgtm` payload that is not in the `deniedIdentifiers` table of `docs/cli.md` is missed, and so is a number in one of the six fields, unless the value is 64 hex characters or `identifierFields` names the field.
+- The build hash rule trusts the name `hme`. A hash of personal data put under that name in that error report would be missed.
+- A payload that is neither valid UTF-8 nor Latin-1, or UTF-8 text that holds a replacement character, can decode with wrong letters. For a `meta-sgtm` hit this can change the event name and the page in the record.
+- A `serverHosts` path prefix has no wildcard, such as `shop.example/*/collect`. List each prefix.
+- The `meta-sgtm` match rests on recorded requests, not on a vendor doc. It needs four fields, so a change by the tag's author makes the requests unmatched again. In `stub` mode the request then gets an `undecodedPayload` flag on the site's own host.
+- `undecodedPayload` may fire on a site's own encoded parameters. It is a warning only. It covers `stub` mode, the site's own host and a request URL, not `server` mode, a subdomain or a request body.
+- The event ID rule trusts the plugin's prefix. Data put behind that exact prefix in an event ID field would be missed.
+- The items listed as not exercised in the field test of 0.13.0-rc.1 have unit and fixture tests at most. No field test has covered overlapping `serverHosts` prefixes, a prefix of more than one segment or a Docker group permission error on Linux either.
+- #1760 is not built, because no Microsoft doc names the other UET paths. The tracker list matches Microsoft UET on `bat.bing.com` at `/action/0` only. Add the other paths with `--tracker-list`.
 - The Meta build hash in a site's own telemetry (#1853) is not fixed in this release. `possibleRealData` can still fail at random when a request copies the URL of Meta's config script into a field. The fix moves to 0.14.2.
 - The items of the field test of 0.13.1 that were not tested have unit and fixture tests only: a phone and a raw email from the real tag, a `POST` from the Meta web tag, and `deniedIdentifiers` on a real hit after a reject.
 
