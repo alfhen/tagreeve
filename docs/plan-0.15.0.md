@@ -2,6 +2,8 @@
 
 > **Status, 2026-12-22:** 0.14.2 is tagged as `v0.14.2` at `2cb4f4e` (the release commit). Its parent `21f0409` on `main` holds the merged 0.14.2 release prep (ALFH-58). The two commits differ only in `package.json` and `dist/`, so the code facts below hold on both. This plan is written from the tag. The plan PR starts from `main` and ships this file and the pointer in `AGENTS.md`, which the maintainer merges. The answers to the three questions of the plan card are written in Decisions 10, 12 and 13, and the entries they shape.
 
+> **Field test of 0.14.2, triaged 2026-12-22:** a good release, with no regression and no 0.14.3. Its one new gap, a server container run that sends no vendor call and passes on no evidence, becomes S150 in wave 2. The three smaller hash-rule gaps go to 0.15.1 as E151, each with an issue. The triage is under "Field test of 0.14.2" below, and the answers are in Decisions 17 to 21.
+
 0.15.0 is a minor release after 0.14.2. It takes the field-feedback issues that the triage of #1863 to #1871 kept, and #1854 with #1864 merged into it. Each item is one PR. The release is cut as `0.15.0-rc.1` under `next`, field-tested read-only, and then as `0.15.0` under `latest`.
 
 - **W150, wait for a recorded hit (#1863).** A consent click can beat GTM's first `page_view`. A baseline then shows the timing as drift. A `wait` step can now wait for a hit.
@@ -12,12 +14,13 @@
 - **M150, a step that changes pushes (#1867).** Proving that a suite catches a break needs a hand-written `evaluate` step. A step can now change matching pushes inside the hook.
 - **I150, identity export (#1871).** A downstream check needs the run's fake identity and IDs, found today by hand. A run can write them to an owner-only file.
 - **G150, a visitor's region (#1870).** A scenario tests only the region of the machine it runs on. A run can set a locale and a time zone, and a CLI-only proxy.
+- **S150, a silent server container (0.14.2 field test, #1879).** A server container run can answer every browser request and send no vendor call that Tagreeve decodes. Nothing said so, and the server-side `mustNot` rules passed on no evidence. S150 warns when that happens, and those rules read cannot evaluate.
 
 ## Goals this release serves
 
 From `docs/goals.md`.
 
-- **Express expected behaviour as data, and report pass or fail with evidence.** C150 makes a value class a rule. W150 makes a timing wait a step. X150 writes a waiver down with a reason and a date.
+- **Express expected behaviour as data, and report pass or fail with evidence.** C150 makes a value class a rule. W150 makes a timing wait a step. X150 writes a waiver down with a reason and a date. S150 turns a silent server container into a warning, not a pass on no evidence.
 - **Make it easy to change a GTM config reliably.** W150 and B150 remove drift that is timing, not change. M150 lets a suite prove that it catches a break.
 - **Be safe by default.** O150 guards writes to live sites, and is opt-in. X150 narrows a waiver to one host and path, and it expires. G150 keeps a proxy URL secret. I150 writes identity values only to a file the user names.
 - **Keep the core platform-neutral.** No entry adds a platform rule.
@@ -46,6 +49,24 @@ Each claim about the code was checked against the v0.14.2 tag at `2cb4f4e`. The 
 | #1870 visitor region | 0.15.0 | G150 | Plan first. Large, high risk. Locale and time zone first; a proxy only as a CLI flag whose URL is a secret. |
 | #1868 diff two suite folders | 0.16.0 | none | Build in 0.16.0. Medium size, low risk. |
 
+### Field test of 0.14.2
+
+Triaged 2026-12-22 from the tester's report on 0.14.2, which ran against one development store, two production stores as a visitor, and a local page with 34 requests. Every run was repeated with 0.14.1 within minutes. Each point of the report has a row. The code facts for the new entries are under "Code facts for the field-test entries" below.
+
+| Point of the report | Call | Entry | Why |
+| --- | --- | --- | --- |
+| Verdict: good release, no regression, no 0.14.3 | none | none | The tester's verdict holds. Nothing regressed. |
+| Hashed-folder script on the development store, new app version (#1872) | fixed in 0.14.2 | none | 0.14.1 failed all seven runs; 0.14.2 passes. Script, module script, modulepreload, preload `as=script` and stylesheet pass. |
+| JSON list of strings holding JSON body (#1853) | fixed in 0.14.2 | none | Fails on 0.14.1 and passes on 0.14.2 on the real request body. |
+| Other hash cases: a hash in a query, a bare hash folder, `uid=<hash>/`, an email in a path, the same folder on image, fetch and beacon | still reported | none | Still flagged, as designed. |
+| Both production stores, the consent matrix, and the server container (20 and 10 calls) | same as 0.14.1 | none | No change in any rule result. |
+| A server container run that sends no vendor call: 1 of 27 runs, 11 browser requests answered 200 or 204, 0 of 10 GA4 calls, 5 calls to a custom endpoint, cause unknown (#1879) | 0.15.0 wave 2 | S150 | The server-side `mustNot` rules passed on no evidence. S150 warns, and those rules read cannot evaluate. The kept log lines are how the next run gets explained. |
+| A once-encoded config URL in a `?u=` query value or a URLSearchParams form body (#1882) | 0.15.1 | E151 | Still flagged. Chosen: decode once (Decision 19). |
+| A newline-separated JSON body holding the config URL (#1880) | 0.15.1 | E151 | Still flagged. No store sent this shape. |
+| A `<link rel="prefetch">` of a script in a hashed folder, type `other` (#1881) | 0.15.1 | E151 | Still flagged. Not seen on a real store. |
+| A twice-encoded value, an encoded config URL inside longer text, another hash beside it under another name, a prefetch of another file type | still reported | none | Kept reported by design. The E151 spec says which shapes stay flagged. |
+| Not tested: a logged-in customer, a checkout or a payment, a plain GTM setup without a shop platform | not triaged | none | Carried as flagged concerns and in the field test list below. |
+
 ### Code facts
 
 Checked against the v0.14.2 tag, commit `2cb4f4e`. Paths are repository paths. Line numbers are at `2cb4f4e`.
@@ -69,6 +90,23 @@ What 0.14.2 changed that these facts reach: E142 renamed `scannedUrl` to `scanne
 - **Suite.** The suite builds each cell's file stem from the scenario and store names (`packages/cli/src/suite.ts`, line 570). `labelRecord` (`packages/cli/src/run.ts`, line 256) then renames a record that has a variant to that stem plus the optional consent state and the variant, as `<stem>.<state>.<variant>.jsonl`. Cells are scenario × store × consent × variant.
 - **Fixtures.** `/delayed-hit` serves `delayed-hit.html`, which sends a GA4 `page_view` after `?delay=` ms (`fixtures/site/src/index.ts`, line 77, and `fixtures/site/README.md`, line 166). `/datalayer-classes` serves `datalayer-classes.html`, which pushes a `purchase` whose item ID is a GID or, with `?build=b`, numeric (`index.ts`, line 140, and `README.md`, line 279).
 
+### Code facts for the field-test entries
+
+Checked at `d54e46b`, the commit the field-test triage read, and rechecked on `main` at `6da9baa`. Paths are repository paths. Where a line differs on `main`, both are given.
+
+- **Server verdicts.** `serverContainerRejected` is in `packages/expect/src/server-container-rejected.ts`. In `packages/expect/src/evaluate.ts` the rule loop starts at line 181. Its server-verdict branch is the `if` at line 189, which turns a passing server `mustNot` into a WARN, cannot evaluate, when the container rejected most requests. `DEFAULT_SEVERITY` is at line 1177, `builtInChecks` at line 1179, and its `serverContainerRejected` result at line 1318. The same lines on `main`.
+- **Built-in names.** `BUILTIN_NAMES` in `packages/expect/src/scenario.ts` is at line 186 at `d54e46b` and at line 196 on `main`. The `builtins` comment is at line 163 at `d54e46b` and at line 173 on `main`. The lines moved between the two commits, and `main` has two later commits, `0156268` and `6da9baa`.
+- **Records.** `ServerContainerRecord` is at line 56 of `packages/core/src/records.ts`, and `ResultNote` at line 384. `RECORD_SCHEMA_VERSION` is 5 (line 44). The server container runner keeps the last 20 scrubbed log lines (`LOG_LINES = 20` at line 41 of `packages/recorder/src/server-container/runner.ts`, and `logTail()` at line 148). `ServerContainerSession` in `packages/recorder/src/server-container/capture.ts` (line 152) has no `logTail` yet.
+- **Report text.** `NOTE_TEXT` is at line 108 of `packages/cli/src/report/model.ts`, and `CANNOT_EVALUATE_NOTES` at line 122.
+- **Recorder.** `recordServerContainer` is at line 871 of `packages/recorder/src/recorder.ts`. `close` is at line 1195 at `d54e46b` and at line 1205 on `main`. S150 reads the container's tail inside `close`, before the session stops.
+- **Stand-in.** On `main`, the stand-in reads a `reject` query value at line 311 of `fixtures/site/src/stand-in-container.ts`.
+- **Hash rules.** `blankedConfigPairs` is at line 2011 of `packages/expect/src/evaluate.ts`, `withoutMetaConfigHash` at line 2027, and `scannedUrls` at line 1606. All three are at the same lines on `main`. `blankedConfigJson` does not exist on `main`. E151 adds it as the helper for newline-separated JSON.
+- **Findings.** `findForeignData` (in `evaluate.ts`) flags, at `d54e46b`, the once-encoded `?u=` value (at `u`), a URLSearchParams form body and a newline-separated JSON body (at `script_url`), and an `other`-type prefetch (at the URL). It does not flag the plain forms that 0.14.2 covers.
+- **Reproduction.** A unit run of `evaluate` at `d54e46b`, with 9 browser requests answered 200 or 204, 5 container calls and no decoded vendor call: both server `mustNot` rules read PASS, `found none`, and `serverContainerRejected` reads PASS, `0 of 9 requests to the server container were rejected`. This matches the field report.
+- **Prefetch.** Playwright 1.64.1 with its Chromium reports a `<link rel="prefetch">` of a script as type `other`, with `sec-purpose: prefetch`. A preload with `as=script` is type `script`.
+- **Certificates.** 2,000 TLS handshakes with leaf certificates from 400 per-run CAs, for five hosts, gave no failure. A certificate cause like #1550 is unlikely. The field cause is still unknown.
+- **Goals check.** S150 adds one warning and no output value. E151 changes what a finding is for a value encoded once in a config URL. It adds no destination, no hosted part and no non-goal. Its decode-once rule narrows a finding, which is why it is flagged below.
+
 ## Decisions
 
 Taken by the plan author. The maintainer may change any of them at the plan review. Decisions 10, 12 and 13 are the captain's answers to the three questions on the plan card, written in as given.
@@ -89,6 +127,11 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 14. **CHANGELOG and design.** No entry edits `CHANGELOG.md` or `docs/design.md`. Each PR body ends with `CHANGELOG: <one line>`. R150 writes the section and the design text.
 15. **Closing keywords.** W150 closes #1863, C150 #1866, X150 #1865, B150 #1854, O150 #1869, M150 #1867, I150 #1871 and G150 #1870. Each is on its own line. The plan PR has none.
 16. **Release.** `0.15.0-rc.1` under `next`, the field test, then `0.15.0` under `latest`. The plan PR points the current-plan line of `AGENTS.md` here.
+17. **Silent container (captain's answer: 0.15.0 wave 2).** S150 is a check in `--json` that also flags server rules. It is in wave 2 beside O150 and waits for X150. Its round cap is 2, and it gets a careful review, as the captain chose. Exit codes stay as they are. The other answers were a printed warning in 0.15.1, and the full check in 0.15.1 with the patch rules waived. The chosen answer adds a result, a rule verdict and a record field in a minor release, which a patch plan does not allow. It gives up an unchanged 0.15.0 plan, and the rc.1 date does not move.
+18. **Hash-rule gaps (captain's answer: 0.15.1).** Newline-separated JSON, the other-type prefetch and the once-encoded config URL go to 0.15.1 as E151, with whatever the rc.1 field test finds. No store has sent these shapes, so nothing is lost by waiting. E151 is not in 0.15.0, so 0.15.0 has no entry that waits on X150 for it. It gets a careful review, as the captain chose. Its spec is copied whole below, under the 0.15.1 items.
+19. **Config URL encoded once (captain's answer: decode once).** A query value or one-line form value that is not a config URL as written is decoded once, and then the plain whole-value check applies. This reverses the choice of the #1853 fix, Decision 3 of `docs/plan-0.14.2.md`, which did no percent-decoding after its multi-layer decoding failed three reviews. E151 has a review cap of 2. If it fails two reviews, it is dropped and the value stays reported.
+20. **Silent container, server rules (the captain did not answer; the proposed default applies).** When S150 does not pass, a server-side `mustNot` that passed reads WARN, cannot evaluate, in every cell, as it does for a rejecting container. A `must` keeps its verdict, because a missing server hit is then real evidence. `sentBy: browser` rules keep theirs. The other answer kept PASS. That changes no verdict, and it still passes on no evidence.
+21. **Prefetch of a hashed folder (kept from the 0.14.2 choice).** A prefetch of a `.js`, `.mjs`, `.css`, `.woff`, `.woff2`, `.ttf` or `.otf` file is read as the matching load, by file name and folder rules only. This extends the 0.14.2 folder rule (Decision 5 of `docs/plan-0.14.2.md`), which already covers any script, stylesheet or font load, and it changes no other request type.
 
 ## Order and waves
 
@@ -96,7 +139,7 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 flowchart LR
   T["v0.14.2 tagged"] --> P["Plan PR"]
   P --> W1["Wave 1: W150, C150, X150, B150"]
-  W1 --> W2["Wave 2: O150"]
+  W1 --> W2["Wave 2: O150, S150"]
   W2 --> W3["Wave 3: M150, I150"]
   W3 --> W4["Wave 4: G150"]
   W4 --> R["R150: release prep for 0.15.0-rc.1"]
@@ -107,10 +150,11 @@ flowchart LR
 Summary: 0.14.2 is tagged first. Then come the plan PR, four waves, the candidate, its field test and the final release.
 
 - **O150 waits for X150 and B150.** It shares `OPTION_KEYS` and `parseOptions` with X150, and the option table in `args.ts` with B150.
+- **S150 waits for X150 and for the plan amendment.** It edits the same `ResultNote` list and `NOTE_TEXT` table that X150 edits, so it starts from `main` after X150 merges. It runs beside O150 in wave 2, and adds no wave.
 - **M150 waits for W150, B150 and O150.** It shares `StepBody` and `parseStep` with W150, `baselineCommand` with B150, and the `Run` interface with O150.
 - **I150 waits for O150.** Both add to the option table in `args.ts`.
 - **G150 waits for O150, M150 and I150.** It shares `OPTION_KEYS`, the `Run` interface and the option table with them.
-- **R150 waits for every entry.** The version bump releases `main` as it stands.
+- **R150 waits for every entry, S150 included.** The version bump releases `main` as it stands.
 
 ## Rules for every PR
 
@@ -210,6 +254,33 @@ Closes #1869
 
 Acceptance: O150-1 passes and fails on `main`, and O150-2 to O150-6 pass. O150-7 passes locally, by prevention, before any real-store run.
 
+**S150 waits for X150 and for the plan amendment.** Its spec is copied whole from the field-test triage. It runs in wave 2 beside O150. Its round cap is 2.
+
+**S150 Warn when the server container sends no vendor call (new issue, from the 0.14.2 field test).** Round cap 2. If the review still finds a blocker after round 2, S150 leaves 0.15.0 by the maintainer's word, and R150 releases without it. Code facts are at `d54e46b` on `main`.
+
+**Touches:** in `packages/expect/src/server-container-rejected.ts` a new `serverContainerSilent` beside `serverContainerRejected`; in `packages/expect/src/evaluate.ts` the server-verdict branch of the rule loop (line 189), `DEFAULT_SEVERITY` (line 1177) and one result beside the `serverContainerRejected` result in `builtInChecks` (line 1318); in `packages/expect/src/scenario.ts` `BUILTIN_NAMES` (line 186) and the `builtins` comment (line 163); in `packages/core/src/records.ts` `ResultNote`, `ServerContainerRecord` (line 56, new optional `logTail`) and the 0.15.0 line of the version comment; in `packages/cli/src/report/model.ts` `NOTE_TEXT` (line 108) and `CANNOT_EVALUATE_NOTES` (line 122); in `packages/recorder/src/server-container/capture.ts` a `logTail()` on `ServerContainerSession`, passed from the runner's existing tail; in `packages/recorder/src/recorder.ts` `close` (line 1195, read the tail before the session stops) and `recordServerContainer` (line 871); in `fixtures/site/src/stand-in-container.ts` a `send` query value (`none`, `ga4`, `custom`) beside `reject` (line 311); in `fixtures/site/public/server-container-link.html` passing `send` on; the `/server-container-link` paragraph of `fixtures/site/README.md`; tests beside each; a new `e2e/server-container-silent.e2e.test.ts`; in `docs/cli.md` the `builtins` row, the server-verdict paragraph of the rules section and a new `### serverContainerSilent` after `### serverContainerRejected`; `docs/guide/what-it-checks.md` and `docs/guide/server-container.md`.
+
+**The check.** It counts the browser requests that `serverContainerRejected` counts. It warns when all of these hold: the container ran with no error; at least one counted request was answered below 400; `serverContainerRejected` passed; and no hit was decoded from the container's own calls (the hits `isServerHit` marks, the summary's `calls`). Its default severity is `warn`, and `builtins: { serverContainerSilent: fail }` makes it fail. It is added only where `serverContainerRejected` is added.
+
+**Messages**, counts only. Warn: `The server container answered <n> of <m> browser requests and sent no vendor call that Tagreeve decodes (<k> other calls).` In a reject cell it adds `A reject cell may send nothing by design.` When the record keeps the log lines, it adds `The record keeps the container's last log lines.` Pass: `The server container sent <n> vendor calls.`, `No requests to the server container to check.`, or `Not judged: the server container rejected most browser requests.` The evidence is the answered request IDs.
+
+**Rules** (third question, recommended answer). When the check does not pass, a `mustNot` that passed, with `sentBy: server` or no `sentBy`, and that is not a tag, dataLayer or cookie rule and has no note of its own, reads WARN. Its note is `serverContainerSilent` and its message `cannot evaluate: the server container sent no vendor call`. A `must` keeps its verdict, because a missing server hit is then real evidence. `sentBy: browser` rules keep their verdicts. With the answer "keep PASS", no rule verdict changes.
+
+**Record.** When no hit was decoded from the container's calls, `run.serverContainer.logTail` holds the last 20 lines the runner already keeps. They are scrubbed as today: URLs cut to their origin, and the config, its auth part and the proxy credential removed. The vendor secret names of `packages/recorder/src/redact.ts` are replaced as in a request record. The lines are never printed in stdout, `--json` or the HTML report. It is an optional field in record schema 5.
+
+**Invariants.** Without `--server-container`, nothing changes. A container that sent a decoded vendor call gives the results of `main` plus one passing result. `serverContainerRejected` and the idle-container warning behave as on `main`. No message holds a URL, host, path, ID or value.
+
+| ID | Kind | Statement | Check |
+| --- | --- | --- | --- |
+| S150-1 | behaviour | `/server-container-link?n=5&send=none` in server mode with the stand-in gives one WARN `builtin: serverContainerSilent` with counts only. A `mustNot` with `sentBy: server` reads WARN with the note. The run exits 0. The record's `logTail` holds the stand-in's lines and none of the fixture config, the `gtm_auth` value, the access token, the proxy credential or a URL path. | `e2e/server-container-silent.e2e.test.ts`. It fails on `main`. |
+| S150-2 | behaviour | With `send=ga4`, one GA4 call per hit, the check passes and names the count. The `mustNot` passes. The record has no `logTail`. | The same file. |
+| S150-3 | behaviour | With `send=custom`, one call per hit to a host no decoder matches, the check warns and counts the other calls. | The same file. |
+| S150-4 | error path | A rejected-check warning gives "Not judged" and one conversion only. A reject cell adds its sentence. No counted request passes. A failing `must` on server hits stays FAIL. A `sentBy: browser` `mustNot` keeps PASS. Severity `fail` exits 1. | Unit tests on records shaped as in `server-container-rejected.test.ts`. |
+| S150-5 | regression | Every existing server container unit and e2e test passes unchanged. A run without `--server-container` has no new result. `evaluate` of a 0.14.2 record works. | `pnpm test` and the server container e2e tests. |
+
+Acceptance: S150-1 passes and fails on `main`, and S150-2 to S150-5 pass. The PR closes the new issue on its own line.
+
+
 ### Wave 3
 
 **M150 A step that changes pushes (#1867).** Round cap 3. Touches: in `packages/expect/src/scenario.ts` a new `mutatePushes` member of `StepBody`, `STEP_KINDS` and `parseStep`; in `packages/recorder/src/datalayer.ts` `dataLayerInitScript`; in `fixtures/site/public/datalayer-classes.html` a consumer that writes the pushed item ID into the page, so the page reads what GTM reads, with the fixture README paragraph for it; in `packages/recorder/src/steps.ts` a `mutatePushes` case of `runStep`; in `packages/core/src/records.ts` `Run` (`mutatedPushes`, the count of changed pushes); in `packages/cli/src/baseline.ts` `baselineCommand`; tests beside each; a new `e2e/mutate-pushes.e2e.test.ts`; the steps section of `docs/cli.md` and its docs site page.
@@ -264,6 +335,34 @@ Acceptance: G150-1 passes and fails on `main`, and G150-2 to G150-5 pass.
 
 **R150F Release prep for 0.15.0.** Round cap 2. Written after the field test. The same steps for `0.15.0`, with a `Field test of 0.15.0-rc.1` block in fixture terms. A problem the field test finds is fixed first, in a new candidate when the fix changes code. The Public Suffix List step of `docs/release.md` applies again, with the same files as R150.
 
+
+### 0.15.1 items
+
+Planned after 0.15.0 ships, as 0.14.2's plan was. The 0.15.1 plan is written then. Its entry is listed here now, so its issues and spec are settled.
+
+E151 is the card's E150, placed in 0.15.1 (Decision 18). It needs nothing from 0.15.0, and it is numbered E151 there. Its three gaps have one issue each: #1880 (newline-separated JSON), #1881 (the prefetch) and #1882 (the encoded config URL). The encoded-once bullet applies, since the answer is yes (Decision 19). Its spec is copied whole from the field-test triage. The wave-2 wait in its first line does not apply to 0.15.1.
+
+**E150 Close three gaps in the 0.14.2 build-hash rules (new issue, from the 0.14.2 field test).** Round cap 2. In 0.15.0 it waits for X150, which edits the same `possibleRealData` paragraph of `docs/cli.md`. In 0.15.1 it is numbered E151 and needs nothing.
+
+**Touches:** in `packages/expect/src/evaluate.ts` `blankedConfigPairs` (line 2011, one decode only), `withoutMetaConfigHash` (line 2027) and `scannedUrls` (line 1606); tests in `evaluate.test.ts` beside the E141 and E142 blocks; in `fixtures/site/public/shared-hashes.html` a `?prefetch=folder` variant with a `<link rel="prefetch">` of a hashed-folder script on the third-party host; the `/shared-hashes` paragraph of `fixtures/site/README.md`; one focused test in `e2e/stable-ids.e2e.test.ts`; the `possibleRealData` paragraph of `docs/cli.md`.
+
+- **Encoded once**, only if the third question is answered yes. A query value or one-line form value that is not a config URL as written is decoded once. If the decoded text is a whole config URL, the 64 hex characters after `hme%3D` or `hme=` in the raw value become 64 `x`. The hex is never percent-encoded, so the text keeps its length.
+
+- **Newline-separated JSON.** A body of two or more lines, each of which parses as JSON, is blanked line by line with `blankedConfigJson`. Otherwise the body takes today's path.
+
+- **Prefetch.** An `other` GET request with a `sec-purpose` header that starts with `prefetch`, whose file ends in `.js`, `.mjs`, `.css`, `.woff`, `.woff2`, `.ttf` or `.otf`, is read as a script, stylesheet or font load by the file-name and folder rules only. Everything else reads it as `other`.
+
+- **Still reported:** a value encoded once, if the third question is answered no; a value encoded twice; an encoded config URL inside longer text; another hash beside it under another name; an `other` request without `sec-purpose`; a prefetch of another file type; a newline body with one line that does not parse; the same folder on `fetch`.
+
+| ID | Kind | Statement | Check |
+| --- | --- | --- | --- |
+| E150-1 | behaviour | `possibleRealData` passes for a two-line JSON body holding the config URL, and an `other` prefetch of the E142 folder-hash URL. With one decode chosen, it also passes for the config URL encoded once by `URLSearchParams` in `?u=` and in a form body. Each input is first checked to hold the 64 hex characters. | Unit, `evaluate.test.ts`. It fails on `main`. |
+| E150-2 | error path | Each "still reported" shape above gives its finding and names its place. | The same file. |
+| E150-3 | behaviour | `/shared-hashes?prefetch=folder` records one `other` request with `sec-purpose: prefetch`, and `shared-hashes` finds none. This pins what Chromium reports. | `e2e/stable-ids.e2e.test.ts`. It fails on `main`. |
+| E150-4 | regression | Every E141 and E142 test passes unchanged. | `pnpm test` and `pnpm e2e` on `stable-ids`. |
+
+Acceptance: E150-1 and E150-3 pass and fail on `main`, and E150-2 and E150-4 pass.
+
 ## After the PRs
 
 After CI publishes the candidate, run `node scripts/check-npm-dist-tag.ts 0.15.0-rc.1` and the install check in `AGENTS.md`.
@@ -278,6 +377,7 @@ The field test of the candidate is read-only. An agent visits the maintainer's s
 - **M150.** A mutated run fails a saved baseline.
 - **I150.** The file holds only the listed fields.
 - **G150.** One run per region preset, and through a proxy only if one is at hand.
+- **S150.** A normal server container run gives no S150 warning. A run that warns has its log tail read, and its cause is named in fixture terms. The plain GTM setup stays required.
 
 The field test covers one plain GTM setup besides any shop platform. Findings are filed as issues in fixture terms.
 
@@ -291,6 +391,9 @@ The field test covers one plain GTM setup besides any shop platform. Findings ar
 - **The identity file can be committed by mistake.** The docs say to keep it out of the repository. It is the one file that holds identity values (Decision 12).
 - **M150 edits the hook every run uses.** M150-4 guards it.
 - **The 0.14.2 wording is now on `main`.** `docs/plan-0.14.2.md` shipped with 0.14.2. E142 changed `scannedUrl` to `scannedUrls` and added the folder gap to `docs/cli.md`. X150 touches the `possibleRealData` block that E142 changed, so its builder re-reads that block before editing.
+- **A container whose only vendor Tagreeve does not decode warns on every run.** S150 counts only the vendor calls that Tagreeve decodes. A container that sends only other calls gets the warning on each run. It is a warning, not a fail, and its message says the calls are other calls.
+- **Two field tests in a row ran no plain GTM setup.** The 0.14.2 field test ran shop stores and a local page only. The rc.1 field test must run a plain GTM setup, as the field test list above says.
+- **E151's decode once passes a config URL encoded once.** A visitor's hash sent that way would also pass. The values still reported are the twice-encoded ones and an encoded config URL inside longer text. If E151 fails two reviews, it is dropped and the value stays reported (Decision 19).
 
 ## Out of scope
 
@@ -305,3 +408,6 @@ The field test covers one plain GTM setup besides any shop platform. Findings ar
 | A read-only log-in | Read-only is refused with a handoff step in 0.15.0. |
 | An identity file from `suite` | One run first. |
 | Class changes as baseline drift | They stay warnings. C150 is the way to fail on one. |
+| Cannot evaluate for a container that got no request | The stderr warning for that case has covered it since 0.12.1 (#1805). S150 covers only a container that answered requests and sent no vendor call. |
+| Log lines in any printed output | The container's last log lines go into the record only. They are never printed in stdout, `--json` or the HTML report. |
+| The 0.15.1 items (E151 and its issues) | Their plan is written after 0.15.0 ships, as 0.14.2's was. |
