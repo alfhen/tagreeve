@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.14.2
+
+`npm i -g tagreeve` installs this release. 0.14.2 is a patch release after 0.14.1. It fixes two false alarms of `possibleRealData`: a build hash in the config URL of Meta's library in a site's own telemetry (#1853), and a build hash in the folder name of a script, stylesheet or font load (#1872). It has no new command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, and baselines stay at `baselineSchemaVersion: 1`. To upgrade from 0.14.1, read the next sections.
+
+### Fixes
+
+- **Meta build hash (#1853).** `possibleRealData` no longer reads the `hme` value of Meta's config URL as personal data when the whole value is that URL: the request URL, a whole query value, a plain form value, a multipart text part without a file name, or a JSON string. The other parameters of that URL are still scanned. A percent-encoded config URL and a config URL inside longer text are still reported.
+- **Folder build hash (#1872).** On a `script`, `stylesheet` or `font` request that is not a vendor hit, a 64-hex build hash in a folder name that follows a name and a `-`, `_` or `.` is no longer flagged, for example `/extensions/<id>/<name>-<version>-<64 hex>/assets/loader.js`. The rule reads only that folder, so the query of the same request and other request types are scanned as before.
+- **Advisories, as a follow-up to 0.14.1.** The forge repository lists 16 advisories fixed in `node-forge` 1.4.5, which 0.14.1 ships. They are on the forge repository's advisory page, https://github.com/digitalbazaar/forge/security/advisories: GHSA-v534-89xw-5wvm, GHSA-g43v-85q5-vxpx, GHSA-hvfg-x766-5wj9, GHSA-6pgf-8pq2-6hv6, GHSA-fmgx-xj44-xhxr, GHSA-c8g7-6j84-27x3, GHSA-ch2x-r546-f75q, GHSA-2j99-9xr9-8qvj, GHSA-c2f4-jhh5-6jxf, GHSA-7748-3pxh-4r6r, GHSA-mvv2-m5qf-cfcc, GHSA-x728-49rf-gm68, GHSA-fx9c-v7fv-x2gr, GHSA-3749-gxg9-4qm7, GHSA-m29p-c7xq-xwj3, GHSA-4f2g-8g52-xpr2. Two checks on 2026-12-21 both reported no listing against 1.4.4: `npm audit` on a scratch 1.4.4 install reported 0 vulnerabilities, and the field test found none in GitHub's global advisory database. Those checks are separate from the 16 IDs above, which come from the forge repository's own page, so the two results do not settle which advisories cover 1.4.4. Read each advisory on that page for its affected versions.
+
+### Field test of 0.14.1
+
+The field test ran 0.14.1 on one development store and two production stores, as a visitor, with every run repeated on 0.14.0 the same day. All three stores run on one shop platform.
+
+- **No regression.** The package, `dist/cli.js`, the templates and the rules, is byte-identical to 0.14.0 apart from `node-forge` and `tldts`. The rule results, hit counts and consent matrix marks match 0.14.0. The one difference was the store's own GA4 timing race.
+- **Server container.** `--server-container` with `node-forge` 1.4.5 builds on arm64. All 42 server calls (10, 22 and 10 in the three runs) were linked to a browser hit; none was unlinked.
+- **`tldts`.** 87 hosts from earlier records keep their registrable domain.
+- **Value classes (0.14.0), on a real store.** The field test found no raw pushed value in a saved baseline. It held event names and consent states, and no other pushed string. The classes are right: `numeric` IDs, `uuid` event IDs, `hash`, `date` and `currency code`. A second run against the baseline gives no class change. After a scenario step changed the store's pushes, `run --baseline`, `run --json`, `diff`, `diff --json` and `suite --baseline` all reported the same 3 class changes, as warnings only, with no value printed. Server mode output carries classes too.
+- **Not tested:** a plain GTM setup, which none of the three stores is; a logged-in customer, a checkout or a payment; the `gid product` and `gid other` classes; and a store host under one of the changed `tldts` rules.
+
+### Upgrading from 0.14.1
+
+No configuration change.
+
+### Known in 0.14.2
+
+- The folder-name gap of #1872: a short prefix such as `u-<hex>/` in the folder of a script load still passes.
+- The plain-value limit of #1853: a percent-encoded config URL and a config URL inside longer text are still counted.
+
 ## 0.14.1
 
 `npm i -g tagreeve` installs this release. 0.14.1 is a patch release after 0.14.0. It updates two dependencies and adds the field test of 0.13.1 to the notes. It has no code change, no new command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, and baselines stay at `baselineSchemaVersion: 1`. The Meta build hash fix (#1853) is not in this release. It moves to 0.14.2. To upgrade from 0.14.0, read the next sections.
