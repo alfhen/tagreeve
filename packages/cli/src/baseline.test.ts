@@ -744,3 +744,122 @@ test('C140 warns only when a baseline string path has no class', () => {
   const mixed = { ...baseline, dataLayer: [{ ...group, paths: [{ path: 'currency', types: ['string'], classes: ['currency code'] }, { path: 'item', types: ['string'] }] }] };
   expect(compareBaseline(parseBaseline(JSON.stringify(mixed), 'mixed.json'), run).warnings.filter((w) => w.startsWith('dataLayer value classes not compared'))).toHaveLength(1);
 });
+
+function twoCells(first: string[], second: string[]) {
+  return [makeRun(first), makeRun(second)];
+}
+
+async function saveRecords(dir: string, runs: RunRecords[]): Promise<string[]> {
+  const paths: string[] = [];
+  for (const [i, r] of runs.entries()) {
+    const path = join(dir, `run${i}.jsonl`);
+    await writeFile(path, [r.run, ...r.consentEpochs, ...r.hits].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    paths.push(path);
+  }
+  return paths;
+}
+
+// B150-1: #1854 fixture case, an undecided page_view that one record lacks.
+test('a key missing from one record is saved optional, and a run without it passes with a note', () => {
+  const [a, b] = twoCells(['page_view', 'purchase'], ['purchase']);
+  const baseline = buildBaseline(a!, false, [b!]);
+  expect(baseline.keys.map((k) => [k.key.event, k.optional])).toEqual([['page_view', true], ['purchase', undefined]]);
+  const result = compareBaseline(baseline, makeRun(['purchase']));
+  expect(result).toMatchObject({ drift: false, added: 0, removed: 0 });
+  expect(result.warnings).toContain('optional key not seen: ga4 page_view [epoch undecided]. This is not drift.');
+  expect(result.optionalMissing).toEqual([{ vendor: 'ga4', event: 'page_view', epoch: 'undecided' }]);
+});
+
+test('a key missing from the first record only is optional too, with the tuples of the record that has it', () => {
+  const [a, b] = twoCells(['purchase'], ['purchase', 'page_view']);
+  const baseline = buildBaseline(a!, false, [b!]);
+  expect(baseline.keys.find((k) => k.key.event === 'page_view')).toMatchObject({ optional: true, tuples: [{ count: 1 }] });
+  expect(baseline.keys.find((k) => k.key.event === 'purchase')).not.toHaveProperty('optional');
+});
+
+// B150-2
+test('a present optional key still drifts on another tuple, a new key in another epoch drifts, a missing required key drifts', () => {
+  const [a, b] = twoCells(['page_view', 'purchase'], ['purchase']);
+  const baseline = buildBaseline(a!, false, [b!]);
+
+  const other = makeRun(['page_view', 'purchase']);
+  other.hits[0]!.consent = { ...other.hits[0]!.consent, raw: { gcs: 'G111' } };
+  const tuple = compareBaseline(baseline, other);
+  expect(tuple.drift).toBe(true);
+  expect(tuple.changes.some((c) => c.includes('ga4 page_view'))).toBe(true);
+
+  const later = runWithEpochs([{ t: 150 }], ['undecided', 'accept']);
+  for (const h of later.hits) Object.assign(h, { vendor: 'ga4', event: 'page_view' });
+  const moved = compareBaseline(buildBaseline(a!, false, [b!]), Object.assign(later, { hits: [...later.hits, ...makeRun(['purchase']).hits] }));
+  expect(moved.drift).toBe(true);
+  expect(moved.changes.some((c) => c.startsWith('added ga4 page_view'))).toBe(true);
+
+  const gone = compareBaseline(baseline, makeRun(['page_view']));
+  expect(gone.drift).toBe(true);
+  expect(gone.changes.some((c) => c.startsWith('removed ga4 purchase'))).toBe(true);
+});
+
+// B150-3
+test('a hand-marked optional key is read, and the note names vendor, event, epoch and page', () => {
+  const baseline = parseBaseline(JSON.stringify({ ...buildBaseline(makeRun(['page_view', 'purchase']), true), keys: buildBaseline(makeRun(['page_view', 'purchase']), true).keys.map((k) => (k.key.event === 'page_view' ? { ...k, optional: true } : k)) }), 'b.json');
+  const result = compareBaseline(baseline, makeRun(['purchase']));
+  expect(result.drift).toBe(false);
+  expect(result.optionalMissing).toEqual([{ vendor: 'ga4', event: 'page_view', epoch: 'undecided', page: '/p' }]);
+  expect(result.warnings.join('\n')).toContain('page /p');
+  expect(() => parseBaseline(JSON.stringify({ ...baseline, keys: [{ ...baseline.keys[0], optional: 'yes' }] }), 'b.json')).toThrow('not a valid baseline file');
+  expect(compareBaseline(buildBaseline(makeRun(['purchase']), false), makeRun(['purchase']))).not.toHaveProperty('optionalMissing');
+});
+
+// B150-4
+test('records of another scenario, store, variant or consent cell exit 2 and write nothing', async () => {
+  const dir = await tempDir('pw-baseline-');
+  const mismatches: Array<Partial<RunRecords['run']>> = [{ scenario: 'other.yml' }, { store: 'shop' }, { variant: 'workspace' }, { consentCell: 'accept' }];
+  for (const [i, change] of mismatches.entries()) {
+    const second = makeRun(['page_view']);
+    Object.assign(second.run, change);
+    const [p0, p1] = await saveRecords(dir, [makeRun(['page_view']), second]);
+    const out = join(dir, `out${i}.json`);
+    const err: string[] = [];
+    expect(await main(['baseline', 'save', p0!, out, '--with', p1!], { stdout: () => {}, stderr: (t) => err.push(t) })).toBe(2);
+    expect(err.join('')).toContain(`${p1} is not from the same scenario, store, variant and consent cell`);
+    expect(await readdir(dir)).not.toContain(`out${i}.json`);
+  }
+});
+
+test('differing tuples for one key print a save warning that names the key', async () => {
+  const dir = await tempDir('pw-baseline-');
+  const second = makeRun(['page_view']);
+  second.hits[0]!.consent = { ...second.hits[0]!.consent, raw: { gcs: 'G111' } };
+  const [p0, p1] = await saveRecords(dir, [makeRun(['page_view']), second]);
+  const err: string[] = [];
+  expect(await main(['baseline', 'save', p0!, join(dir, 'b.json'), '--with', p1!], { stdout: () => {}, stderr: (t) => err.push(t) })).toBe(0);
+  expect(err.join('')).toContain('differ in the consent tuples of ga4 page_view [epoch undecided]');
+  const saved = JSON.parse(await readFile(join(dir, 'b.json'), 'utf8')) as { keys: { tuples: { consent: { gcs: string } }[] }[] };
+  expect(saved.keys[0]!.tuples[0]!.consent.gcs).toBe('G100');
+});
+
+test('--with is only for baseline save', () => {
+  expect(() => parseCli(['run', 's.yml', '--with', 'x.jsonl'])).toThrow('--with is only for baseline save');
+  expect(parseCli(['baseline', 'save', 'a.jsonl', '--with', 'b.jsonl', '--with', 'c.jsonl'])).toMatchObject({ command: 'baseline', with: ['b.jsonl', 'c.jsonl'] });
+});
+
+// B150-5: the expected file is typed from what main writes for this record.
+test('a one-record save writes the file main writes', async () => {
+  const dir = await tempDir('pw-baseline-');
+  const [p0] = await saveRecords(dir, [makeRun(['page_view'])]);
+  expect(await main(['baseline', 'save', p0!, join(dir, 'b.json')], { stdout: () => {}, stderr: () => {} })).toBe(0);
+  expect(await readFile(join(dir, 'b.json'), 'utf8')).toBe(
+    JSON.stringify(
+      {
+        baselineSchemaVersion: 1,
+        scenario: 's.yml',
+        site: 'localhost',
+        byPage: false,
+        keys: [{ key: { epoch: 'undecided', vendor: 'ga4', event: 'page_view' }, tuples: [{ consent: { analytics: 'denied', ads: 'denied', adUserData: 'denied', adPersonalization: 'denied', gcs: 'G100', gcd: '' }, ids: ['client_id'], count: 1 }] }],
+        dataLayer: [],
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+});

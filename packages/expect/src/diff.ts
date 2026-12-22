@@ -473,6 +473,8 @@ export interface ShapeTuple extends ShapeFields {
 export interface ShapeKey {
   key: DiffKey;
   tuples: ShapeTuple[];
+  /** Set in a baseline for a key that a run may lack. Never set by `hitShape`. */
+  optional?: true;
 }
 
 export interface ShapeChange extends ShapeFields {

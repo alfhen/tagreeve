@@ -8,6 +8,7 @@ import { UsageError, type Network, type SuiteArgs } from './args.ts';
 import { baselineFileName, BaselineError, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
 import { DEFAULT_BASELINES, DEFAULT_STORES, defaultScenarioDir, defaultStores, resolveAutoconsentRules, resolveTrackerList, formatDefaultsLine, type DefaultUsed } from './defaults.ts';
 import { blockedVendorsOf, countChangeText, foldPathWarnings, markBlockedRemovals } from './diff.ts';
+import type { OptionalMissing } from './summary.ts';
 import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
@@ -44,6 +45,8 @@ export interface CellBaseline {
    * `--by-page` baseline a line holds the masked page path. Absent in a 0.11 `suite.json`.
    */
   changes?: string[];
+  /** Set when the baseline has optional keys: the ones the run lacks. Not drift. */
+  optionalMissing?: OptionalMissing[];
 }
 
 /** Change lines the text output shows for one drifted cell. `suite.json`, `--json` and the report hold all. */
@@ -589,7 +592,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         if (expected && status !== 'error' && outcome.path) {
           const result = compareBaseline(expected, await readRun(outcome.path));
           for (const warning of foldPathWarnings(result.warnings)) io.stderr(`Warning: ${cellName(cell)}: ${warning}\n`);
-          compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges, changes: result.changes };
+          compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges, changes: result.changes, ...(result.optionalMissing && { optionalMissing: result.optionalMissing }) };
           if (result.drift) {
             if (status === 'warn') failed = undefined;
             status = 'fail';

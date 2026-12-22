@@ -13,6 +13,15 @@ export interface BaselineSummary {
   countChanges: number;
   warnings: string[];
   changes: string[];
+  /** Set when the baseline has optional keys: the ones this run lacks. A note, not drift. */
+  optionalMissing?: OptionalMissing[];
+}
+
+export interface OptionalMissing {
+  vendor: string;
+  event: string;
+  epoch: string;
+  page?: string;
 }
 
 /** Counts only. Never the config, a container ID or a host name. */

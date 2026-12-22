@@ -52,6 +52,8 @@ export interface BaselineArgs {
   /** Absent: `tagreeve/baselines/<name>`. */
   output?: string;
   byPage: boolean;
+  /** More records of the same scenario, store, variant and consent cell. A key missing from any record is saved optional. */
+  with?: string[];
 }
 
 export interface DiffArgs {
@@ -125,7 +127,7 @@ export type HelpTopic = (typeof COMMANDS)[number];
 export const USAGE = `Usage:
   tagreeve run <scenario.yml> [--site <url>] [options]
   tagreeve diff <a.jsonl> <b.jsonl> [--by-page] [--across-frames] [--event-map <file>] [--all-flags] [--json]
-  tagreeve baseline save <run.jsonl> [<baseline.json>] [--by-page]
+  tagreeve baseline save <run.jsonl> [<baseline.json>] [--with <run.jsonl>]... [--by-page]
   tagreeve report <run.jsonl | suite-dir> --html <out.html>
   tagreeve suite [<dir>] [--site <url> | --stores <stores.json>] [--variant published] [--variant name=override.json] [options]
   tagreeve init [--json]
@@ -231,6 +233,7 @@ Saves the hit tuples of a run as a baseline file. Without <baseline.json> the fi
 
 Options:
   --by-page                  Add the page path to each key
+  --with <run.jsonl>         Add a record of the same scenario, store, variant and consent cell. Repeatable. A key missing from any record is saved with optional: true
   -h, --help                 Show this help
 `;
 
@@ -357,6 +360,7 @@ const OPTIONS = {
   json: { type: 'boolean' },
   html: { type: 'string' },
   'by-page': { type: 'boolean' },
+  with: { type: 'string', multiple: true },
   'all-flags': { type: 'boolean' },
   'across-frames': { type: 'boolean' },
   'event-map': { type: 'string' },
@@ -441,6 +445,7 @@ function parseCommand(argv: string[]): Command {
   if (values.help || command === undefined) return { command: 'help' };
   if (values['across-frames'] && command !== 'diff') throw new UsageError('--across-frames is only for diff.');
   if (values['event-map'] !== undefined && command !== 'diff') throw new UsageError('--event-map is only for diff.');
+  if (values.with !== undefined && command !== 'baseline') throw new UsageError('--with is only for baseline save.');
   if (command === 'init') {
     if (rest.length) throw new UsageError('init takes no arguments');
     const other = Object.keys(values).find((key) => key !== 'json');
@@ -472,7 +477,7 @@ function parseCommand(argv: string[]): Command {
   if (command === 'baseline') {
     if (rest[0] !== 'save') throw new UsageError('baseline needs a subcommand: save');
     if (rest.length !== 2 && rest.length !== 3) throw new UsageError('baseline save takes a JSONL file and an optional baseline file');
-    return { command: 'baseline', input: rest[1]!, ...(rest[2] !== undefined && { output: rest[2] }), byPage: values['by-page'] ?? false };
+    return { command: 'baseline', input: rest[1]!, ...(rest[2] !== undefined && { output: rest[2] }), byPage: values['by-page'] ?? false, ...(values.with !== undefined && { with: values.with }) };
   }
   if (command === 'report') {
     if (rest.length !== 1) throw new UsageError('report takes one JSONL file or one suite directory');

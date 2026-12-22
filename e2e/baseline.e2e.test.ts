@@ -180,3 +180,36 @@ test('a missing or invalid baseline file exits 2 before a browser launches', asy
   expect(invalid.stderr).toContain('not a valid baseline file');
   expect(invalid.records).toBeUndefined();
 });
+
+test('a key missing from one record is saved optional, and a run without it passes with a note', async () => {
+  const cart = await run('baseline-cart');
+  expect(cart.code).toBe(0);
+  const withCart = (JSON.parse(cart.stdout) as { path: string }).path;
+  const lines = (await readFile(withCart, 'utf8')).split('\n').filter(Boolean);
+  const without = lines.filter((l) => !(l.includes('"type":"hit"') && l.includes('"event":"add_to_cart"')));
+  expect(without.length).toBeLessThan(lines.length);
+  const withoutCart = join(outDir, 'cart-without-add-to-cart.jsonl');
+  await writeFile(withoutCart, without.join('\n') + '\n');
+
+  const baselinePath = join(outDir, 'optional-baseline.json');
+  const saved = await baselineSave([withCart, baselinePath, '--with', withoutCart]);
+  expect(saved.code).toBe(0);
+  const file = JSON.parse(await readFile(baselinePath, 'utf8')) as { keys: { key: { event: string }; optional?: boolean }[] };
+  expect(file.keys.map((k) => [k.key.event, k.optional])).toEqual([['add_to_cart', true], ['page_view', undefined]]);
+
+  const passes = await run('baseline-base', ['--baseline', baselinePath]);
+  expect(passes.code).toBe(0);
+  const summary = JSON.parse(passes.stdout) as JsonSummary & { baseline: { optionalMissing: unknown[] } };
+  expect(summary.baseline).toMatchObject({ drift: false, added: 0, removed: 0 });
+  expect(summary.baseline.optionalMissing).toEqual([{ vendor: 'ga4', event: 'add_to_cart', epoch: expect.any(String) }]);
+  expect(summary.baseline.warnings.some((w) => w.startsWith('optional key not seen: ga4 add_to_cart'))).toBe(true);
+
+  const text = await runCli(['run', scenario('baseline-base'), '--site', site.url, '--out', outDir, '--baseline', baselinePath]);
+  expect(text.stdout).toContain('Warning: optional key not seen: ga4 add_to_cart');
+  expect(text.stdout).toContain('Baseline: no drift');
+
+  const strict = join(outDir, 'strict-baseline.json');
+  expect((await baselineSave([withCart, strict])).code).toBe(0);
+  const drifts = await run('baseline-base', ['--baseline', strict]);
+  expect(drifts.code).toBe(1);
+}, 240_000);
