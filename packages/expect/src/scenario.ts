@@ -1,11 +1,11 @@
 import { FICTIONAL_PHONE_HINT, GTM_TAG_STATUSES } from '@tagreeve/core';
 import type { ConsentValue, NetworkMode, RequestOutcome, Severity } from '@tagreeve/core';
-import { OTHER_NAME, trackerVendorKeys, vendorKeys } from '@tagreeve/decoders';
+import { OTHER_NAME, isValueSegment, trackerVendorKeys, vendorKeys } from '@tagreeve/decoders';
 import { LineCounter, parseDocument } from 'yaml';
 import { isHostPattern, isServerHostPattern, isSpecificServerHost } from './hosts.ts';
 import { isEventLabel, MAX_PUSH_PATH, pathProblem, PUSH_FRAME_KINDS, PUSH_KINDS, PUSH_TYPES, type PushFrameKind, type PushKind } from './push-shape.ts';
 import { VALUE_CLASSES } from './value-class.ts';
-import { isPushKeyName, parsePushPath, type PushMutation, type PushScalar } from './push-mutation.ts';
+import { isPushKeyName, parsePushPath, type PushMutation } from './push-mutation.ts';
 import { PAYMENT_PROVIDERS, canonicalCard, findPaymentProvider } from './payment-providers.ts';
 
 export type ConsentField = 'analytics' | 'ads' | 'adUserData' | 'adPersonalization';
@@ -654,6 +654,12 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
       return undefined;
     };
     const pushMutation = (v: unknown, at: Path): PushMutation | undefined => {
+      // A key or path the scenario wrote can be a value, so a message shows it as (other) unless it reads like a name.
+      const maskedFail = (where: Path, message: string) => {
+        const shown = where.map((x) => (typeof x === 'string' && !/^[A-Za-z_$][\w$-]*$/.test(x) ? OTHER_NAME : typeof x === 'string' && isValueSegment(x) ? OTHER_NAME : x));
+        const text = shown.reduce<string>((acc, x) => (typeof x === 'number' ? `${acc}[${x}]` : acc ? `${acc}.${x}` : x), '');
+        issues.push(`line ${lineOf(where)}: ${text}: ${message}`);
+      };
       if (!isMap(v)) {
         fail(at, 'must be a mapping with event, rename, drop or set');
         return undefined;
@@ -662,7 +668,7 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
       const out: PushMutation = {};
       const checkPath = (text: string, where: Path) => {
         const parsed = parsePushPath(text);
-        if (typeof parsed === 'string') fail(where, parsed);
+        if (typeof parsed === 'string') maskedFail(where, parsed);
       };
       for (const [key, raw] of Object.entries(v)) {
         const where = [...at, key];
@@ -676,7 +682,7 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
             for (const [from, to] of Object.entries(raw)) {
               checkPath(from, [...where, from]);
               if (typeof to === 'string' && isPushKeyName(to)) out.rename[from] = to;
-              else fail([...where, from], 'must be a key name of letters, digits, _, $ and -');
+              else maskedFail([...where, from], 'must be a key name of letters, digits, _, $ and -');
             }
           }
         } else if (key === 'drop') {
@@ -691,11 +697,12 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
             out.set = {};
             for (const [to, value] of Object.entries(raw)) {
               checkPath(to, [...where, to]);
-              if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) out.set[to] = value as PushScalar;
-              else fail([...where, to], 'must be a string, number, true, false or null');
+              // A YAML .inf or .nan is a number the page script would turn into null.
+              if (value === null || typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) out.set[to] = value;
+              else maskedFail([...where, to], 'must be a string, a finite number, true, false or null');
             }
           }
-        } else fail(where, 'unknown key, expected event, rename, drop or set');
+        } else maskedFail(where, 'unknown key, expected event, rename, drop or set');
       }
       if (issues.length > before) return undefined;
       if (out.rename === undefined && out.drop === undefined && out.set === undefined) {

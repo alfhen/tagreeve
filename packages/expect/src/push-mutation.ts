@@ -30,11 +30,11 @@ export function parsePushPath(text: string): PushPathSegment[] | string {
   const segments: PushPathSegment[] = [];
   for (const part of text.split('.')) {
     const match = SEGMENT.exec(part);
-    if (!match) return `"${text}" is not a path such as ecommerce.items[*].item_id`;
-    if (UNSAFE_KEYS.has(match[1]!)) return `"${match[1]}" cannot be a key of a path`;
+    if (!match) return 'is not a path such as ecommerce.items[*].item_id: keys of letters, digits, _, $ and -, joined by dots';
+    if (UNSAFE_KEYS.has(match[1]!)) return 'has a key that cannot be used in a path';
     segments.push({ key: match[1]!, each: match[2] !== undefined });
   }
-  if (segments.at(-1)!.each) return `"${text}" ends in [*]; name the key of each item`;
+  if (segments.at(-1)!.each) return 'ends in [*]; name the key of each item';
   return segments;
 }
 

@@ -646,6 +646,34 @@ describe('mutatePushes', () => {
       warn,
     });
 
+  test('a run that failed after the step with a written count of 0 warns too, and one with no count does not', async () => {
+    const warned: string[] = [];
+    const failing = (recorder: unknown, warn: (text: string) => void) =>
+      recordScenario({
+        networkMode: 'stub',
+        outDir: 'unused',
+        site: 'http://localhost',
+        parsed: parseScenario('start: /\nsteps:\n  - mutatePushes: { drop: [a] }\n  - evaluate: x\n'),
+        launch: (() => Promise.resolve(recorder)) as never,
+        warn,
+      }).catch((e: unknown) => e);
+    const broken = (recorder: ReturnType<typeof recorderFor>) => ({ ...recorder, context: { pages: () => [{ goto: () => Promise.resolve(), evaluate: () => Promise.reject(new Error('boom')) }] } });
+    expect(await failing(broken(recorderFor(0, [])), (t) => warned.push(t))).toBeInstanceOf(StepError);
+    expect(warned).toHaveLength(1);
+    warned.length = 0;
+    expect(await failing(broken(recorderFor(undefined, [])), (t) => warned.push(t))).toBeInstanceOf(StepError);
+    expect(warned).toEqual([]);
+  });
+
+  test('the recorder is launched for mutation only when the scenario has the step', async () => {
+    const launched: Record<string, unknown>[] = [];
+    const launch = (options: Record<string, unknown>) => (launched.push(options), Promise.resolve(recorderFor(undefined, [])));
+    const base = { networkMode: 'stub' as const, outDir: 'unused', site: 'http://localhost', launch: launch as never };
+    await recordScenario({ ...base, parsed: parseScenario('start: /\nsteps:\n  - mutatePushes: { drop: [a] }\n') });
+    await recordScenario({ ...base, parsed: parseScenario('start: /\n') });
+    expect(launched.map((o) => o.mutatePushes)).toEqual([true, undefined]);
+  });
+
   test('the step hands the compiled rule to the recorder', async () => {
     const added: unknown[] = [];
     await play(recorderFor(1, added), () => undefined);
@@ -655,7 +683,7 @@ describe('mutatePushes', () => {
   test('a run whose rules changed no push warns, and one that changed a push does not', async () => {
     const warned: string[] = [];
     await play(recorderFor(0, []), (t) => warned.push(t));
-    expect(warned).toEqual(['mutatePushes changed no push: its event or paths matched nothing, so the run is not mutated.']);
+    expect(warned).toEqual(["mutatePushes changed no push, so the pushes in this run are the page's own."]);
     warned.length = 0;
     await play(recorderFor(2, []), (t) => warned.push(t));
     expect(warned).toEqual([]);

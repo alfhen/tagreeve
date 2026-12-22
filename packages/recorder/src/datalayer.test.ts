@@ -2,7 +2,7 @@ import { runInNewContext } from 'node:vm';
 import { newId } from '@tagreeve/core';
 import { expect, test } from 'vitest';
 import { compilePushMutation } from '@tagreeve/expect';
-import { DATALAYER_BINDING, DATALAYER_TALLY, addMutationScript, dataLayerEventFromPayload, dataLayerInitScript } from './datalayer.ts';
+import { DATALAYER_BINDING, DATALAYER_MUTATED_BINDING, DATALAYER_TALLY, setMutationsScript, dataLayerEventFromPayload, dataLayerInitScript } from './datalayer.ts';
 
 const MAIN = { main: true, n: 0 };
 
@@ -14,28 +14,33 @@ interface Sent {
   a?: number;
   uid?: number;
   reassigned?: true;
-  m?: true;
 }
 
 function pageWith(
   setup: string,
   names: string[] = [],
   binding: (payload: Sent) => unknown = () => Promise.resolve(),
-): { sent: Sent[]; run: (code: string) => unknown; flush: () => Promise<void> } {
+  mutation?: { key: string },
+): { sent: Sent[]; counts: number[]; run: (code: string) => unknown; flush: () => Promise<void> } {
   const sent: Sent[] = [];
+  const counts: number[] = [];
   const sandbox: Record<string, unknown> = {
     performance: { timeOrigin: 1000, now: () => 5 },
     Node: class {},
     queueMicrotask,
     addEventListener: () => {},
+    [DATALAYER_MUTATED_BINDING]: (n: number) => {
+      counts.push(n);
+      return Promise.resolve();
+    },
     [DATALAYER_BINDING]: (payload: Sent) => {
       sent.push(payload);
       return binding(payload);
     },
   };
   sandbox.window = sandbox;
-  runInNewContext(setup + dataLayerInitScript(names), sandbox);
-  return { sent, run: (code) => runInNewContext(code, sandbox), flush: () => new Promise((resolve) => setTimeout(resolve, 0)) };
+  runInNewContext(setup + dataLayerInitScript(names, mutation), sandbox);
+  return { sent, counts, run: (code) => runInNewContext(code, sandbox), flush: () => new Promise((resolve) => setTimeout(resolve, 0)) };
 }
 
 const argsOf = (sent: Sent[]) => sent.map((s) => JSON.parse(s.args) as unknown);
@@ -708,38 +713,38 @@ test('a non-configurable or frozen push never throws into page code', async () =
 });
 
 
+const KEY = '__tagreeve_test';
 const purchase = `{ event: 'purchase', ecommerce: { currency: 'USD', items: [{ item_id: 'gid://x/1' }, { item_id: 'gid://x/2' }] } }`;
+const rule = (mutation: Parameters<typeof compilePushMutation>[0]) => compilePushMutation(mutation);
 
-function mutating(rules: Parameters<typeof addMutationScript>[0][], push = `dataLayer.push(${purchase}, { event: 'other', ecommerce: { currency: 'USD' } });`) {
-  const page = pageWith('');
+/** A hooked page that has had the rules installed, as the recorder installs them: one script holding every rule so far. */
+function mutating(rules: ReturnType<typeof rule>[], push = `dataLayer.push(${purchase}, { event: 'other', ecommerce: { currency: 'USD' } });`) {
+  const page = pageWith('', [], undefined, { key: KEY });
   page.run(`window.dataLayer = window.dataLayer || [];`);
-  for (const rule of rules) page.run(addMutationScript(rule));
+  page.run(setMutationsScript(KEY, rules));
   page.run(push);
   return page;
 }
 
-const rule = (mutation: Parameters<typeof compilePushMutation>[0]) => compilePushMutation(mutation);
-
-test('set changes every item of a [*] path in the matching push, in the record and in the array, and counts it', async () => {
+test('set changes every item of a [*] path in the matching push, in the record and in the array, and counts the push', async () => {
   const page = mutating([rule({ event: 'purchase', set: { 'ecommerce.items[*].item_id': '40000000001' } })]);
   await page.flush();
   const [first, second] = page.sent;
   const items = (JSON.parse(first!.args) as [{ ecommerce: { items: { item_id: string }[] } }])[0].ecommerce.items;
   expect(items.map((i) => i.item_id)).toEqual(['40000000001', '40000000001']);
-  expect(first!.m).toBe(true);
   expect(JSON.parse(second!.args)).toEqual([{ event: 'other', ecommerce: { currency: 'USD' } }]);
-  expect(second!.m).toBeUndefined();
   expect(page.run(`dataLayer[0].ecommerce.items[1].item_id`)).toBe('40000000001');
+  expect(page.counts).toEqual([1]);
 });
 
-test('a push wrapper the page adds reads the changed item, also when it reads before it calls the push it wrapped', async () => {
-  const page = pageWith('');
-  page.run(`window.dataLayer = []; var seen = []; var original = dataLayer.push; dataLayer.push = function () { seen.push(arguments[0].ecommerce.currency); return original.apply(dataLayer, arguments); };`);
-  page.run(addMutationScript(rule({ drop: ['ecommerce.currency'], set: { 'ecommerce.currency': 'EUR' } })));
-  page.run(`dataLayer.push({ event: 'purchase', ecommerce: { currency: 'USD' } })`);
+test('a wrapper that reads the push before it calls the push it wrapped, and a reference kept before the rules, both read the changed item', async () => {
+  const page = pageWith('', [], undefined, { key: KEY });
+  page.run(`window.dataLayer = []; var seen = []; var original = dataLayer.push; dataLayer.push = function () { seen.push(arguments[0].ecommerce.currency); return original.apply(dataLayer, arguments); }; var kept = dataLayer.push;`);
+  page.run(setMutationsScript(KEY, [rule({ set: { 'ecommerce.currency': 'EUR' } })]));
+  page.run(`kept.call(dataLayer, { event: 'purchase', ecommerce: { currency: 'USD' } }); dataLayer.push({ event: 'purchase', ecommerce: { currency: 'USD' } });`);
   await page.flush();
-  expect(page.run(`seen[0]`)).toBe('EUR');
-  expect(page.sent).toHaveLength(1);
+  expect(page.run(`seen`)).toEqual(['EUR', 'EUR']);
+  expect(page.counts).toEqual([1, 1]);
 });
 
 test('rename moves the key and drop removes it, and another event is untouched', async () => {
@@ -749,32 +754,69 @@ test('rename moves the key and drop removes it, and another event is untouched',
     [{ event: 'purchase', shop: { currency: 'USD', items: [{}, {}] } }],
     [{ event: 'other', ecommerce: { currency: 'USD' } }],
   ]);
-  expect(page.sent.map((s) => s.m)).toEqual([true, undefined]);
+  expect(page.counts).toEqual([1]);
 });
 
-test('a rule that matches nothing sends no mutated mark, and a set to the same value is no change', async () => {
+test('a rename that cannot finish leaves both keys, and is no change', async () => {
+  const page = mutating([rule({ rename: { a: 'b' } })], `var o = { event: 'x', a: 1 }; Object.defineProperty(o, 'b', { value: 0, writable: false, configurable: false, enumerable: true }); dataLayer.push(o); var frozen = Object.freeze({ event: 'y', a: 2 }); dataLayer.push(frozen);`);
+  await page.flush();
+  expect(argsOf(page.sent)).toEqual([[{ event: 'x', a: 1, b: 0 }], [{ event: 'y', a: 2 }]]);
+  expect(page.counts).toEqual([]);
+});
+
+test('a rule that matches nothing counts nothing, and a set to the same value is no change', async () => {
   const page = mutating([rule({ event: 'refund', drop: ['ecommerce'] }), rule({ event: 'other', set: { 'ecommerce.currency': 'USD' } })]);
   await page.flush();
-  expect(page.sent.map((s) => s.m)).toEqual([undefined, undefined]);
+  expect(page.counts).toEqual([]);
 });
 
-test('without a rule the push is the page push and nothing is marked', async () => {
-  const page = pageWith('');
-  page.run(`window.dataLayer = []; var before = dataLayer.push; dataLayer.push({ event: 'a' });`);
+test('a gtag arguments object is never changed or counted', async () => {
+  const page = pageWith('', [], undefined, { key: KEY });
+  page.run(`window.dataLayer = []; function gtag() { dataLayer.push(arguments); }`);
+  page.run(setMutationsScript(KEY, [rule({ set: { event: 'x' } })]));
+  page.run(`gtag('event', 'purchase', {});`);
   await page.flush();
-  expect(page.run(`dataLayer.push === before`)).toBe(true);
-  expect(page.sent.map((s) => s.m)).toEqual([undefined]);
+  expect(argsOf(page.sent)).toEqual([['event', 'purchase', {}]]);
+  expect(page.counts).toEqual([]);
+});
+
+test('without a mutation hook the page gets the push it assigned, and a page global cannot switch mutation on', async () => {
+  const page = pageWith('');
+  page.run(`window.dataLayer = []; var mine = function () { return Array.prototype.push.apply(dataLayer, arguments); }; dataLayer.push = mine;`);
+  page.run(`window.__tagreeveMutations = [{ rename: [], drop: [], set: [{ path: [{ key: 'a', each: false }], value: 9 }] }]; dataLayer.push({ a: 1 });`);
+  await page.flush();
+  expect(page.run(`dataLayer.push === mine`)).toBe(true);
+  expect(argsOf(page.sent)).toEqual([[{ a: 1 }]]);
+  expect(page.counts).toEqual([]);
 });
 
 test('a frozen push is left as it is and not counted', async () => {
   const page = mutating([rule({ set: { a: 2 } })], `dataLayer.push(Object.freeze({ event: 'x', a: 1 }));`);
   await page.flush();
-  expect(page.sent.map((s) => s.m)).toEqual([undefined]);
+  expect(page.counts).toEqual([]);
 });
 
-test('a push through the wrapper and then the own push of the array is changed and counted once', async () => {
-  const page = mutating([rule({ rename: { a: 'b' } })], `dataLayer.push({ a: 1 }); dataLayer.push({ a: 2 });`);
+test('a push through the wrapper and then the base push is counted once, and the same object pushed again under a new rule is counted again', async () => {
+  const page = pageWith('', [], undefined, { key: KEY });
+  page.run(`window.dataLayer = []; var o = { event: 'x', a: 1 };`);
+  page.run(setMutationsScript(KEY, [rule({ set: { a: 2 } })]));
+  page.run(`dataLayer.push(o);`);
+  page.run(setMutationsScript(KEY, [rule({ set: { a: 2 } }), rule({ set: { a: 3 } })]));
+  page.run(`dataLayer.push(o);`);
   await page.flush();
-  expect(argsOf(page.sent)).toEqual([[{ b: 1 }], [{ b: 2 }]]);
-  expect(page.sent.map((s) => s.m)).toEqual([true, true]);
+  expect(page.counts).toEqual([1, 1]);
+  expect(page.run(`o.a`)).toBe(3);
+});
+
+test('rules install once in any script order: the script with more rules wins', async () => {
+  const page = pageWith('', [], undefined, { key: KEY });
+  page.run(`window.dataLayer = [];`);
+  const first = rule({ set: { a: 1 } });
+  const second = rule({ set: { b: 2 } });
+  page.run(setMutationsScript(KEY, [first, second]));
+  page.run(setMutationsScript(KEY, [first]));
+  page.run(`dataLayer.push({ event: 'x' });`);
+  await page.flush();
+  expect(argsOf(page.sent)).toEqual([[{ event: 'x', a: 1, b: 2 }]]);
+  expect(page.counts).toEqual([1]);
 });

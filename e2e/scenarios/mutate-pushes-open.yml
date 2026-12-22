@@ -1,0 +1,6 @@
+start: /datalayer-classes?build=a
+steps:
+  - mutatePushes: { event: purchase, set: { 'ecommerce.items[*].item_id': '40000000001' } }
+  - evaluate: "cachedPush.call(dataLayer, { event: 'purchase', ecommerce: { items: [{ item_id: 'gid://shopify/ProductVariant/9' }] } })"
+  - evaluate: "dataLayer.push({ event: 'consumer_read', read: document.getElementById('read').textContent })"
+options: { seed: 1, allowUnknownDestination: true }

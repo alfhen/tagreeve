@@ -7,15 +7,21 @@ export const DEFAULT_DATALAYER = 'dataLayer';
 
 export const DATALAYER_TALLY = '__tagreeveTally';
 
-/** The page property that holds the rules of the `mutatePushes` steps so far. Absent until the first step. */
-export const DATALAYER_MUTATIONS = '__tagreeveMutations';
+/** The binding a hook reports changed pushes through, one call per push call that changed something. */
+export const DATALAYER_MUTATED_BINDING = '__tagreeveMutated';
 
-/** Runs in a document, now or before its scripts, and adds a rule to the ones the hook applies. */
-export function addMutationScript(rule: CompiledPushMutation): string {
+/** Names the hook's rule installer and counter. The key is per run, so page code has no fixed name to call. */
+export interface MutationHook {
+  key: string;
+}
+
+/** A script that gives the hook of a document every rule so far. A later script holds more rules and wins, so the order scripts run in does not matter. Returns whether the hook is there. */
+export function setMutationsScript(key: string, rules: readonly CompiledPushMutation[]): string {
   return `(() => {
-  const key = ${JSON.stringify(DATALAYER_MUTATIONS)};
-  if (!Object.prototype.hasOwnProperty.call(window, key)) Object.defineProperty(window, key, { value: [], configurable: true });
-  window[key].push(${JSON.stringify(rule)});
+  const install = window[${JSON.stringify(key)}];
+  if (typeof install !== 'function') return false;
+  install(${JSON.stringify(rules)});
+  return true;
 })()`;
 }
 
@@ -28,7 +34,7 @@ export function hookedLayerNames(names: readonly string[] = []): string[] {
  * so its property is trapped and an existing array is hooked at once. `dataLayer` is always hooked,
  * then each of `names`.
  */
-export function dataLayerInitScript(names: readonly string[] = []): string {
+export function dataLayerInitScript(names: readonly string[] = [], mutation?: MutationHook): string {
   return `(() => {
   const binding = ${JSON.stringify(DATALAYER_BINDING)};
   const names = ${JSON.stringify(hookedLayerNames(names))};
@@ -42,19 +48,24 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
     }
   })();
   const seq = {};
-  const mutationKey = ${JSON.stringify(DATALAYER_MUTATIONS)};
-  const changed = new WeakSet();
-  const handled = new WeakSet();
-  const rulesNow = () => {
-    try {
-      const rules = window[mutationKey];
-      return Array.isArray(rules) && rules.length > 0 ? rules : null;
-    } catch {
-      return null;
-    }
-  };
+  const mutationKey = ${JSON.stringify(mutation?.key ?? null)};
+  const mutatedBinding = ${JSON.stringify(DATALAYER_MUTATED_BINDING)};
+  // Rules live here, never on a page global, so a page without the run's key cannot turn mutation on.
+  let rules = [];
+  if (mutationKey !== null) {
+    Object.defineProperty(window, mutationKey, {
+      value: (next) => {
+        if (Array.isArray(next) && next.length >= rules.length) rules = next;
+      },
+      configurable: true,
+    });
+  }
+  // Items of the push call in progress, so a wrapper and the base push it ends in change a push once.
+  const pending = new WeakSet();
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-  const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+  const isArgs = (value) => Object.prototype.toString.call(value) === '[object Arguments]';
+  // A gtag command is an arguments object: it is not a plain push and is never changed.
+  const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value) && !isArgs(value);
   // Every object the path reaches before its last key, over the items of each [*] segment.
   const parents = (root, path) => {
     let level = [root];
@@ -77,8 +88,15 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
       const key = path[path.length - 1].key;
       for (const parent of parents(item, path)) {
         if (!own(parent, key) || key === to) continue;
-        parent[to] = parent[key];
-        if (delete parent[key] && own(parent, to)) did = true;
+        const had = own(parent, to);
+        const prior = parent[to];
+        const moved = parent[key];
+        parent[to] = moved;
+        // Both keys stay as they were when the move cannot finish.
+        if (!Object.is(parent[to], moved)) continue;
+        if (delete parent[key]) did = true;
+        else if (had) parent[to] = prior;
+        else delete parent[to];
       }
     }
     for (const path of rule.drop) {
@@ -98,19 +116,37 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
     }
     return did;
   };
-  // Each item is changed once, however many wrappers of push it passes through.
-  const mutate = (item) => {
+  const countMutated = (n) => {
     try {
-      const rules = rulesNow();
-      if (!rules || !isObject(item) || handled.has(item)) return;
-      handled.add(item);
-      for (const rule of rules) {
-        if (rule.event !== undefined && item.event !== rule.event) continue;
-        try {
-          if (apply(rule, item)) changed.add(item);
-        } catch {}
-      }
+      const send = window[mutatedBinding];
+      if (typeof send === 'function') Promise.resolve(send(n)).catch(() => {});
     } catch {}
+  };
+  // Changes the items of one push call that no outer wrapper of the same call has changed, and reports how many changed.
+  const enter = (items) => {
+    const mine = [];
+    let changed = 0;
+    try {
+      if (rules.length === 0) return { mine, changed };
+      for (const item of items) {
+        if (!isObject(item) || pending.has(item)) continue;
+        pending.add(item);
+        mine.push(item);
+        let did = false;
+        for (const rule of rules) {
+          if (rule.event !== undefined && item.event !== rule.event) continue;
+          try {
+            if (apply(rule, item)) did = true;
+          } catch {}
+        }
+        if (did) changed++;
+      }
+      if (changed > 0) countMutated(changed);
+    } catch {}
+    return { mine, changed };
+  };
+  const leave = (mine) => {
+    for (const item of mine) pending.delete(item);
   };
   const clock = () => performance.timeOrigin + performance.now();
   const plain = (k, v) => (typeof v === 'function' || v instanceof Node ? undefined : v);
@@ -147,7 +183,7 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
       return false;
     }
   };
-  const argsOf = (item) => safe(Object.prototype.toString.call(item) === '[object Arguments]' ? Array.from(item) : [item]);
+  const argsOf = (item) => safe(isArgs(item) ? Array.from(item) : [item]);
   const stampOf = (item) => {
     try {
       const id = item !== null && typeof item === 'object' ? item['gtm.uniqueEventId'] : undefined;
@@ -168,14 +204,18 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
   };
   const hooks = new WeakMap();
   const wrappers = new WeakMap();
-  // With rules active, page code gets a push that changes its items first, so a wrapper it adds around it, such as GTM's, reads the changed ones.
+  // In a run with a mutatePushes step, page code always gets a push that changes its items first, so a wrapper it adds around it, such as GTM's, reads the changed ones, also through a reference it kept from before the step.
   const mutating = (fn) => {
     if (typeof fn !== 'function') return fn;
     let wrapper = wrappers.get(fn);
     if (!wrapper) {
       wrapper = function (...items) {
-        for (const item of items) mutate(item);
-        return callIt(fn, this, items);
+        const entered = enter(items);
+        try {
+          return callIt(fn, this, items);
+        } finally {
+          leave(entered.mine);
+        }
       };
       wrappers.set(fn, wrapper);
     }
@@ -239,16 +279,15 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
       const items = [];
       for (const item of added) {
         try {
-          items.push({ item, args: argsOf(item), mutated: changed.has(item) });
+          items.push({ item, args: argsOf(item) });
         } catch {}
       }
       if (items.length === 0) return;
       info.posted += items.length;
       const at = t === undefined ? clock() : t;
       defer(guarded(() => {
-        for (const { item, args, mutated } of items) {
+        for (const { item, args } of items) {
           const payload = { t: at, args, uid: stampOf(item), d: token, a: info.a };
-          if (mutated) payload.m = true;
           if (layerName !== 'dataLayer') payload.layer = layerName;
           if (!post(payload)) info.posted -= 1;
         }
@@ -275,10 +314,11 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
           t = clock();
         }
       } catch {}
-      for (const item of items) mutate(item);
+      const entered = enter(items);
       try {
         return callIt(base, this, items);
       } finally {
+        leave(entered.mine);
         try {
           if (this === layer) report(fresh(synced), t);
         } catch {}
@@ -295,7 +335,7 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
         enumerable: false,
         get: guarded(() => {
           schedule();
-          return rulesNow() ? mutating(assigned) : assigned;
+          return mutationKey === null ? assigned : mutating(assigned);
         }),
         set: guarded((fn) => {
           assigned = fn;
@@ -403,8 +443,6 @@ export interface DataLayerPayload {
   uid?: number;
   /** The page replaced `window.dataLayer` with another array. */
   reassigned?: true;
-  /** A `mutatePushes` rule changed this push. */
-  m?: true;
 }
 
 function isConsentCommand(args: unknown[]): boolean {

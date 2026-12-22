@@ -140,6 +140,10 @@ export function hasHandoff(scenario: Scenario): boolean {
   return scenario.steps.some((s) => s.kind === 'handoff');
 }
 
+export function hasMutation(scenario: Scenario): boolean {
+  return scenario.steps.some((s) => s.kind === 'mutatePushes');
+}
+
 export function hasPayment(scenario: Scenario): boolean {
   return scenario.steps.some((s) => s.kind === 'payment');
 }
@@ -631,10 +635,15 @@ export interface RecordScenarioOptions extends RecorderOptions, PlayOptions {
   launch?: typeof launchRecorder;
 }
 
+/** A written count of 0 means a `mutatePushes` step ran and changed nothing, so the record is the page's own pushes. */
+function warnNoMutation(result: RunResult | undefined, warn: ((text: string) => void) | undefined): void {
+  if (result?.records?.run?.mutatedPushes === 0) warn?.('mutatePushes changed no push, so the pushes in this run are the page\'s own.');
+}
+
 /** Launches a recorder, headed when asked or when the scenario has a handoff, plays the scenario and writes the run. */
 export async function recordScenario(options: RecordScenarioOptions): Promise<RunResult> {
   const { parsed, launch = launchRecorder, ...rest } = options;
-  const recorder = await launch({ ...rest, headed: rest.headed || hasHandoff(parsed), handoffOverlay: hasHandoff(parsed) });
+  const recorder = await launch({ ...rest, headed: rest.headed || hasHandoff(parsed), handoffOverlay: hasHandoff(parsed), ...(hasMutation(parsed) ? { mutatePushes: true } : {}) });
   if (recorder.containerFailure) {
     const { message } = recorder.containerFailure;
     throw new ServerContainerFailure(message, await recorder.close());
@@ -643,6 +652,7 @@ export async function recordScenario(options: RecordScenarioOptions): Promise<Ru
     await playScenario(recorder, parsed, rest);
   } catch (error) {
     const result = await recorder.close().catch(() => undefined);
+    warnNoMutation(result, rest.warn);
     if (error instanceof StepError) {
       if (result) error.run = result;
       if (rest.gtmOverride) {
@@ -654,8 +664,8 @@ export async function recordScenario(options: RecordScenarioOptions): Promise<Ru
     throw error;
   }
   const result = await recorder.close();
+  warnNoMutation(result, rest.warn);
   if (result.gtmOverrideFailure) throw new GtmOverrideFailure(result.gtmOverrideFailure, result);
-  if (result.records.run.mutatedPushes === 0) rest.warn?.('mutatePushes changed no push: its event or paths matched nothing, so the run is not mutated.');
   // close() sets containerFailure when the container ended during the run; TypeScript still narrows it to undefined from the check above.
   const lost = recorder.containerFailure as Recorder['containerFailure'];
   if (lost) throw new ServerContainerFailure(lost.message, result);

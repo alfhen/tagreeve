@@ -5,15 +5,16 @@
 <script>
 var build = new URLSearchParams(location.search).get('build');
 window.dataLayer = window.dataLayer || [];
-// Reads each push after it went into the array, as GTM does, so the page shows what a consumer of the layer sees.
+// Reads each push before it calls the push it wrapped, so the page shows what a consumer of the layer is given.
 var original = window.dataLayer.push;
 window.dataLayer.push = function () {
-  var result = original.apply(window.dataLayer, arguments);
   for (var i = 0; i < arguments.length; i++) {
     var items = arguments[i] && arguments[i].ecommerce && arguments[i].ecommerce.items;
     if (items && items[0]) document.getElementById('read').textContent = String(items[0].item_id);
   }
-  return result;
+  return original.apply(window.dataLayer, arguments);
 };
+// A reference a script kept to the push of the layer, called later without going through the layer's property.
+window.cachedPush = window.dataLayer.push;
 window.dataLayer.push({ event: 'purchase', ecommerce: { currency: build === 'b' ? '' : 'USD', items: [{ item_id: build === 'b' ? '40000000001' : 'gid://shopify/ProductVariant/40000000001' }] } });
 </script></body></html>

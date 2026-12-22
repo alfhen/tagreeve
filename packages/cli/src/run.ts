@@ -170,7 +170,7 @@ export function resolveNetwork(args: Pick<RunArgs, 'network' | 'netLog' | 'serve
   const where = configPath === undefined ? 'in the scenario' : `in the scenario or in ${configPath}`;
   const networkMode = args.network ?? parsed.options.network ?? 'stub';
   if (networkMode !== 'stub' && parsed.steps.some((s) => s.kind === 'mutatePushes')) {
-    io.stderr(`A mutatePushes step needs network mode "stub", not "${networkMode}": a run that changes what the page pushes must not send hits to a real account.\n`);
+    io.stderr(`A mutatePushes step needs network mode "stub", not "${networkMode}": the step is for the recorded run of a test, where known vendor hits are answered by the recorder.\n`);
     return undefined;
   }
   const serverHosts = parsed.options.serverHosts ?? [];

@@ -806,8 +806,22 @@ test('mutatePushes names what it refuses', () => {
   expect(step('{ drop: [a], other: 1 }')).toContain('mutatePushes.other: unknown key');
   expect(step('{ drop: ["a..b"] }')).toContain('is not a path');
   expect(step('{ set: { "a.items[*]": 1 } }')).toContain('ends in [*]');
-  expect(step('{ set: { "a.__proto__.b": 1 } }')).toContain('cannot be a key');
+  expect(step('{ set: { "a.__proto__.b": 1 } }')).toContain('has a key that cannot be used');
   expect(step('{ rename: { a: "b.c" } }')).toContain('must be a key name');
-  expect(step('{ set: { a: [1] } }')).toContain('must be a string, number, true, false or null');
+  expect(step('{ set: { a: [1] } }')).toContain('must be a string, a finite number, true, false or null');
+  expect(step('{ set: { a: .inf } }')).toContain('must be a string, a finite number');
+  expect(step('{ set: { a: .nan } }')).toContain('must be a string, a finite number');
   expect(step('{ event: 3, drop: [a] }')).toContain('mutatePushes.event: must be a non-empty event name');
+});
+
+test('mutatePushes messages keep the line and never print a key or path that reads like a value', () => {
+  const secret = 'jane.doe@example.com';
+  const text = `start: /\nsteps:\n  - mutatePushes:\n      drop: [${secret}]\n      rename: { ${secret}: ok }\n      set: { ${secret}: 1 }\n      "${secret}": 1\n`;
+  const message = errorOf(text);
+  expect(message).not.toContain(secret);
+  expect(message).not.toContain('jane');
+  expect(message).toContain('line 4: steps[0].mutatePushes.drop[0]: is not a path');
+  expect(message).toContain('line 5: steps[0].mutatePushes.rename.(other): is not a path');
+  expect(message).toContain('line 6: steps[0].mutatePushes.set.(other): is not a path');
+  expect(message).toContain('line 7: steps[0].mutatePushes.(other): unknown key');
 });
