@@ -1597,23 +1597,11 @@ function safeHost(host: string): string {
   return wildcard ? `*.${shown}` : shown;
 }
 
-/** Text from a scenario or the config for output: each word and each `/` segment of a word that reads as a value prints as (other), with no exemption for any path prefix. A word that still reads as an email, a phone or a hash prints whole as (other). */
+/** Text from a scenario or the config for output. When any part of it reads as a value (an email, a phone or a hash, also when written across words, in groups or with dashes, or a segment that reads as a value), the whole text prints as (other): a part cannot be kept without risking the rest. */
 function safeText(text: string): string {
-  const reads = (t: string) => {
-    const kinds = valueKinds(t);
-    const dotted = valueKinds(t.replaceAll('-', '.'));
-    return kinds.size > 0 || dotted.size > 0;
-  };
-  return text
-    .split(/\s+/)
-    .map((word) => {
-      const masked = word
-        .split('/')
-        .map((segment) => (isValueSegment(segment) || reads(segment) ? OTHER_NAME : segment))
-        .join('/');
-      return reads(masked) ? OTHER_NAME : masked;
-    })
-    .join(' ');
+  const reads = (t: string) => valueKinds(t).size > 0 || valueKinds(t.replaceAll('-', '.')).size > 0 || valueKinds(t.replace(/\s+/g, '')).size > 0;
+  const hasValue = text.split(/[\s/]+/).some((part) => part !== '' && (isValueSegment(part) || reads(part)));
+  return hasValue || reads(text) ? OTHER_NAME : text;
 }
 
 function pathOf(url: string): string {

@@ -2303,10 +2303,18 @@ describe('possibleRealData exceptions', () => {
     const shown = JSON.stringify([results, report]);
     expect(shown).not.toContain('someone.else@example.com');
     expect(shown).not.toContain(phone);
-    expect(report[0]!.reason).toBe('call (other) or (other)');
-    expect(report[1]!.path).toBe('/(other)/sandbox/modern/(other)');
-    expect(report[1]!.reason).toBe('hash (other) sent');
+    expect(report[0]!.reason).toBe('(other)');
+    expect(report[1]!.path).toBe('(other)');
+    expect(report[1]!.reason).toBe('(other)');
     expect(shown).not.toContain('a'.repeat(64));
+  });
+
+  test.each(['call 415 555 0123 today', 'call 415-555-0123 today', 'call +45 12 34 56 78', 'call (415) 555 0123 now', 'mail someone.else @example.com', 'mail someone.else@ example.com', 'mail someone .else@example.com'])('a value written across words in the reason prints the whole reason as (other): %s', (reason) => {
+    const spaced = parseScenario(`start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, host: shop.example.com, reason: "${reason}", until: "2027-01-31" }\n`, [], { today });
+    const report: ExceptionReport[] = [];
+    const results = evaluate(records, spaced, { identity, today, exceptionReport: report });
+    expect(report[0]!.reason).toBe('(other)');
+    expect(JSON.stringify([results, report])).not.toMatch(/415|555|0123|12 34|someone/);
   });
 
   test('without exceptions the check is as before', () => {
