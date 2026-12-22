@@ -27,6 +27,7 @@ export interface PushRuleOutcome {
 
 interface Push {
   id: string;
+  event: DataLayerEvent;
   t: number;
   shape: PushDescription;
   /** The leaf paths of the shape plus every object and array on the way to a leaf. */
@@ -84,7 +85,7 @@ export function evaluatePushRule(rule: Rule, input: PushRuleInput): PushRuleOutc
   const matching: Push[] = input.pushes
     .map((e) => {
       const shape = pushShapeOf(e);
-      return { id: e.id, t: e.t, shape, paths: withContainers(shape.paths) };
+      return { id: e.id, event: e, t: e.t, shape, paths: withContainers(shape.paths) };
     })
     .filter((p) => p.shape.event === sel.event && (sel.kind === undefined || p.shape.kind === sel.kind) && (sel.frame === undefined || p.shape.frame === sel.frame));
   const selected = matching.filter((p) => input.inScope(p.t));
@@ -134,8 +135,7 @@ export function evaluatePushRule(rule: Rule, input: PushRuleInput): PushRuleOutc
   if (sel.classes) {
     const problems: string[] = [];
     const evidence = new Set<string>();
-    const events = new Map(input.pushes.map((e) => [e.id, e]));
-    for (const p of selected) p.classes = pushClassesOf(events.get(p.id)!);
+    for (const p of selected) p.classes = pushClassesOf(p.event);
     for (const [path, listed] of Object.entries(sel.classes)) {
       const matcher = fieldGlob(path);
       const found = new Map<string, number>();
