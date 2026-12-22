@@ -53,7 +53,7 @@ export interface EvaluateOptions {
   identity?: Identity;
   /** Overrides the scenario option; default 50 ms. */
   graceWindowMs?: number;
-  /** The run date for `exceptions`. Default: now. */
+  /** The run date for `exceptions`. Default: the day the recording started. */
   today?: Date;
   /** Receives one entry per option exception: its source, match count and whether it had expired. */
   exceptionReport?: ExceptionReport[];
@@ -175,7 +175,7 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
     serverContainerRan: containerRan,
     serverContainerIdle: containerRan && serverHostRequestCount([...allRequests.values()], scenario.options.serverHosts ?? []) === 0,
     rejectCell: runRecord?.consentCell === 'reject',
-    today: options.today ?? new Date(),
+    today: options.today ?? (runRecord?.startedAt ? new Date(runRecord.startedAt) : new Date()),
     exceptionReport: options.exceptionReport,
   };
 
@@ -1308,16 +1308,32 @@ function builtInChecks(
     ...leaks.map((l) => ({ detail: l.detail, data: { host: l.host, places: l.places, firstParty: l.firstParty }, evidence: l.evidence, requestIds: [l.requestId] })),
   ];
   const today = runDate(ctx.today);
-  const exceptions = (scenario.options.exceptions ?? []).filter((e) => e.check === 'possibleRealData');
+  const exceptions = (scenario.options.exceptions ?? []).filter((e) => e.check === 'possibleRealData').map((e) => ({ e, active: !exceptionExpired(e, today), matcher: exceptionMatcher(e) }));
   const taken = exceptions.map(() => [] as typeof allFindings);
   const kept: typeof allFindings = [];
+  const places = new Map<string, { host: string; path: string } | undefined>();
+  const placeOf = (id: string) => {
+    if (!places.has(id)) {
+      const url = ctx.requests.get(id)?.url;
+      let place: { host: string; path: string } | undefined;
+      try {
+        if (url !== undefined) place = { host: new URL(url).hostname, path: new URL(url).pathname };
+      } catch {
+        place = undefined;
+      }
+      places.set(id, place);
+    }
+    return places.get(id);
+  };
   for (const finding of allFindings) {
-    const at = exceptions.findIndex((e) => !exceptionExpired(e, today) && exceptionCovers(e, finding.requestIds.map((id) => ctx.requests.get(id)).find((r) => r !== undefined)));
-    if (at >= 0) taken[at]!.push(finding);
-    else kept.push(finding);
+    const place = finding.requestIds.map(placeOf).find((p) => p !== undefined);
+    // Every matching exception counts the finding, and the check loses it once.
+    const matching = place ? exceptions.flatMap((x, i) => (x.active && x.matcher(place) ? [i] : [])) : [];
+    for (const i of matching) taken[i]!.push(finding);
+    if (matching.length === 0) kept.push(finding);
   }
-  const evidence = kept.flatMap((f) => f.evidence);
   const findings: RealDataFinding[] = kept;
+  const evidence = kept.flatMap((f) => f.evidence);
   const groups = groupRealData(findings);
   const shownGroups = groups.slice(0, MAX_LISTED);
   const shown = shownGroups.map((g) => g.text).join('; ');
@@ -1343,17 +1359,17 @@ function builtInChecks(
   }
 
   ctx.exceptionReport?.push(
-    ...exceptions.map((e, i) => ({ check: e.check, host: e.host, ...(e.path === undefined ? {} : { path: e.path }), reason: e.reason, until: e.until, source: e.source, matches: taken[i]!.length, expired: exceptionExpired(e, today) })),
+    ...exceptions.map(({ e, active }, i) => ({ check: e.check, host: safeHost(e.host), ...(e.path === undefined ? {} : { path: safeText(e.path) }), reason: safeText(e.reason), until: e.until, source: e.source, matches: taken[i]!.length, expired: !active })),
   );
-  exceptions.forEach((e, i) => {
+  exceptions.forEach(({ e }, i) => {
     const matched = taken[i]!;
     if (matched.length === 0) return;
-    const where = `${e.host}${e.path ?? ''}`;
+    const where = `${safeHost(e.host)}${e.path === undefined ? '' : safeText(e.path)}`;
     addResult(
-      `builtin: possibleRealData exception for ${where}`,
+      'builtin: possibleRealData',
       false,
       matched.flatMap((f) => f.evidence),
-      `Exception in force until ${e.until} (${e.reason}) left ${matched.length} possibleRealData finding${matched.length === 1 ? '' : 's'} out of the check for ${where}.`,
+      `Exception for ${where} in force until ${e.until} (${safeText(e.reason)}) left ${matched.length} possibleRealData finding${matched.length === 1 ? '' : 's'} out of the check.`,
       'warn',
       'exception',
     );
@@ -1550,16 +1566,44 @@ function identityOf(run: Run | undefined): Identity | undefined {
   return fields.every((f) => typeof values[f] === 'string') ? id : undefined;
 }
 
-/** Whether the exception names the request's own host and, when it has a `path`, its path. A finding with no request is never covered. */
-function exceptionCovers(exception: ScenarioException, request: Request | undefined): boolean {
-  if (!request) return false;
-  let url: URL;
-  try {
-    url = new URL(request.url);
-  } catch {
-    return false;
+/** Matches `*` globs by position, with no backtracking: the first segment must open the text, the last must close it, and each middle one is found after the one before. */
+function globMatches(glob: string, text: string): boolean {
+  const parts = glob.split('*');
+  if (parts.length === 1) return glob === text;
+  const first = parts[0]!;
+  const last = parts[parts.length - 1]!;
+  if (text.length < first.length + last.length || !text.startsWith(first) || !text.endsWith(last)) return false;
+  let at = first.length;
+  const end = text.length - last.length;
+  for (const part of parts.slice(1, -1)) {
+    const found = text.indexOf(part, at);
+    if (found < 0 || found + part.length > end) return false;
+    at = found + part.length;
   }
-  return hostMatches(url.hostname, [exception.host]) && (exception.path === undefined || globToRegExp(exception.path).test(url.pathname));
+  return true;
+}
+
+/** The exception's host and path test, built once per exception. Reads the request's own host and path, never the masked ones. */
+function exceptionMatcher(exception: ScenarioException): (place: { host: string; path: string }) => boolean {
+  return ({ host, path }) => hostMatches(host, [exception.host]) && (exception.path === undefined || globMatches(exception.path, path));
+}
+
+/** A host from a scenario or the config for output: a label that reads as a value prints as (other), as in a finding's host. A leading `*.` stays. */
+function safeHost(host: string): string {
+  const wildcard = host.startsWith('*.');
+  const shown = requestHost(`http://${wildcard ? host.slice(2) : host}/`) ?? OTHER_NAME;
+  return wildcard ? `*.${shown}` : shown;
+}
+
+/** Text from a scenario or the config for output: each word, and each path segment of a word, that reads as a value prints as (other), and a text that still reads as an email or a phone prints whole as (other). */
+function safeText(text: string): string {
+  const masked = text
+    .split(/\s+/)
+    .map((word) => maskValuePath(word, OTHER_NAME))
+    .join(' ');
+  const kinds = valueKinds(masked);
+  const dotted = valueKinds(masked.replaceAll('-', '.'));
+  return kinds.has('email') || kinds.has('phone') || dotted.has('email') || dotted.has('phone') ? OTHER_NAME : masked;
 }
 
 function pathOf(url: string): string {
