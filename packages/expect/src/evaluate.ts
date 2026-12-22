@@ -41,7 +41,7 @@ import { earlyIdentityPush } from './early-identity-push.ts';
 import { doubleSend } from './double-send.ts';
 import { idHandover } from './id-handover.ts';
 import { clickIdHandover } from './click-id-handover.ts';
-import { serverContainerRejected, serverHostRequestCount, type ServerContainerRejected } from './server-container-rejected.ts';
+import { serverContainerRejected, serverContainerSilent, serverHostRequestCount, type ServerContainerRejected, type ServerContainerSilent } from './server-container-rejected.ts';
 import { hostMatches, isFirstPartyHost } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
 import { evaluateTagRule, expectedTagsOf, type ExpectedTags } from './tags.ts';
@@ -199,6 +199,8 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
   // A container that rejected the requests is not a container that served the wrong config, so the tag rule keeps its generic message.
   if (rejected && !rejected.pass) ctx.serverContainerRan = false;
 
+  const silent = containerRan && rejected ? silentOf(records, ctx, scenario, rejected, runRecord) : undefined;
+
   for (const kind of ['mustNot', 'must'] as const)
     for (const rule of scenario.expect[kind]) {
       const outcome = evaluateRule(rule, ctx);
@@ -211,6 +213,11 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
         add(`${kind}: ${rule.description}`, false, evidence, REJECTED_MESSAGE, 'warn', 'serverContainerRejected');
         continue;
       }
+      // Only a passed mustNot rests on no server hit: a must that found too few hits is real evidence of a missing one.
+      if (silent && !silent.pass && kind === 'mustNot' && pass && !ownNote && rule.filter.sentBy !== 'browser' && !rule.tag && !rule.dataLayer && !rule.cookie) {
+        add(`${kind}: ${rule.description}`, false, evidence, SILENT_MESSAGE, 'warn', 'serverContainerSilent');
+        continue;
+      }
       const passes = (c: Context) => evaluateRuleHits(rule, c).pass;
       const scoped = !rule.tag && !rule.dataLayer && isScoped(rule);
       const failureRests = scoped && !pass && failureRestsOnProbableLink(ctx, passes, rule);
@@ -220,11 +227,27 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
       add(`${kind}: ${rule.description}`, pass, evidence, message, countRests ? 'warn' : outcome.severity, countRests ? 'serverSendProbableLink' : note, scoped && (pass || failureRests));
     }
 
-  builtInChecks(records, scenario, ctx, add, rejected);
+  builtInChecks(records, scenario, ctx, add, rejected, silent);
   return results;
 }
 
+function silentOf(records: readonly Input[], ctx: Context, scenario: Scenario, rejected: ServerContainerRejected, runRecord: Run | undefined): ServerContainerSilent {
+  const calls = [...ctx.requests.values()].filter((r) => r.captured === 'serverContainer');
+  const decoded = new Set(ctx.hits.filter((h) => ctx.serverHitIds.has(h.id)).map((h) => h.requestId));
+  return serverContainerSilent({
+    requests: [...ctx.requests.values()],
+    responses: ctx.responses,
+    serverHosts: scenario.options.serverHosts ?? [],
+    rejected,
+    decodedCalls: decoded.size,
+    containerCalls: calls.length,
+    rejectCell: ctx.rejectCell === true,
+    hasDiagnostics: Boolean(runRecord?.serverContainer?.diagnostics),
+  });
+}
+
 const REJECTED_MESSAGE = 'cannot evaluate: the server container rejected most browser requests';
+const SILENT_MESSAGE = 'cannot evaluate: the server container sent no vendor call';
 
 type RuleOutcome = { pass: boolean; evidence: string[]; message: string; note?: ResultNote; severity?: Severity; /** A failed must that more matching hits could turn into a pass. */ absent?: boolean };
 
@@ -1195,7 +1218,7 @@ function countByHost(flags: readonly Flag[], ctx: Context): string {
 }
 
 /** Built-in checks whose default is not `fail`. */
-const DEFAULT_SEVERITY: Partial<Record<BuiltinName, Severity>> = { earlyIdentifiers: 'warn', consentModeSetup: 'warn', consentModeOrder: 'warn', consentStateMismatch: 'warn', earlyIdentityPush: 'warn', idHandover: 'warn', doubleSend: 'warn', clickIdHandover: 'warn', serverContainerRejected: 'warn' };
+const DEFAULT_SEVERITY: Partial<Record<BuiltinName, Severity>> = { earlyIdentifiers: 'warn', consentModeSetup: 'warn', consentModeOrder: 'warn', consentStateMismatch: 'warn', earlyIdentityPush: 'warn', idHandover: 'warn', doubleSend: 'warn', clickIdHandover: 'warn', serverContainerRejected: 'warn', serverContainerSilent: 'warn' };
 
 function builtInChecks(
   records: readonly Input[],
@@ -1203,6 +1226,7 @@ function builtInChecks(
   ctx: Context,
   addResult: (expectation: string, pass: boolean, evidence: string[], message: string, severity?: Severity, note?: ResultNote, timeJudged?: boolean) => void,
   rejected: ServerContainerRejected | undefined,
+  silent: ServerContainerSilent | undefined,
 ) {
   const add = (name: BuiltinName, pass: boolean, evidence: string[], message: string, note?: ResultNote, timeJudged = false) =>
     addResult(
@@ -1383,6 +1407,7 @@ function builtInChecks(
   if (rejected) {
     add('serverContainerRejected', rejected.pass, rejected.evidence, rejected.message);
   }
+  if (silent) add('serverContainerSilent', silent.pass, silent.evidence, silent.message);
 }
 
 const DENIABLE = ['analytics', 'ads', 'adUserData'] as const;

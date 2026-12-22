@@ -59,7 +59,16 @@ interface HitFields {
   pinterestEvent: string | undefined;
   optIn: boolean;
   reporterOnly: boolean;
+  send: SendMode;
 }
+
+/** What the stand-in sends for a hit: everything (the default), nothing, one GA4 call, or one call no decoder reads. */
+type SendMode = 'all' | 'none' | 'ga4' | 'custom';
+const SEND_MODES: readonly SendMode[] = ['none', 'ga4', 'custom'];
+const CUSTOM_URL = 'https://collect.pw-custom.example.invalid/hit';
+/** Free text that the container logs on a silent hit, which no category pattern reads. The record and the reports must not hold it. */
+export const SILENT_FREE_TEXT = 'pw-free-text-marker /private/pw-path?token=pw-fixture-access-token';
+export const SILENT_DIAGNOSTIC_LINE = 'No client claimed the request';
 
 /**
  * Stands in for a real server container without Docker. Like the real image it reads only the
@@ -202,10 +211,23 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
       pinterestEvent: url.searchParams.get('pinterest') || undefined,
       optIn: [OPT_IN_VALUE, OPT_IN_SELF_ONLY_VALUE].includes(url.searchParams.get(OPT_IN_PARAM) ?? ''),
       reporterOnly: url.searchParams.get(OPT_IN_PARAM) === OPT_IN_SELF_ONLY_VALUE,
+      send: SEND_MODES.find((mode) => mode === url.searchParams.get('send')) ?? 'all',
     };
   }
 
   async function sendVendorCalls(fields: HitFields): Promise<void> {
+    if (fields.send === 'none') {
+      console.error(SILENT_DIAGNOSTIC_LINE);
+      console.error(`${SILENT_FREE_TEXT} config=${FIXTURE_CONFIG}`);
+      return;
+    }
+    if (fields.send === 'custom') {
+      console.error(`Calling ${CUSTOM_URL}`);
+      await viaProxy('POST', CUSTOM_URL, '{}').catch((error: unknown) => {
+        console.error(`Vendor call failed: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      return;
+    }
     const hashed = /^[0-9a-f]{64}$/.test(fields.email) ? fields.email : createHash('sha256').update(fields.email.trim().toLowerCase()).digest('hex');
     const capi = JSON.stringify({
       data: [
@@ -224,13 +246,13 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
       ['GET', `https://www.googleadservices.com/pagead/conversion/000000001/?label=pw-label&oid=${encodeURIComponent(fields.eventId)}`, undefined],
       ['POST', 'https://graph.facebook.com/v21.0/100000000000001/events?access_token=pw-fixture-access-token', capi],
     ];
-    for (const [method, url, body] of calls) {
+    for (const [method, url, body] of fields.send === 'ga4' ? calls.slice(0, 1) : calls) {
       console.error(`Calling ${url}`);
       await viaProxy(method, url, body).catch((error: unknown) => {
         console.error(`Vendor call failed: ${error instanceof Error ? error.message : String(error)}`);
       });
     }
-    if (fields.pinterestEvent === undefined) return;
+    if (fields.pinterestEvent === undefined || fields.send === 'ga4') return;
     const pinterest = JSON.stringify({
       data: [
         {

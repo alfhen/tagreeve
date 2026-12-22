@@ -7,9 +7,10 @@ import { lookup } from 'node:dns/promises';
 import net from 'node:net';
 import { hostname } from 'node:os';
 import { isAbsolute } from 'node:path';
-import { serverHostOf, type ServerContainerErrorClass } from '@tagreeve/core';
+import { serverHostOf, type ServerContainerDiagnostics, type ServerContainerErrorClass } from '@tagreeve/core';
 import { isLoopbackHost } from '../guard.ts';
 import { Scrubber } from '../gtm-scrub.ts';
+import { createDiagnosticsCounter } from './diagnostics.ts';
 import { baseImage, checkDockerPresent, dockerUnavailableMessage, IMAGE_REPOSITORY, imageTag, isDigestReference, NAME_PREFIX, NODE_BIN, OWNER_HOST_LABEL, OWNER_PID_LABEL, PROBE_HOST, PROBE_SCRIPT, RELAY_SCRIPT, runDocker } from './image.ts';
 
 export const CONFIG_ENV = 'TAGREEVE_SERVER_CONTAINER_CONFIG';
@@ -146,6 +147,8 @@ export interface ServerContainer {
   readonly origin: string;
   /** The last scrubbed log lines. */
   logTail(): string[];
+  /** Fixed categories with counts, for every log line since the start. Holds no log text. */
+  diagnostics(): ServerContainerDiagnostics;
   /** True once the container (or the stand-in) has ended. */
   hasExited(): boolean;
   stop(): Promise<void>;
@@ -304,8 +307,11 @@ export async function startServerContainer(options: StartOptions): Promise<Serve
   const authPart = authPartOf(config);
   const scrub = createLogScrubber([config, authPart ?? '', options.proxyCredential]);
   const lines: string[] = [];
+  const diagnostics = createDiagnosticsCounter();
   const push = (line: string): void => {
-    lines.push(scrub(line));
+    const scrubbed = scrub(line);
+    diagnostics.add(scrubbed);
+    lines.push(scrubbed);
     if (lines.length > LOG_LINES) lines.shift();
   };
   const tail = (): string => (lines.length > 0 ? `\nLast lines of the container log:\n${lines.join('\n')}` : '');
@@ -352,7 +358,7 @@ export async function startServerContainer(options: StartOptions): Promise<Serve
       cleanups.push(async () => void child.kill('SIGKILL'));
       const origin = `http://127.0.0.1:${port}`;
       await waitReady(origin, follower);
-      return { origin, logTail: () => [...lines], hasExited: follower.ended, stop };
+      return { origin, logTail: () => [...lines], diagnostics: diagnostics.counts, hasExited: follower.ended, stop };
     }
 
     const docker = (args: string[], extraEnv: NodeJS.ProcessEnv = {}, timeoutMs?: number) => runDocker(args, { env: { ...baseEnv, ...extraEnv }, timeoutMs });
@@ -427,7 +433,7 @@ export async function startServerContainer(options: StartOptions): Promise<Serve
     cleanups.push(async () => void child.kill('SIGKILL'));
     const origin = `http://127.0.0.1:${publishedPort}`;
     await waitReady(origin, follower);
-    return { origin, logTail: () => [...lines], hasExited: follower.ended, stop };
+    return { origin, logTail: () => [...lines], diagnostics: diagnostics.counts, hasExited: follower.ended, stop };
   } catch (error) {
     await stop();
     throw error;

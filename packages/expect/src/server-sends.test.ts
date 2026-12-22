@@ -669,12 +669,16 @@ describe('a container that rejected the browser requests', () => {
     expectOld(rs);
   });
 
-  test('only 1 of 5 requests is rejected: the old verdicts stay', () => {
+  test('only 1 of 5 requests is rejected: the rejected check passes and no rule carries its note', () => {
     const opts = { statuses: [400, 200, 200, 200, 200] };
     expect(records(opts).filter((r) => r.type === 'response' && r.status === 400)).toHaveLength(1);
     const rs = go(rules, opts);
     expect(check(rs, 'serverContainerRejected').pass).toBe(true);
-    expectOld(rs);
+    expect(mustOf(rs)).toMatchObject({ pass: false });
+    expect(mustOf(rs).note).toBeUndefined();
+    expect(rs.filter((r) => r.note === NOTE)).toEqual([]);
+    // The four answered requests sent no vendor call, so the container is silent and the passed mustNot cannot be evaluated.
+    expect(mustNotOf(rs)).toMatchObject({ pass: false, severity: 'warn', note: 'serverContainerSilent' });
   });
 
   test('a matching server hit keeps a passing must', () => {
