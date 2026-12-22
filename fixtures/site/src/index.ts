@@ -25,6 +25,7 @@ const publicDir = new URL('../public/', import.meta.url);
 const pages: Record<string, string> = {
   '/': 'index.html',
   '/real-data-first-party': 'real-data-first-party.html',
+  '/exception-paths': 'exception-paths.html',
   '/products/fake-tee': 'product.html',
   '/collections/all': 'collection.html',
   '/cart': 'cart.html',

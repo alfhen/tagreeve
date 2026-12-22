@@ -37,6 +37,7 @@ export interface CaptureCoverage {
  * 0.11.0 adds, within version 5, the note `noServerTagReports`.
  * 0.12.0 adds, within version 5, the optional field `Flag.realData` and the flag kind `vendorHostBlocked`.
  * 0.13.0 adds, within version 5, the flag kind `undecodedPayload`.
+ * 0.15.0 adds, within version 5, the note `exception`.
  * A new flag kind or a new optional field that an older reader of the same version reads correctly does not bump
  * the version. A new required field, or a changed meaning, does.
  * A record with no version is version 0.
@@ -392,7 +393,9 @@ export type ResultNote =
   | 'serverContainerRejected'
   | 'noTagReports'
   | 'noServerTagReports'
-  | 'tagNameUnknown';
+  | 'tagNameUnknown'
+  // A result that holds the findings an option exception took out of a check.
+  | 'exception';
 
 export type Severity = 'fail' | 'warn';
 

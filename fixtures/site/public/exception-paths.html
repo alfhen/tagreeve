@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Exception paths</title>
+</head>
+<body>
+<h1>Exception paths</h1>
+<p>Sends a made-up hash that is not the run identity's to two paths on the shop itself. With <code>?only=a</code> it sends to the first path only.</p>
+<script>
+(function () {
+  var hash = '5b1c7e9a3d5f7b9d1e3a5c7f9b1d3e5a7c9f1b3d5e7a9c1f3b5d7e9a1c3f5b7d';
+  var only = new URLSearchParams(location.search).get('only');
+  setTimeout(function () {
+    fetch('/exception-paths/known', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page_url: hash }) });
+    if (only !== 'a') fetch('/exception-paths/other', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page_url: hash }) });
+  }, 500);
+})();
+</script>
+</body>
+</html>

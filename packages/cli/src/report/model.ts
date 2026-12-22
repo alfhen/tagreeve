@@ -117,6 +117,7 @@ export const NOTE_TEXT: Record<ResultNote, string> = {
   noTagReports: `cannot evaluate: no tag report from this container. For web tags, install the reporter and run with --gtm-override: ${TAG_REPORTER_HINT}`,
   noServerTagReports: `cannot evaluate: no server tag report from this container. Install the server reporter (${SERVER_TAG_REPORTER_HINT}) and run with --server-container, with a container config from the workspace preview environment, not the published version.`,
   tagNameUnknown: 'cannot evaluate: the tag has no name in its report or in expectedTags',
+  exception: 'an exception in force took these findings out of the check; they are listed here as a warning',
 };
 
 const CANNOT_EVALUATE_NOTES: readonly ResultNote[] = ['cannotEvaluateBody', 'fieldsNotRecorded', 'serverSendUnlinked', 'serverContainerRejected', 'noTagReports', 'noServerTagReports', 'tagNameUnknown'];

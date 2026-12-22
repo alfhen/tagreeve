@@ -2,7 +2,7 @@ import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { canaryValues, CANARY_NAMES, fillVars, jsonLine, jsonText, bareHost, parseServerHostEntry, readRun, serverHostOf, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
 import { parseTrackerList, type TrackerEntry } from '@tagreeve/decoders';
-import { DEFAULT_GRACE_MS, evaluate, hostMatches, isLoopbackPattern, mergeOptions, parseScenario, REJECT_CELL_SENTENCE, ScenarioError, serverHostRequestCount, type Scenario, type Viewport } from '@tagreeve/expect';
+import { DEFAULT_GRACE_MS, evaluate, type ExceptionReport, hostMatches, isLoopbackPattern, mergeOptions, parseScenario, REJECT_CELL_SENTENCE, ScenarioError, serverHostRequestCount, type Scenario, type Viewport } from '@tagreeve/expect';
 import {
   CONFIG_ENV,
   defaultServerContainerImage,
@@ -433,11 +433,13 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
   if (spec.consentCell !== undefined) records.run.consentCell = spec.consentCell;
   if (canaries) records.run.canaries = canaries;
   if (variant) records.run.variant = variant.name;
-  let results: Result[] = evaluate(allRecords(records), parsed);
+  const exceptions: ExceptionReport[] = [];
+  let results: Result[] = evaluate(allRecords(records), parsed, { exceptionReport: exceptions });
+  for (const e of exceptions) if (e.expired) io.stderr(`Warning: the ${e.check} exception for ${e.host}${e.path ?? ''} (${e.source}) expired on ${e.until} and is not applied.\n`);
   if (scrubber) results = scrubber.deep(results);
   await appendFile(path, results.map((r) => jsonLine(r)).join(''));
   const serverContainerWarning = idleContainerWarning(records, parsed.options.serverHosts ?? []);
-  return { code: exitCodeFor(results), path, summary: buildSummary(records, results, path), ...(serverContainerWarning && { serverContainerWarning }) };
+  return { code: exitCodeFor(results), path, summary: buildSummary(records, results, path, exceptions), ...(serverContainerWarning && { serverContainerWarning }) };
 }
 
 export async function loadConfigOrReport(flag: string | undefined, io: Io): Promise<{ ok: true; loaded: LoadedConfig | undefined } | { ok: false }> {

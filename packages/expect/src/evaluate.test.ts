@@ -17,7 +17,7 @@ import {
 } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
 import { decodeRequest, encodedQueryValues } from '@tagreeve/decoders';
-import { HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, findForeignData, placeHitsInEpochs, type EvalEpoch } from './evaluate.ts';
+import { HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, findForeignData, placeHitsInEpochs, type EvalEpoch, type ExceptionReport } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 import { README_SCENARIO } from './readme-scenario.ts';
 
@@ -2209,5 +2209,119 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
     const withExtra = post(telemetry(configUrl(longer), { email_hash: OTHER }));
     expect(places(withExtra)).toEqual(['payload.email_hash']);
     expect(places(r)).toEqual([]);
+  });
+});
+
+describe('possibleRealData exceptions', () => {
+  const today = new Date('2026-12-22T10:00:00Z');
+  const foreign = Buffer.from('{"em":"someone.else@example.com"}').toString('base64');
+  const known = hit({}, { url: 'https://shop.example.com/api/known', postData: foreign });
+  const other = hit({}, { url: 'https://shop.example.com/api/other', postData: foreign });
+  const records = [known.hit, known.req, other.hit, other.req];
+  const scenario = (until: string, rest = 'host: shop.example.com, path: /api/known') =>
+    parseScenario(`start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, ${rest}, reason: the landing URL is echoed, until: "${until}" }\n`, [], { today });
+  const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;
+
+  test('an exception for one path leaves the other finding in the check and reports one warning (X150-1)', () => {
+    const report: ExceptionReport[] = [];
+    const results = evaluate(records, scenario('2027-01-31'), { identity, today, exceptionReport: report });
+    expect(find(results).pass).toBe(false);
+    expect(find(results).evidence).toEqual([other.req.id, other.hit.id]);
+    const warns = results.filter((r) => r.note === 'exception');
+    expect(warns).toHaveLength(1);
+    expect(warns[0]!.expectation).toBe('builtin: possibleRealData');
+    expect(warns[0]).toMatchObject({ pass: false, severity: 'warn', evidence: [known.req.id, known.hit.id] });
+    expect(warns[0]!.message).toBe('Exception for shop.example.com/api/known in force until 2027-01-31 (the landing URL is echoed) left 1 possibleRealData finding out of the check.');
+    expect(report).toEqual([{ check: 'possibleRealData', host: 'shop.example.com', path: '/api/known', reason: 'the landing URL is echoed', until: '2027-01-31', source: 'scenario', matches: 1, expired: false }]);
+  });
+
+  test('with the other finding gone the check passes and the warning stays (X150-2)', () => {
+    const results = evaluate([known.hit, known.req], scenario('2027-01-31'), { identity, today });
+    expect(find(results).pass).toBe(true);
+    expect(results.filter((r) => r.note === 'exception')).toHaveLength(1);
+  });
+
+  test('a host wildcard and a path glob match, and no path means every path', () => {
+    const wild = evaluate(records, scenario('2027-01-31', 'host: "*.example.com", path: /api/*'), { identity, today });
+    expect(find(wild).pass).toBe(true);
+    expect(wild.find((r) => r.note === 'exception')!.message).toContain('left 2 possibleRealData findings');
+    expect(find(evaluate(records, scenario('2027-01-31', 'host: shop.example.com'), { identity, today })).pass).toBe(true);
+  });
+
+  test('another host or path does not match, and an unused exception adds no result', () => {
+    for (const rest of ['host: cdn.example.com', 'host: shop.example.com, path: /api']) {
+      const results = evaluate(records, scenario('2027-01-31', rest), { identity, today });
+      expect(find(results).evidence).toEqual([known.req.id, known.hit.id, other.req.id, other.hit.id]);
+      expect(results.filter((r) => r.note === 'exception')).toHaveLength(0);
+    }
+  });
+
+  test('an exception applies through its until day and not after (X150-3)', () => {
+    const report: ExceptionReport[] = [];
+    expect(find(evaluate(records, scenario('2026-12-22', 'host: shop.example.com'), { identity, today })).pass).toBe(true);
+    const results = evaluate(records, scenario('2026-12-21', 'host: shop.example.com'), { identity, today, exceptionReport: report });
+    expect(find(results).pass).toBe(false);
+    expect(results.filter((r) => r.note === 'exception')).toHaveLength(0);
+    expect(report[0]).toMatchObject({ matches: 0, expired: true });
+  });
+
+  test('every matching exception counts a finding, and the check loses it once', () => {
+    const both = parseScenario(
+      'start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, host: "*.example.com", reason: broad, until: "2027-01-31" }\n    - { check: possibleRealData, host: shop.example.com, path: /api/known, reason: narrow, until: "2027-01-31" }\n',
+      [],
+      { today },
+    );
+    const report: ExceptionReport[] = [];
+    const results = evaluate(records, both, { identity, today, exceptionReport: report });
+    expect(find(results).pass).toBe(true);
+    expect(report.map((r) => r.matches)).toEqual([2, 1]);
+    expect(results.filter((r) => r.note === 'exception')).toHaveLength(2);
+  });
+
+  test('the run date is the day the recording started unless a clock is given', () => {
+    const run = { type: 'run', id: runId, startedAt: Date.parse('2027-01-31T23:59:00Z'), networkMode: 'stub', site: 'https://shop.example.com' } as unknown as Run;
+    const edge = scenario('2027-01-31', 'host: shop.example.com');
+    // Started on the until day: the exception holds. Started the next day: it does not.
+    expect(find(evaluate([run, ...records], edge, { identity })).pass).toBe(true);
+    const later = { ...run, startedAt: Date.parse('2027-02-01T00:01:00Z') } as Run;
+    expect(find(evaluate([later, ...records], edge, { identity })).pass).toBe(false);
+    // An injected clock wins over the recorded start.
+    expect(find(evaluate([later, ...records], edge, { identity, today: new Date('2027-01-31T12:00:00Z') })).pass).toBe(true);
+    expect(find(evaluate([run, ...records], edge, { identity, today: new Date('2027-02-01T12:00:00Z') })).pass).toBe(false);
+  });
+
+  test('output holds no value-like text from the host, path or reason', () => {
+    const phone = '4155550123';
+    const valued = parseScenario(
+      `start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, host: "*.example.com", path: "/api/*", reason: "call ${phone} or someone.else@example.com", until: "2027-01-31" }\n    - { check: possibleRealData, host: "*.example.com", path: "/web-pixels@0.0.0-fixture/sandbox/modern/someone.else@example.com", reason: "hash ${'a'.repeat(64)} sent", until: "2027-01-31" }\n`,
+      [],
+      { today },
+    );
+    const report: ExceptionReport[] = [];
+    const results = evaluate(records, valued, { identity, today, exceptionReport: report });
+    // Only the fields built from the exception are read: record IDs are random and say nothing about masking.
+    expect(results.filter((r) => r.note === 'exception').map((r) => r.message)).toEqual([
+      'Exception for *.example.com/api/* in force until 2027-01-31 ((other)) left 2 possibleRealData findings out of the check.',
+    ]);
+    expect(report).toEqual([
+      { check: 'possibleRealData', host: '*.example.com', path: '/api/*', reason: '(other)', until: '2027-01-31', source: 'scenario', matches: 2, expired: false },
+      { check: 'possibleRealData', host: '*.example.com', path: '(other)', reason: '(other)', until: '2027-01-31', source: 'scenario', matches: 0, expired: false },
+    ]);
+  });
+
+  test.each(['call 415 555 0123 today', 'call 415-555-0123 today', 'call +45 12 34 56 78', 'call (415) 555 0123 now', 'mail someone.else @example.com', 'mail someone.else@ example.com', 'mail someone .else@example.com'])('a value written across words in the reason prints the whole reason as (other): %s', (reason) => {
+    const spaced = parseScenario(`start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, host: shop.example.com, reason: "${reason}", until: "2027-01-31" }\n`, [], { today });
+    const report: ExceptionReport[] = [];
+    const results = evaluate(records, spaced, { identity, today, exceptionReport: report });
+    expect(results.filter((r) => r.note === 'exception').map((r) => r.message)).toEqual([
+      'Exception for shop.example.com in force until 2027-01-31 ((other)) left 2 possibleRealData findings out of the check.',
+    ]);
+    expect(report[0]!.reason).toBe('(other)');
+  });
+
+  test('without exceptions the check is as before', () => {
+    const results = evaluate(records, parseScenario('start: /'), { identity });
+    expect(find(results).message).toContain('found 2');
+    expect(results.some((r) => r.note === 'exception')).toBe(false);
   });
 });

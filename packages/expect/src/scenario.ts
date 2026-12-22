@@ -139,6 +139,50 @@ export function parseViewportText(text: string): Viewport | undefined {
 
 export const VIEWPORT_HINT = `a size such as 390x844, with each side from ${VIEWPORT_MIN} to ${VIEWPORT_MAX}`;
 
+/** The only check an exception may name in 0.15.0. */
+export const EXCEPTION_CHECKS = ['possibleRealData'] as const;
+export const MAX_EXCEPTIONS = 50;
+/** The furthest an `until` may lie from the run date. */
+export const MAX_EXCEPTION_DAYS = 366;
+const EXCEPTION_KEYS = ['check', 'host', 'path', 'reason', 'until'];
+const MAX_EXCEPTION_TEXT = 200;
+const DAY_MS = 86_400_000;
+
+/** A finding of one check that the project has decided to accept, until a date. */
+export interface ScenarioException {
+  check: (typeof EXCEPTION_CHECKS)[number];
+  /** A host or `*.domain` wildcard, matched against the request's own host. */
+  host: string;
+  /** A `*` glob on the request path. Absent means every path. */
+  path?: string;
+  reason: string;
+  /** A calendar date, `YYYY-MM-DD`. The exception applies through that day, by UTC date. */
+  until: string;
+  /** Where the entry was written. Set by the parser, never read from the file. */
+  source: 'scenario' | 'config';
+}
+
+/** The UTC calendar date of `at`, as `YYYY-MM-DD`. */
+export function runDate(at: Date): string {
+  return at.toISOString().slice(0, 10);
+}
+
+/** Days from the UTC date `from` to the UTC date `to`, both `YYYY-MM-DD`. */
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+function isCalendarDate(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+}
+
+/** An exception applies through its `until` day. */
+export function exceptionExpired(exception: Pick<ScenarioException, 'until'>, today: string): boolean {
+  return exception.until < today;
+}
+
 export interface ScenarioOptions {
   network?: Exclude<NetworkMode, 'live'>;
   seed?: number;
@@ -151,6 +195,8 @@ export interface ScenarioOptions {
   firstPartyHosts?: string[];
   /** Hosts or `*.domain` wildcards whose `identifierRoute` routes are counted as allowed and not judged. */
   identifierRouteAllow?: string[];
+  /** Findings of one check that the project accepts for a host and path until a date. The config's list and the scenario's list are joined. */
+  exceptions?: ScenarioException[];
   /** `false` makes requests to known platform hosts `unknownDestination` again. Default: true. */
   platformHosts?: boolean;
   /** Regular expression matched against request URLs: a matching request in an `addToCart` step counts as a cart change. */
@@ -241,7 +287,7 @@ const NETWORKS = ['stub', 'server'];
 const CONSENT_ANSWERS = ['accept', 'reject', 'none', 'withdraw'];
 const STEP_KINDS = ['visit', 'click', 'fill', 'select', 'consent', 'wait', 'addToCart', 'evaluate', 'checkpoint', 'handoff', 'payment'];
 const TOP_KEYS = ['start', 'vars', 'identity', 'steps', 'expect', 'options'];
-const OPTION_KEYS = ['network', 'seed', 'consentTimeout', 'graceWindow', 'optionalTimeout', 'allowUnknownDestination', 'firstPartyHosts', 'identifierRouteAllow', 'platformHosts', 'cartRequest', 'unloadGapIgnore', 'dataLayerNames', 'builtins', 'identifierFields', 'serverHosts', 'viewport', 'withdrawWith', 'withdrawWait', 'canaries', 'consentMode'];
+const OPTION_KEYS = ['network', 'seed', 'consentTimeout', 'graceWindow', 'optionalTimeout', 'allowUnknownDestination', 'firstPartyHosts', 'identifierRouteAllow', 'platformHosts', 'cartRequest', 'unloadGapIgnore', 'dataLayerNames', 'builtins', 'identifierFields', 'serverHosts', 'viewport', 'withdrawWith', 'withdrawWait', 'canaries', 'consentMode', 'exceptions'];
 export const MAX_DATALAYER_NAMES = 8;
 export const DATALAYER_NAME_PATTERN = /^[A-Za-z_$][\w$]{0,63}$/;
 export const NEVER_TRAPPED_NAMES: readonly string[] = ['location', 'Shopify', '__proto__', 'constructor', 'prototype'];
@@ -319,6 +365,10 @@ export interface ParseOptionsSettings {
   keys?: readonly string[];
   /** `false` keeps every value out of the messages. */
   echo?: boolean;
+  /** Recorded on each exception. The project config passes `config`. */
+  source?: ScenarioException['source'];
+  /** The date `until` is judged against. Default: now. */
+  today?: Date;
 }
 
 function parseConsentMode(v: unknown, p: Path, fail: (path: Path, message: string) => void): ConsentModeExpectation | undefined {
@@ -351,8 +401,36 @@ function parseConsentMode(v: unknown, p: Path, fail: (path: Path, message: strin
   return expected;
 }
 
+function parseExceptions(v: unknown, p: Path, fail: (path: Path, message: string) => void, source: ScenarioException['source'], today: string): ScenarioException[] | undefined {
+  if (!Array.isArray(v) || v.length === 0 || v.length > MAX_EXCEPTIONS) {
+    fail(p, `must be a list of 1 to ${MAX_EXCEPTIONS} entries, each { check, host, path, reason, until }`);
+    return undefined;
+  }
+  const out: ScenarioException[] = [];
+  v.forEach((item, i) => {
+    const ep = [...p, i];
+    if (!isMap(item)) return fail(ep, 'must be a mapping with check, host, reason and until, and an optional path');
+    let ok = true;
+    const bad = (key: string, message: string) => {
+      ok = false;
+      fail([...ep, key], message);
+    };
+    for (const key of Object.keys(item)) if (!EXCEPTION_KEYS.includes(key)) bad(key, `unknown key, expected one of ${EXCEPTION_KEYS.join(', ')}`);
+    const { check, host, path, reason, until } = item;
+    if (!(EXCEPTION_CHECKS as readonly unknown[]).includes(check)) bad('check', `required, must be ${EXCEPTION_CHECKS.join(' or ')}`);
+    if (!isHostPattern(host)) bad('host', `required, must be a host such as cdn.example.com or a wildcard such as *.example.com`);
+    if (path !== undefined && !(typeof path === 'string' && /^\/[^\s\u0000-\u001f\u007f]*$/.test(path) && path.length <= MAX_EXCEPTION_TEXT)) bad('path', 'must be a path glob that starts with /, such as /collect/*');
+    if (typeof reason !== 'string' || reason.trim() === '' || reason.length > MAX_EXCEPTION_TEXT || /[\u0000-\u001f\u007f]/.test(reason)) bad('reason', `required, must be one line of text of at most ${MAX_EXCEPTION_TEXT} characters`);
+    if (until === undefined) bad('until', 'required, must be a date such as 2026-12-31');
+    else if (!isCalendarDate(until)) bad('until', 'must be a calendar date such as 2026-12-31');
+    else if (daysBetween(today, until) > MAX_EXCEPTION_DAYS) bad('until', `must be at most ${MAX_EXCEPTION_DAYS} days after the run date`);
+    if (ok) out.push({ check: check as ScenarioException['check'], host: host as string, ...(path === undefined ? {} : { path: path as string }), reason: (reason as string).trim(), until: until as string, source });
+  });
+  return out;
+}
+
 /** The `options` mapping of a scenario or of the project config. A problem goes to `fail`; the result holds the valid entries. */
-export function parseOptions(raw: unknown, path: Path, fail: (path: Path, message: string) => void, { keys = OPTION_KEYS, echo = true }: ParseOptionsSettings = {}): ScenarioOptions {
+export function parseOptions(raw: unknown, path: Path, fail: (path: Path, message: string) => void, { keys = OPTION_KEYS, echo = true, source = 'scenario', today = new Date() }: ParseOptionsSettings = {}): ScenarioOptions {
   const options: ScenarioOptions = {};
   if (!isMap(raw)) fail(path, 'must be a mapping');
   else
@@ -426,6 +504,9 @@ export function parseOptions(raw: unknown, path: Path, fail: (path: Path, messag
       } else if (k === 'identifierRouteAllow') {
         if (isHostList(v)) options.identifierRouteAllow = v;
         else fail(p, `must be a list of hosts${HOST_HINT}`);
+      } else if (k === 'exceptions') {
+        const list = parseExceptions(v, p, fail, source, runDate(today));
+        if (list) options.exceptions = list;
       } else if (k === 'withdrawWait') {
         const ms = typeof v === 'string' && /^\d+(?:\.\d+)?(?:ms|s|m)$/.test(v.trim()) ? parseDuration(v) : undefined;
         if (ms === undefined || ms > 60000) fail(p, 'must be <n>ms, <n>s or <n>m, from 0s to 60s');
@@ -444,7 +525,7 @@ export function parseOptions(raw: unknown, path: Path, fail: (path: Path, messag
 }
 
 /** `extraVendorKeys` are vendor keys from a user tracker list, valid in `vendor:` besides the built-in ones. */
-export function parseScenario(text: string, extraVendorKeys: readonly string[] = []): Scenario {
+export function parseScenario(text: string, extraVendorKeys: readonly string[] = [], settings: { today?: Date } = {}): Scenario {
   const lines = new LineCounter();
   const doc = parseDocument(text, { lineCounter: lines, uniqueKeys: true });
   const issues: string[] = [];
@@ -1048,7 +1129,7 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
     return issues.length === before ? rule : undefined;
   }
 
-  const options = raw.options === undefined ? {} : parseOptions(raw.options, ['options'], fail);
+  const options = raw.options === undefined ? {} : parseOptions(raw.options, ['options'], fail, settings.today ? { today: settings.today } : {});
 
   if (issues.length) throw new ScenarioError(issues);
   return { start, vars, identity, steps, expect: expectOut, options, warnings };

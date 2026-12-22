@@ -45,7 +45,7 @@ import { serverContainerRejected, serverHostRequestCount, type ServerContainerRe
 import { hostMatches, isFirstPartyHost } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
 import { evaluateTagRule, expectedTagsOf, type ExpectedTags } from './tags.ts';
-import { consentFields, countHolds, type Count, describeCount, type ConsentField, type Filter, type Rule, type Scenario, type BuiltinName } from './scenario.ts';
+import { consentFields, countHolds, type Count, describeCount, type ConsentField, type Filter, type Rule, type Scenario, type BuiltinName, type ScenarioException, exceptionExpired, runDate } from './scenario.ts';
 
 export type EvalEpoch = ConsentEpoch;
 
@@ -53,6 +53,22 @@ export interface EvaluateOptions {
   identity?: Identity;
   /** Overrides the scenario option; default 50 ms. */
   graceWindowMs?: number;
+  /** The run date for `exceptions`. Default: the day the recording started. */
+  today?: Date;
+  /** Receives one entry per option exception: its source, match count and whether it had expired. */
+  exceptionReport?: ExceptionReport[];
+}
+
+export interface ExceptionReport {
+  check: ScenarioException['check'];
+  host: string;
+  path?: string;
+  reason: string;
+  until: string;
+  source: ScenarioException['source'];
+  /** Findings it took out of the check. Always 0 when expired. */
+  matches: number;
+  expired: boolean;
 }
 
 export const DEFAULT_GRACE_MS = 50;
@@ -120,6 +136,9 @@ interface Context {
   rejectCell?: boolean;
   /** Hits that count as inside every epoch, time and consent selector of a rule. */
   anywhere?: ReadonlySet<string>;
+  /** The run date, for `exceptions`. */
+  today: Date;
+  exceptionReport?: ExceptionReport[];
 }
 
 export function evaluate(records: readonly Input[], scenario: Scenario, options: EvaluateOptions = {}): Result[] {
@@ -156,6 +175,8 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
     serverContainerRan: containerRan,
     serverContainerIdle: containerRan && serverHostRequestCount([...allRequests.values()], scenario.options.serverHosts ?? []) === 0,
     rejectCell: runRecord?.consentCell === 'reject',
+    today: options.today ?? (runRecord?.startedAt ? new Date(runRecord.startedAt) : new Date()),
+    exceptionReport: options.exceptionReport,
   };
 
   const results: Result[] = [];
@@ -1282,11 +1303,39 @@ function builtInChecks(
   const flagged = new Set(real.flatMap((f) => f.recordIds));
   const scope = { siteHost: ctx.siteHost, firstPartyHosts: ctx.firstPartyHosts };
   const leaks = ctx.identity ? findForeignData(ctx.requests.values(), ctx.hits, ctx.identity, [], scope).filter((l) => !flagged.has(l.requestId)) : [];
-  const evidence = [...real.flatMap((f) => [f.id, ...f.recordIds]), ...leaks.flatMap((l) => l.evidence)];
-  const findings: RealDataFinding[] = [
-    ...real.map((f) => ({ detail: f.detail, data: f.realData })),
-    ...leaks.map((l) => ({ detail: l.detail, data: { host: l.host, places: l.places, firstParty: l.firstParty } })),
+  const allFindings: Array<RealDataFinding & { evidence: string[]; requestIds: string[] }> = [
+    ...real.map((f) => ({ detail: f.detail, data: f.realData, evidence: [f.id, ...f.recordIds], requestIds: f.recordIds })),
+    ...leaks.map((l) => ({ detail: l.detail, data: { host: l.host, places: l.places, firstParty: l.firstParty }, evidence: l.evidence, requestIds: [l.requestId] })),
   ];
+  const today = runDate(ctx.today);
+  const exceptions = (scenario.options.exceptions ?? []).filter((e) => e.check === 'possibleRealData').map((e) => ({ e, active: !exceptionExpired(e, today), matcher: exceptionMatcher(e) }));
+  const taken = exceptions.map(() => [] as typeof allFindings);
+  const kept: typeof allFindings = [];
+  const live = exceptions.flatMap((x, i) => (x.active ? [{ i, matcher: x.matcher }] : []));
+  const places = new Map<string, { host: string; path: string } | undefined>();
+  const placeOf = (id: string) => {
+    if (!places.has(id)) {
+      let place: { host: string; path: string } | undefined;
+      try {
+        const url = new URL(ctx.requests.get(id)?.url ?? '');
+        place = { host: url.hostname, path: url.pathname };
+      } catch {
+        place = undefined;
+      }
+      places.set(id, place);
+    }
+    return places.get(id);
+  };
+  for (const finding of allFindings) {
+    // Nothing to look up when no exception can match.
+    const place = live.length === 0 ? undefined : finding.requestIds.map(placeOf).find((p) => p !== undefined);
+    // Every matching exception counts the finding, and the check loses it once.
+    const matching = place ? live.filter((x) => x.matcher(place)).map((x) => x.i) : [];
+    for (const i of matching) taken[i]!.push(finding);
+    if (matching.length === 0) kept.push(finding);
+  }
+  const findings: RealDataFinding[] = kept;
+  const evidence = kept.flatMap((f) => f.evidence);
   const groups = groupRealData(findings);
   const shownGroups = groups.slice(0, MAX_LISTED);
   const shown = shownGroups.map((g) => g.text).join('; ');
@@ -1310,6 +1359,23 @@ function builtInChecks(
         : `Expected no data that is not from the run identity, found ${problems.length}: ${shown}${more}.${landing}`,
     );
   }
+
+  ctx.exceptionReport?.push(
+    ...exceptions.map(({ e, active }, i) => ({ check: e.check, host: safeHost(e.host), ...(e.path === undefined ? {} : { path: safeText(e.path) }), reason: safeText(e.reason), until: e.until, source: e.source, matches: taken[i]!.length, expired: !active })),
+  );
+  exceptions.forEach(({ e }, i) => {
+    const matched = taken[i]!;
+    if (matched.length === 0) return;
+    const where = `${safeHost(e.host)}${e.path === undefined ? '' : safeText(e.path)}`;
+    addResult(
+      'builtin: possibleRealData',
+      false,
+      matched.flatMap((f) => f.evidence),
+      `Exception for ${where} in force until ${e.until} (${safeText(e.reason)}) left ${matched.length} possibleRealData finding${matched.length === 1 ? '' : 's'} out of the check.`,
+      'warn',
+      'exception',
+    );
+  });
 
   const route = identifierRoute(records, ctx.grace, scenario.options.builtins?.identifierRoute, scenario.options.identifierRouteAllow);
   if (route) addResult('builtin: identifierRoute', route.pass, route.evidence, route.message, route.severity, route.note);
@@ -1500,6 +1566,42 @@ function identityOf(run: Run | undefined): Identity | undefined {
   const fields = ['firstName', 'lastName', 'email', 'phone', 'address1', 'city', 'zip', 'country'];
   const values = id as unknown as Record<string, unknown>;
   return fields.every((f) => typeof values[f] === 'string') ? id : undefined;
+}
+
+/** Matches a `*` glob, already split on `*`, by position with no backtracking: the first part must open the text, the last must close it, and each middle one is found after the one before. */
+function globMatches(parts: readonly string[], text: string): boolean {
+  if (parts.length === 1) return parts[0] === text;
+  const first = parts[0]!;
+  const last = parts[parts.length - 1]!;
+  if (text.length < first.length + last.length || !text.startsWith(first) || !text.endsWith(last)) return false;
+  let at = first.length;
+  const end = text.length - last.length;
+  for (let i = 1; i < parts.length - 1; i++) {
+    const found = text.indexOf(parts[i]!, at);
+    if (found < 0 || found + parts[i]!.length > end) return false;
+    at = found + parts[i]!.length;
+  }
+  return true;
+}
+
+/** The exception's host and path test, built once per exception. Reads the request's own host and path, never the masked ones. */
+function exceptionMatcher(exception: ScenarioException): (place: { host: string; path: string }) => boolean {
+  const parts = exception.path?.split('*');
+  return ({ host, path }) => hostMatches(host, [exception.host]) && (parts === undefined || globMatches(parts, path));
+}
+
+/** A host from a scenario or the config for output: a label that reads as a value prints as (other), as in a finding's host. A leading `*.` stays. */
+function safeHost(host: string): string {
+  const wildcard = host.startsWith('*.');
+  const shown = requestHost(`http://${wildcard ? host.slice(2) : host}/`) ?? OTHER_NAME;
+  return wildcard ? `*.${shown}` : shown;
+}
+
+/** Text from a scenario or the config for output. When any part of it reads as a value (an email, a phone or a hash, also when written across words, in groups or with dashes, or a segment that reads as a value), the whole text prints as (other): a part cannot be kept without risking the rest. */
+function safeText(text: string): string {
+  const reads = (t: string) => valueKinds(t).size > 0 || valueKinds(t.replaceAll('-', '.')).size > 0 || valueKinds(t.replace(/\s+/g, '')).size > 0;
+  const hasValue = text.split(/[\s/]+/).some((part) => part !== '' && (isValueSegment(part) || reads(part)));
+  return hasValue || reads(text) ? OTHER_NAME : text;
 }
 
 function pathOf(url: string): string {

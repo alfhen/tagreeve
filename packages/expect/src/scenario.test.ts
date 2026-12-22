@@ -748,3 +748,44 @@ test('wait with a hit names the key it refuses', () => {
   expect(wait('{ hit: ga4 }')).toContain('wait.hit: must be a mapping');
   expect(parseScenario('start: /\nsteps:\n  - wait: { hit: { vendor: ga4 }, timeout: 100ms }\n').steps).toHaveLength(1);
 });
+
+describe('options.exceptions', () => {
+  const today = new Date('2026-12-22T10:00:00Z');
+  const entry = (rest: string) => `start: /\noptions:\n  exceptions:\n    - { ${rest} }\n`;
+  const good = 'check: possibleRealData, host: shop.example.com, reason: echoed landing URL, until: 2027-01-31';
+  const messageOf = (text: string) => {
+    try {
+      parseScenario(text, [], { today });
+    } catch (e) {
+      return (e as Error).message;
+    }
+    throw new Error('expected a ScenarioError');
+  };
+
+  test('parses an entry and records its source', () => {
+    expect(parseScenario(entry(`${good}, path: /api/*`), [], { today }).options.exceptions).toEqual([
+      { check: 'possibleRealData', host: 'shop.example.com', path: '/api/*', reason: 'echoed landing URL', until: '2027-01-31', source: 'scenario' },
+    ]);
+  });
+
+  test('a date 366 days ahead is allowed and 367 is not (X150-4)', () => {
+    expect(parseScenario(entry(good.replace('2027-01-31', '2027-12-23')), [], { today }).options.exceptions).toHaveLength(1);
+    expect(messageOf(entry(good.replace('2027-01-31', '2027-12-24')))).toContain('options.exceptions[0].until: must be at most 366 days after the run date');
+  });
+
+  test.each([
+    ['reason', 'check: possibleRealData, host: shop.example.com, until: 2027-01-31', 'options.exceptions[0].reason: required'],
+    ['until', 'check: possibleRealData, host: shop.example.com, reason: echoed', 'options.exceptions[0].until: required'],
+    ['until date', `${good.replace('2027-01-31', '2027-02-30')}`, 'options.exceptions[0].until: must be a calendar date'],
+    ['check', good.replace('possibleRealData', 'unknownDestination'), 'options.exceptions[0].check: required, must be possibleRealData'],
+    ['host', good.replace('shop.example.com', 'not a host'), 'options.exceptions[0].host: required, must be a host'],
+    ['path', `${good}, path: api`, 'options.exceptions[0].path: must be a path glob'],
+    ['key', `${good}, off: true`, 'options.exceptions[0].off: unknown key'],
+  ])('refuses a bad %s and names the key', (_name, rest, expected) => {
+    expect(messageOf(entry(rest))).toContain(expected);
+  });
+
+  test('refuses an empty list', () => {
+    expect(messageOf('start: /\noptions:\n  exceptions: []\n')).toContain('options.exceptions: must be a list');
+  });
+});
