@@ -232,6 +232,12 @@ export function insideBaselines(path: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
+/** The lines of the optional groups are new output, so their pages are made safe. A strict baseline's lines stay as they were. */
+function safePages(diff: ShapeDiff): ShapeDiff {
+  const safe = <T extends { key: DiffKey }>(c: T): T => (c.key.page === undefined ? c : { ...c, key: { ...c.key, page: safePage(c.key.page) } });
+  return { ...diff, added: diff.added.map(safe), removed: diff.removed.map(safe), countChanges: diff.countChanges.map(safe), gcdLetters: diff.gcdLetters.map(safe) };
+}
+
 /**
  * A strict baseline compares as always, with moves across one consent answer. A key that shares vendor, event and page
  * with an optional one is compared without moves: a key that moved into or out of an optional key's epochs is drift.
@@ -241,7 +247,7 @@ function diffWithOptional(keys: BaselineKey[], unseen: BaselineKey[], current: S
   const loose = new Set(keys.filter((k) => k.optional === true).map((k) => groupKeyId(k.key)));
   const kept = keys.filter((k) => !unseen.includes(k));
   const strict = diffShapes(kept.filter((k) => !loose.has(groupKeyId(k.key))), current.filter((k) => !loose.has(groupKeyId(k.key))), { epochOrder });
-  const rest = diffShapes(kept.filter((k) => loose.has(groupKeyId(k.key))), current.filter((k) => loose.has(groupKeyId(k.key))));
+  const rest = safePages(diffShapes(kept.filter((k) => loose.has(groupKeyId(k.key))), current.filter((k) => loose.has(groupKeyId(k.key)))));
   return {
     added: [...strict.added, ...rest.added],
     removed: [...strict.removed, ...rest.removed],
@@ -320,19 +326,19 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
     if (i === 0) {
       records = read;
       cell = cellOf(read.run);
-      merge = new ShapeMerge(hitShape(read, { byPage: args.byPage }));
     } else {
+      merge ??= new ShapeMerge(hitShape(records!, { byPage: args.byPage }));
       if (cellOf(read.run).some((part, n) => part !== cell[n])) {
         throw new BaselineError(`${path} is not from the same scenario, store, variant and consent cell as ${args.input}. Save one baseline from records of one cell.`, 'usage');
       }
-      merge!.add(hitShape(read, { byPage: args.byPage }), saveWarnings);
+      merge.add(hitShape(read, { byPage: args.byPage }), saveWarnings);
     }
     if (read.truncatedAtLine) io.stderr(`Warning: ${path} is truncated at line ${read.truncatedAtLine}. The baseline lacks the later records.\n`);
     blocked.push(...read.flags.filter((f) => f.kind === 'vendorHostBlocked').map((f) => f.detail));
   }
   for (const detail of blocked) io.stderr(`Warning: ${detail}\n`);
   if (blocked.length > 0) io.stderr('The baseline saves those hits as missing. Run again where the hosts are reachable before you save it.\n');
-  const baseline = buildBaseline(records!, args.byPage, paths.length > 1 ? merge : undefined);
+  const baseline = buildBaseline(records!, args.byPage, merge);
   for (const w of saveWarnings) io.stderr(`${w}\n`);
   let output = args.output;
   if (output === undefined) {

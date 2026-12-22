@@ -825,6 +825,26 @@ test('a strict baseline still treats a hit moved across one consent answer as a 
 });
 
 // B150-3
+test('the drift lines of an optional group hold no query value of a relative page', () => {
+  const secret = 'ZXhhbXBsZS1jbGljay1pZC0xMjM0NTY3ODkw';
+  const at = (events: string[]) => {
+    const r = makeRun(events);
+    for (const h of r.hits) h.page = `/p?gclid=${secret}`;
+    return r;
+  };
+  const baseline = merged(at(['page_view', 'purchase']), [at(['purchase'])], [], true);
+  const changed = at(['page_view', 'purchase']);
+  changed.hits[0]!.consent = { ...changed.hits[0]!.consent, raw: { gcs: 'G111' } };
+  const tuple = compareBaseline(baseline, changed);
+  const counted = compareBaseline(baseline, at(['page_view', 'page_view', 'purchase']));
+  expect(tuple.drift).toBe(true);
+  expect(tuple.changes.some((c) => c.startsWith('added tuple ga4 page_view'))).toBe(true);
+  expect(counted.changes.some((c) => c.startsWith('count ga4 page_view'))).toBe(true);
+  for (const line of [...tuple.changes, ...counted.changes]) expect(line).not.toContain(secret);
+  const strict = compareBaseline(buildBaseline(at(['purchase']), true), at(['purchase', 'add_to_cart']));
+  expect(strict.changes.join('\n')).toContain(secret);
+});
+
 test('a hand-marked optional key is read, and the note names vendor, event, epoch and page', () => {
   const full = buildBaseline(makeRun(['page_view', 'purchase']), true);
   const marked = parseBaseline(JSON.stringify({ ...full, keys: full.keys.map((k) => (k.key.event === 'page_view' ? { ...k, optional: true } : k)) }), 'b.json');
@@ -863,6 +883,10 @@ test('records of another scenario, store, variant, consent cell or unnamed site 
     const second = makeRun(['page_view']);
     Object.assign(second.run, change);
     const [p0, p1] = await saveRecords(dir, [makeRun(['page_view']), second]);
+    const [written0, written1] = [await readRun(p0!), await readRun(p1!)];
+    const field = Object.keys(change)[0] as keyof RunRecords['run'];
+    expect(written1.run[field]).toBe(change[field]);
+    expect(written0.run[field]).not.toBe(change[field]);
     const out = join(dir, `out${i}.json`);
     const err: string[] = [];
     expect(await main(['baseline', 'save', p0!, out, '--with', p1!], { stdout: () => {}, stderr: (t) => err.push(t) })).toBe(2);
