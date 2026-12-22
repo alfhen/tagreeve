@@ -37,8 +37,9 @@ const paths = { none: '', ga4: '', custom: '', failing: '' };
 const summaryOf = (r: CliRun) => JSON.parse(r.stdout) as Summary;
 const silentOf = (r: CliRun) => summaryOf(r).results.filter((x) => x.expectation === NAME);
 const runFile = (file: string, extra: string[] = []) => runCli(['run', file, '--site', site.url, '--out', outDir, '--server-container', ...extra], env);
+// after=1 makes the stand-in answer each hit only once its calls are done, and the page sends the next hit after the answer, so no call depends on how fast the machine is.
 const scenarioFor = (send: string, extra = '') =>
-  `start: /server-container-link?n=${HITS}&send=${send}\nsteps:\n  - wait: 2s\nexpect:\n  must: []\n  mustNot:\n    - { vendor: meta-capi, event: purchase, sentBy: server }\n${OPTIONS}${extra} } }\n`;
+  `start: /server-container-link?n=${HITS}&send=${send}&after=1\nsteps:\n  - wait: 2s\nexpect:\n  must: []\n  mustNot:\n    - { vendor: meta-capi, event: purchase, sentBy: server }\n${OPTIONS}${extra} } }\n`;
 
 beforeAll(async () => {
   upstream = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/plain' }).end('// fake google file'));
