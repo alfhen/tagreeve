@@ -1,15 +1,21 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { readRun, type RunRecords } from '@tagreeve/core';
+import { maskValuePath } from '@tagreeve/decoders';
 import { diffPushes, isConsentState, diffShapes, hitShape, kindChangeWarning, kindsMerged, PUSH_FRAME_KINDS, VALUE_CLASSES, pushGroups, type DiffKey, type PushGroup, type ShapeDiff, type ShapeKey, type ShapeMove } from '@tagreeve/expect';
 import { PUBLISHED_VARIANT, VARIANT_NAME, type BaselineArgs } from './args.ts';
 import { describePushDiff } from './diff.ts';
 import { DEFAULT_BASELINES } from './defaults.ts';
 import type { Io } from './run.ts';
 import { STORE_NAME } from './stores.ts';
-import type { BaselineSummary } from './summary.ts';
+import type { BaselineSummary, OptionalMissing } from './summary.ts';
 
 export const BASELINE_SCHEMA_VERSION = 1;
+
+/** A key a run may lack: set by `--with` when a record lacks it, or by hand. */
+export interface BaselineKey extends ShapeKey {
+  optional?: true;
+}
 
 export interface BaselineFile {
   baselineSchemaVersion: number;
@@ -17,7 +23,7 @@ export interface BaselineFile {
   /** The host of the site, without scheme, port or path. */
   site: string;
   byPage: boolean;
-  keys: ShapeKey[];
+  keys: BaselineKey[];
   /** Masked push shapes: key paths, types and classes, no value. Absent in a file saved before 0.6.0-rc.2. */
   dataLayer?: PushGroup[];
 }
@@ -38,13 +44,63 @@ function hostOf(site: string): string {
   }
 }
 
-export function buildBaseline(records: RunRecords, byPage: boolean): BaselineFile {
+const shapeKeyId = (k: DiffKey) => JSON.stringify([k.epoch, k.vendor, k.event, k.page ?? null]);
+const groupKeyId = (k: DiffKey) => JSON.stringify([k.vendor, k.event, k.page ?? null]);
+const tupleSetId = (k: ShapeKey) =>
+  JSON.stringify(k.tuples.map((t) => JSON.stringify([Object.entries(t.consent).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)), t.ids])).sort());
+
+/** A page in a note or a note's JSON: no query, no fragment and no value-like segment, whatever the stored key holds. */
+function safePage(page: string): string {
+  const path = page.split(/[?#]/, 1)[0]!;
+  return maskValuePath(path, '*');
+}
+
+function safeKeyLabel(key: DiffKey): string {
+  return keyLabel(key.page === undefined ? key : { ...key, page: safePage(key.page) });
+}
+
+/** Folds the key shapes of the records one at a time, so no record stays in memory. A key absent from any record is optional. */
+export class ShapeMerge {
+  private records = 1;
+  private readonly keys = new Map<string, { key: ShapeKey; seen: number }>();
+
+  constructor(first: ShapeKey[]) {
+    for (const key of first) this.keys.set(shapeKeyId(key.key), { key, seen: 1 });
+  }
+
+  /** Adds a record's shape. `warnings` gets one line for each key whose tuples differ from those held. */
+  add(shape: ShapeKey[], warnings: string[]): void {
+    this.records += 1;
+    for (const k of shape) {
+      const held = this.keys.get(shapeKeyId(k.key));
+      if (held === undefined) {
+        this.keys.set(shapeKeyId(k.key), { key: k, seen: 1 });
+        continue;
+      }
+      held.seen += 1;
+      if (tupleSetId(held.key) !== tupleSetId(k)) {
+        const note = `Warning: the records differ in the consent tuples of ${safeKeyLabel(k.key)}. The baseline holds those of the first record that has the key.`;
+        if (!warnings.includes(note)) warnings.push(note);
+      }
+    }
+  }
+
+  result(): BaselineKey[] {
+    return [...this.keys.values()]
+      .map(({ key, seen }): BaselineKey => (seen < this.records ? { ...key, optional: true } : key))
+      .sort((x, y) => (JSON.stringify(x.key) < JSON.stringify(y.key) ? -1 : 1));
+  }
+}
+
+/** One record gives the same file as before `--with`. With a merge of more, a key missing from any record is optional, its tuples are the first record's that has it, and the push shapes are the first record's. */
+export function buildBaseline(records: RunRecords, byPage: boolean, merge?: ShapeMerge): BaselineFile {
+  const keys: BaselineKey[] = merge === undefined ? hitShape(records, { byPage }) : merge.result();
   return {
     baselineSchemaVersion: BASELINE_SCHEMA_VERSION,
     scenario: records.run.scenario,
     site: hostOf(records.run.site),
     byPage,
-    keys: hitShape(records, { byPage }),
+    keys,
     dataLayer: pushGroups(records),
   };
 }
@@ -52,11 +108,12 @@ export function buildBaseline(records: RunRecords, byPage: boolean): BaselineFil
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
-function validKey(k: unknown): k is ShapeKey {
+function validKey(k: unknown): k is BaselineKey {
   if (!isRecord(k) || !isRecord(k.key) || !Array.isArray(k.tuples)) return false;
   const { epoch, vendor, event, page } = k.key;
   if (typeof epoch !== 'string' || typeof vendor !== 'string' || typeof event !== 'string') return false;
   if (page !== undefined && typeof page !== 'string') return false;
+  if (k.optional !== undefined && k.optional !== true) return false;
   return k.tuples.every(
     (t) =>
       isRecord(t) &&
@@ -175,6 +232,32 @@ export function insideBaselines(path: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
+/** The lines of the optional groups are new output, so their pages are made safe. A strict baseline's lines stay as they were. */
+function safePages(diff: ShapeDiff): ShapeDiff {
+  const safe = <T extends { key: DiffKey }>(c: T): T => (c.key.page === undefined ? c : { ...c, key: { ...c.key, page: safePage(c.key.page) } });
+  return { ...diff, added: diff.added.map(safe), removed: diff.removed.map(safe), countChanges: diff.countChanges.map(safe), gcdLetters: diff.gcdLetters.map(safe) };
+}
+
+/**
+ * A strict baseline compares as always, with moves across one consent answer. A key that shares vendor, event and page
+ * with an optional one is compared without moves: a key that moved into or out of an optional key's epochs is drift.
+ */
+function diffWithOptional(keys: BaselineKey[], unseen: BaselineKey[], current: ShapeKey[], epochOrder: string[]): ShapeDiff {
+  if (!keys.some((k) => k.optional === true)) return diffShapes(keys, current, { epochOrder });
+  const loose = new Set(keys.filter((k) => k.optional === true).map((k) => groupKeyId(k.key)));
+  const kept = keys.filter((k) => !unseen.includes(k));
+  const strict = diffShapes(kept.filter((k) => !loose.has(groupKeyId(k.key))), current.filter((k) => !loose.has(groupKeyId(k.key))), { epochOrder });
+  const rest = safePages(diffShapes(kept.filter((k) => loose.has(groupKeyId(k.key))), current.filter((k) => loose.has(groupKeyId(k.key)))));
+  return {
+    added: [...strict.added, ...rest.added],
+    removed: [...strict.removed, ...rest.removed],
+    countChanges: [...strict.countChanges, ...rest.countChanges],
+    gcdLetters: [...strict.gcdLetters, ...rest.gcdLetters],
+    moved: [...strict.moved, ...rest.moved],
+    drift: strict.drift || rest.drift,
+  };
+}
+
 /** The baseline decides `byPage`, so the new run is shaped the way the file was. A different scenario or site is a warning, not an error. */
 export function compareBaseline(baseline: BaselineFile, records: RunRecords): BaselineSummary {
   const warnings: string[] = [];
@@ -184,19 +267,23 @@ export function compareBaseline(baseline: BaselineFile, records: RunRecords): Ba
   const host = hostOf(records.run.site);
   if (baseline.site !== host) warnings.push(`The baseline is from site ${baseline.site || '(none)'}, and this run is ${host || '(none)'}.`);
   const epochOrder = [...records.consentEpochs].sort((x, y) => x.startT - y.startT).map((e) => e.label);
-  const diff = diffShapes(baseline.keys, hitShape(records, { byPage: baseline.byPage }), { epochOrder });
+  const current = hitShape(records, { byPage: baseline.byPage });
+  const seen = new Set(current.map((k) => shapeKeyId(k.key)));
+  const unseen = baseline.keys.filter((k) => k.optional === true && !seen.has(shapeKeyId(k.key)));
+  const diff = diffWithOptional(baseline.keys, unseen, current, epochOrder);
+  warnings.push(...unseen.map((k) => `optional key not seen: ${safeKeyLabel(k.key)}. This is not drift.`));
   warnings.push(...diff.moved.map(describeMove));
   warnings.push(...diff.gcdLetters.map((g) => `gcd letters changed for ${keyLabel(g.key)}: ${g.a} -> ${g.b} (same consent state). This is not drift.`));
   if (baseline.dataLayer === undefined) {
     warnings.push('dataLayer pushes not compared: the baseline has no push shapes (saved before 0.6.0-rc.2). Save it again to compare them.');
   } else {
-    const current = pushGroups(records);
+    const currentPushes = pushGroups(records);
     const missingClasses = baseline.dataLayer.some((g) => g.paths.some((p) => p.types.includes('string') && p.classes === undefined));
-    const pushes = diffPushes(baseline.dataLayer, current, { epochOrder });
+    const pushes = diffPushes(baseline.dataLayer, currentPushes, { epochOrder });
     if (missingClasses) warnings.push('dataLayer value classes not compared: the baseline was saved before 0.14.0. Save it again to compare them.');
     warnings.push(...describePushDiff(pushes).map((line) => `dataLayer ${line}`));
     warnings.push(...pushes.kindChanged.map((k) => `dataLayer ${kindChangeWarning(k)}`));
-    if (kindsMerged(baseline.dataLayer, current)) {
+    if (kindsMerged(baseline.dataLayer, currentPushes)) {
       warnings.push('dataLayer push kinds not compared: the baseline was saved by 0.6.0-rc.2. Save it again to compare them.');
     }
   }
@@ -207,28 +294,56 @@ export function compareBaseline(baseline: BaselineFile, records: RunRecords): Ba
     countChanges: diff.countChanges.length,
     warnings,
     changes: describeDiff(diff),
+    ...(baseline.keys.some((k) => k.optional === true) && {
+      optionalMissing: unseen.map((k): OptionalMissing => ({ vendor: k.key.vendor, event: k.key.event, epoch: k.key.epoch, ...(k.key.page !== undefined && { page: safePage(k.key.page) }) })),
+    }),
   };
 }
 
-export async function baselineCommand(args: BaselineArgs, io: Io): Promise<number> {
-  let records: RunRecords;
+async function readRecord(path: string): Promise<RunRecords> {
   try {
-    records = await readRun(args.input);
+    return await readRun(path);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(message.includes(args.input) ? message : `Cannot read ${args.input}: ${message}`);
+    throw new Error(message.includes(path) ? message : `Cannot read ${path}: ${message}`);
   }
-  if (records.truncatedAtLine) {
-    io.stderr(`Warning: ${args.input} is truncated at line ${records.truncatedAtLine}. The baseline lacks the later records.\n`);
+}
+
+/** The cell a record belongs to. Records of one baseline must agree on all of it. A run without a store name is told apart by its site. */
+function cellOf(run: RunRecords['run']): string[] {
+  return [scenarioName(run.scenario), run.store ?? `site:${hostOf(run.site)}`, run.variant ?? '', run.consentCell ?? ''];
+}
+
+export async function baselineCommand(args: BaselineArgs, io: Io): Promise<number> {
+  const paths = [args.input, ...(args.with ?? [])];
+  const blocked: string[] = [];
+  let records: RunRecords | undefined;
+  let cell: string[] = [];
+  let merge: ShapeMerge | undefined;
+  const saveWarnings: string[] = [];
+  for (const [i, path] of paths.entries()) {
+    const read = await readRecord(path);
+    if (i === 0) {
+      records = read;
+      cell = cellOf(read.run);
+    } else {
+      merge ??= new ShapeMerge(hitShape(records!, { byPage: args.byPage }));
+      if (cellOf(read.run).some((part, n) => part !== cell[n])) {
+        throw new BaselineError(`${path} is not from the same scenario, store, variant and consent cell as ${args.input}. Save one baseline from records of one cell.`, 'usage');
+      }
+      merge.add(hitShape(read, { byPage: args.byPage }), saveWarnings);
+    }
+    if (read.truncatedAtLine) io.stderr(`Warning: ${path} is truncated at line ${read.truncatedAtLine}. The baseline lacks the later records.\n`);
+    blocked.push(...read.flags.filter((f) => f.kind === 'vendorHostBlocked').map((f) => f.detail));
   }
-  const blocked = records.flags.filter((f) => f.kind === 'vendorHostBlocked');
-  for (const f of blocked) io.stderr(`Warning: ${f.detail}\n`);
+  for (const detail of blocked) io.stderr(`Warning: ${detail}\n`);
   if (blocked.length > 0) io.stderr('The baseline saves those hits as missing. Run again where the hosts are reachable before you save it.\n');
-  const baseline = buildBaseline(records, args.byPage);
+  const baseline = buildBaseline(records!, args.byPage, merge);
+  for (const w of saveWarnings) io.stderr(`${w}\n`);
   let output = args.output;
   if (output === undefined) {
     try {
-      output = join(DEFAULT_BASELINES, defaultBaselineName(records.run));
+      output = join(DEFAULT_BASELINES, defaultBaselineName(records!.run));
     } catch (error) {
       if (error instanceof BaselineError) throw new BaselineError(`${args.input}: ${error.message}`, error.code);
       throw error;
@@ -247,6 +362,7 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
     throw new BaselineError(`Cannot write ${shown}: ${errnoCode(error)}`, 'usage');
   }
   const hits = baseline.keys.reduce((n, k) => n + k.tuples.reduce((m, t) => m + t.count, 0), 0);
-  io.stdout(`Baseline ${output}: ${baseline.keys.length} keys, ${hits} hits\n`);
+  const optional = baseline.keys.filter((k) => k.optional).length;
+  io.stdout(`Baseline ${output}: ${baseline.keys.length} keys, ${hits} hits${optional > 0 ? `, ${optional} optional` : ''}\n`);
   return 0;
 }
