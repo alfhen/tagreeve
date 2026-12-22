@@ -181,35 +181,49 @@ test('a missing or invalid baseline file exits 2 before a browser launches', asy
   expect(invalid.records).toBeUndefined();
 });
 
-test('a key missing from one record is saved optional, and a run without it passes with a note', async () => {
-  const cart = await run('baseline-cart');
-  expect(cart.code).toBe(0);
-  const withCart = (JSON.parse(cart.stdout) as { path: string }).path;
-  const lines = (await readFile(withCart, 'utf8')).split('\n').filter(Boolean);
-  const without = lines.filter((l) => !(l.includes('"type":"hit"') && l.includes('"event":"add_to_cart"')));
-  expect(without.length).toBeLessThan(lines.length);
-  const withoutCart = join(outDir, 'cart-without-add-to-cart.jsonl');
-  await writeFile(withoutCart, without.join('\n') + '\n');
+// B150-1: three independent runs of one scenario. The undecided GA4 page_view is sent by only one of them.
+test('a key missing from one record is saved optional, and a third run without it passes with a note', async () => {
+  const head = 'start: /set-cookie-already\nsteps:\n  - wait: 1s\n';
+  const pageView = "  - evaluate: \"new Image().src = 'https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=7777777777.8888888888&en=page_view'; true\"\n  - wait: 500ms\n";
+  const accept = "  - consent: accept\n  - evaluate: \"new Image().src = 'https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=7777777777.8888888888&en=add_to_cart'; true\"\n  - wait: 1s\n";
+  const tail = 'options: { seed: 1, allowUnknownDestination: true }\n';
+  const paths: string[] = [];
+  const recorded: NonNullable<CliRun['records']>[] = [];
+  for (const [name, body] of [['first', head + pageView + accept], ['second', head + accept], ['third', head + accept]] as const) {
+    const dir = join(outDir, `optional-${name}`);
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, 'optional-keys.yml');
+    await writeFile(file, body + tail);
+    const result = await runCli(['run', file, '--site', site.url, '--out', dir, '--json']);
+    expect(result.code).toBe(0);
+    paths.push((JSON.parse(result.stdout) as { path: string }).path);
+    recorded.push(result.records!);
+  }
+  const events = (records: NonNullable<CliRun['records']>) => records.hits.filter((h) => h.vendor === 'ga4').map((h) => h.event);
+  const [first, second, third] = recorded;
+  expect(events(first!)).toContain('page_view');
+  expect(events(second!)).not.toContain('page_view');
+  expect(events(third!)).not.toContain('page_view');
 
   const baselinePath = join(outDir, 'optional-baseline.json');
-  const saved = await baselineSave([withCart, baselinePath, '--with', withoutCart]);
+  const saved = await baselineSave([paths[0]!, baselinePath, '--with', paths[1]!]);
   expect(saved.code).toBe(0);
-  const file = JSON.parse(await readFile(baselinePath, 'utf8')) as { keys: { key: { event: string }; optional?: boolean }[] };
-  expect(file.keys.map((k) => [k.key.event, k.optional])).toEqual([['add_to_cart', true], ['page_view', undefined]]);
+  const file = JSON.parse(await readFile(baselinePath, 'utf8')) as { keys: { key: { event: string; epoch: string }; optional?: boolean }[] };
+  expect(file.keys.map((k) => [k.key.event, k.key.epoch, k.optional])).toEqual([['add_to_cart', 'granted', undefined], ['page_view', 'undecided', true]]);
 
-  const passes = await run('baseline-base', ['--baseline', baselinePath]);
-  expect(passes.code).toBe(0);
-  const summary = JSON.parse(passes.stdout) as JsonSummary & { baseline: { optionalMissing: unknown[] } };
-  expect(summary.baseline).toMatchObject({ drift: false, added: 0, removed: 0 });
-  expect(summary.baseline.optionalMissing).toEqual([{ vendor: 'ga4', event: 'add_to_cart', epoch: expect.any(String) }]);
-  expect(summary.baseline.warnings.some((w) => w.startsWith('optional key not seen: ga4 add_to_cart'))).toBe(true);
-
-  const text = await runCli(['run', scenario('baseline-base'), '--site', site.url, '--out', outDir, '--baseline', baselinePath]);
-  expect(text.stdout).toContain('Warning: optional key not seen: ga4 add_to_cart');
+  const against = (extra: string[]) => runCli(['run', join(outDir, 'optional-third/optional-keys.yml'), '--site', site.url, '--out', join(outDir, 'optional-third'), '--baseline', baselinePath, ...extra]);
+  const json = await against(['--json']);
+  expect(json.code).toBe(0);
+  const summary = JSON.parse(json.stdout) as { baseline: { drift: boolean; added: number; removed: number; warnings: string[]; optionalMissing: unknown[] } };
+  expect(summary.baseline).toMatchObject({ drift: false, added: 0, removed: 0, optionalMissing: [{ vendor: 'ga4', event: 'page_view', epoch: 'undecided' }] });
+  expect(summary.baseline.warnings).toContain('optional key not seen: ga4 page_view [epoch undecided]. This is not drift.');
+  const text = await against([]);
+  expect(text.code).toBe(0);
+  expect(text.stdout).toContain('Warning: optional key not seen: ga4 page_view [epoch undecided]. This is not drift.');
   expect(text.stdout).toContain('Baseline: no drift');
 
   const strict = join(outDir, 'strict-baseline.json');
-  expect((await baselineSave([withCart, strict])).code).toBe(0);
-  const drifts = await run('baseline-base', ['--baseline', strict]);
+  expect((await baselineSave([paths[0]!, strict])).code).toBe(0);
+  const drifts = await runCli(['run', join(outDir, 'optional-third/optional-keys.yml'), '--site', site.url, '--out', join(outDir, 'optional-third'), '--baseline', strict, '--json']);
   expect(drifts.code).toBe(1);
-}, 240_000);
+}, 300_000);
