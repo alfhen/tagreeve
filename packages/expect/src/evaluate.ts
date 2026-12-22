@@ -1311,13 +1311,14 @@ function builtInChecks(
   const exceptions = (scenario.options.exceptions ?? []).filter((e) => e.check === 'possibleRealData').map((e) => ({ e, active: !exceptionExpired(e, today), matcher: exceptionMatcher(e) }));
   const taken = exceptions.map(() => [] as typeof allFindings);
   const kept: typeof allFindings = [];
+  const live = exceptions.flatMap((x, i) => (x.active ? [{ i, matcher: x.matcher }] : []));
   const places = new Map<string, { host: string; path: string } | undefined>();
   const placeOf = (id: string) => {
     if (!places.has(id)) {
-      const url = ctx.requests.get(id)?.url;
       let place: { host: string; path: string } | undefined;
       try {
-        if (url !== undefined) place = { host: new URL(url).hostname, path: new URL(url).pathname };
+        const url = new URL(ctx.requests.get(id)?.url ?? '');
+        place = { host: url.hostname, path: url.pathname };
       } catch {
         place = undefined;
       }
@@ -1326,9 +1327,10 @@ function builtInChecks(
     return places.get(id);
   };
   for (const finding of allFindings) {
-    const place = finding.requestIds.map(placeOf).find((p) => p !== undefined);
+    // Nothing to look up when no exception can match.
+    const place = live.length === 0 ? undefined : finding.requestIds.map(placeOf).find((p) => p !== undefined);
     // Every matching exception counts the finding, and the check loses it once.
-    const matching = place ? exceptions.flatMap((x, i) => (x.active && x.matcher(place) ? [i] : [])) : [];
+    const matching = place ? live.filter((x) => x.matcher(place)).map((x) => x.i) : [];
     for (const i of matching) taken[i]!.push(finding);
     if (matching.length === 0) kept.push(finding);
   }
@@ -1566,26 +1568,26 @@ function identityOf(run: Run | undefined): Identity | undefined {
   return fields.every((f) => typeof values[f] === 'string') ? id : undefined;
 }
 
-/** Matches `*` globs by position, with no backtracking: the first segment must open the text, the last must close it, and each middle one is found after the one before. */
-function globMatches(glob: string, text: string): boolean {
-  const parts = glob.split('*');
-  if (parts.length === 1) return glob === text;
+/** Matches a `*` glob, already split on `*`, by position with no backtracking: the first part must open the text, the last must close it, and each middle one is found after the one before. */
+function globMatches(parts: readonly string[], text: string): boolean {
+  if (parts.length === 1) return parts[0] === text;
   const first = parts[0]!;
   const last = parts[parts.length - 1]!;
   if (text.length < first.length + last.length || !text.startsWith(first) || !text.endsWith(last)) return false;
   let at = first.length;
   const end = text.length - last.length;
-  for (const part of parts.slice(1, -1)) {
-    const found = text.indexOf(part, at);
-    if (found < 0 || found + part.length > end) return false;
-    at = found + part.length;
+  for (let i = 1; i < parts.length - 1; i++) {
+    const found = text.indexOf(parts[i]!, at);
+    if (found < 0 || found + parts[i]!.length > end) return false;
+    at = found + parts[i]!.length;
   }
   return true;
 }
 
 /** The exception's host and path test, built once per exception. Reads the request's own host and path, never the masked ones. */
 function exceptionMatcher(exception: ScenarioException): (place: { host: string; path: string }) => boolean {
-  return ({ host, path }) => hostMatches(host, [exception.host]) && (exception.path === undefined || globMatches(exception.path, path));
+  const parts = exception.path?.split('*');
+  return ({ host, path }) => hostMatches(host, [exception.host]) && (parts === undefined || globMatches(parts, path));
 }
 
 /** A host from a scenario or the config for output: a label that reads as a value prints as (other), as in a finding's host. A leading `*.` stays. */
@@ -1595,15 +1597,23 @@ function safeHost(host: string): string {
   return wildcard ? `*.${shown}` : shown;
 }
 
-/** Text from a scenario or the config for output: each word, and each path segment of a word, that reads as a value prints as (other), and a text that still reads as an email or a phone prints whole as (other). */
+/** Text from a scenario or the config for output: each word and each `/` segment of a word that reads as a value prints as (other), with no exemption for any path prefix. A word that still reads as an email, a phone or a hash prints whole as (other). */
 function safeText(text: string): string {
-  const masked = text
+  const reads = (t: string) => {
+    const kinds = valueKinds(t);
+    const dotted = valueKinds(t.replaceAll('-', '.'));
+    return kinds.size > 0 || dotted.size > 0;
+  };
+  return text
     .split(/\s+/)
-    .map((word) => maskValuePath(word, OTHER_NAME))
+    .map((word) => {
+      const masked = word
+        .split('/')
+        .map((segment) => (isValueSegment(segment) || reads(segment) ? OTHER_NAME : segment))
+        .join('/');
+      return reads(masked) ? OTHER_NAME : masked;
+    })
     .join(' ');
-  const kinds = valueKinds(masked);
-  const dotted = valueKinds(masked.replaceAll('-', '.'));
-  return kinds.has('email') || kinds.has('phone') || dotted.has('email') || dotted.has('phone') ? OTHER_NAME : masked;
 }
 
 function pathOf(url: string): string {

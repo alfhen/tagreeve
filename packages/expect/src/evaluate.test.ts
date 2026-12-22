@@ -2281,16 +2281,19 @@ describe('possibleRealData exceptions', () => {
   test('the run date is the day the recording started unless a clock is given', () => {
     const run = { type: 'run', id: runId, startedAt: Date.parse('2027-01-31T23:59:00Z'), networkMode: 'stub', site: 'https://shop.example.com' } as unknown as Run;
     const edge = scenario('2027-01-31', 'host: shop.example.com');
-    // The clock after recording has passed midnight; the start day still holds the exception.
+    // Started on the until day: the exception holds. Started the next day: it does not.
     expect(find(evaluate([run, ...records], edge, { identity })).pass).toBe(true);
     const later = { ...run, startedAt: Date.parse('2027-02-01T00:01:00Z') } as Run;
     expect(find(evaluate([later, ...records], edge, { identity })).pass).toBe(false);
+    // An injected clock wins over the recorded start.
+    expect(find(evaluate([later, ...records], edge, { identity, today: new Date('2027-01-31T12:00:00Z') })).pass).toBe(true);
+    expect(find(evaluate([run, ...records], edge, { identity, today: new Date('2027-02-01T12:00:00Z') })).pass).toBe(false);
   });
 
   test('output holds no value-like text from the host, path or reason', () => {
     const phone = '4155550123';
     const valued = parseScenario(
-      `start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, host: "*.example.com", path: "/api/*", reason: "call ${phone} or someone.else@example.com", until: "2027-01-31" }\n    - { check: possibleRealData, host: "*.example.com", path: "/api/*/someone.else@example.com", reason: "echoes the URL", until: "2027-01-31" }\n`,
+      `start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, host: "*.example.com", path: "/api/*", reason: "call ${phone} or someone.else@example.com", until: "2027-01-31" }\n    - { check: possibleRealData, host: "*.example.com", path: "/web-pixels@0.0.0-fixture/sandbox/modern/someone.else@example.com", reason: "hash ${'a'.repeat(64)} sent", until: "2027-01-31" }\n`,
       [],
       { today },
     );
@@ -2301,7 +2304,9 @@ describe('possibleRealData exceptions', () => {
     expect(shown).not.toContain('someone.else@example.com');
     expect(shown).not.toContain(phone);
     expect(report[0]!.reason).toBe('call (other) or (other)');
-    expect(report[1]!.path).toBe('/api/*/(other)');
+    expect(report[1]!.path).toBe('/(other)/sandbox/modern/(other)');
+    expect(report[1]!.reason).toBe('hash (other) sent');
+    expect(shown).not.toContain('a'.repeat(64));
   });
 
   test('without exceptions the check is as before', () => {

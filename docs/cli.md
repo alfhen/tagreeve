@@ -833,7 +833,7 @@ options:
       until: 2026-12-31
 ```
 
-- A `possibleRealData` finding whose request host matches `host` and whose request path matches `path` is not counted by the check. Only the request's own host is read, not the masked host in the message. The first exception in the joined list that matches takes the finding.
+- A `possibleRealData` finding whose request host matches `host` and whose request path matches `path` is not counted by the check. Only the request's own host is read, not the masked host in the message.
 - Each exception that took at least one finding adds one `WARN` result, labelled `builtin: possibleRealData`, with the note `exception`. Its message names the host, path, end date, reason and count. A finding that several exceptions match counts for each of them and leaves the check once. It keeps the evidence of the findings it took. A WARN result never changes the exit code. An exception that matched nothing adds no result.
 - `until` is required, and it is a calendar date, not a time. The run date is the UTC date the recording started. The exception applies through that day, and stops applying the day after. A date more than 366 days after the run date exits 2. After `until` the run prints `Warning: the possibleRealData exception for <host><path> (<source>) expired on <date> and is not applied.` once for that exception, and the check fails as it would without it.
 - Output never prints a value-like host label, path segment or word of the reason: it reads `(other)`, as in a finding's host. Matching uses what you wrote.
