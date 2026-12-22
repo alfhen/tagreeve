@@ -732,7 +732,7 @@ describe('a build hash in the folder name of a script, stylesheet or font load',
   });
 
   test('does not change which digests are stable: the folder value sent twice as uid is found twice', () => {
-    const sent = (id: string) => request({ id, url: `https://shop.example.com/api/track?uid=${SHA}`, resourceType: 'fetch' });
+    const sent = (id: `req_${string}`) => request({ id, url: `https://shop.example.com/api/track?uid=${SHA}`, resourceType: 'fetch' });
     const load = request({ id: 'req_load', url: folder(SHA), resourceType: 'script' });
     const found = findForeignData([load, sent('req_a'), sent('req_b')], [], identity);
     expect(found.flatMap((f) => f.places)).toEqual(['uid', 'uid']);
