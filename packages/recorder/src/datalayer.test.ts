@@ -665,6 +665,17 @@ test('a marker-guarded install runs the page wrapper once however often it is ca
   expect(page.sent).toHaveLength(1);
 });
 
+test('a marker-guarded install runs the page wrapper once in a run with a mutatePushes step too', async () => {
+  const page = pageWith('', [], undefined, { key: '__tagreeve_test' });
+  page.run(`window.dataLayer = []; globalThis.n = 0;
+    function install() { if (dataLayer.push.mine) return; const saved = dataLayer.push;
+      const w = function () { n++; return saved.apply(this, arguments); }; w.mine = true; dataLayer.push = w; }
+    install(); install(); install(); dataLayer.push({ event: 'a' });`);
+  expect(page.run('n')).toBe(1);
+  await page.flush();
+  expect(page.sent).toHaveLength(1);
+});
+
 test('assigning a non-function to push is kept, as without the hook', async () => {
   const page = pageWith('');
   page.run(`window.dataLayer = []; dataLayer.push = undefined;`);
@@ -818,5 +829,41 @@ test('rules install once in any script order: the script with more rules wins', 
   page.run(`dataLayer.push({ event: 'x' });`);
   await page.flush();
   expect(argsOf(page.sent)).toEqual([[{ event: 'x', a: 1, b: 2 }]]);
+  expect(page.counts).toEqual([1]);
+});
+
+test('a page with a broken array iterator gets the push result as without the hook, with or without a mutatePushes step', async () => {
+  for (const mutation of [undefined, { key: KEY }]) {
+    const page = pageWith('', [], undefined, mutation);
+    page.run(`window.dataLayer = []; var kept = dataLayer.push;`);
+    if (mutation) page.run(setMutationsScript(KEY, [rule({ set: { a: 2 } })]));
+    page.run(`Array.prototype[Symbol.iterator] = function () { throw new Error('page'); };`);
+    expect(page.run(`kept.call(dataLayer, { event: 'x', a: 1 })`)).toBe(1);
+    expect(page.run(`kept.call(dataLayer, { event: 'y', a: 1 })`)).toBe(2);
+  }
+});
+
+test('an argument whose event getter throws loses neither the count of the changed ones nor the later arguments', async () => {
+  const page = pageWith('', [], undefined, { key: KEY });
+  page.run(`window.dataLayer = [];`);
+  page.run(setMutationsScript(KEY, [rule({ event: 'x', set: { a: 2 } })]));
+  page.run(`dataLayer.push({ event: 'x', a: 1 }, { get event() { throw new Error('page'); } }, { event: 'x', a: 1 });`);
+  await page.flush();
+  expect(page.counts).toEqual([2]);
+  expect(page.run(`dataLayer[2].a`)).toBe(2);
+});
+
+test('a value the object only inherits is written as its own key, and a source that cannot be removed keeps its rename undone', async () => {
+  const page = pageWith('', [], undefined, { key: KEY });
+  page.run(`window.dataLayer = [];`);
+  page.run(setMutationsScript(KEY, [rule({ event: 'y', rename: { a: 'b' } }), rule({ event: 'x', set: { c: 1 } })]));
+  page.run(`
+    var proto = { event: 'x' }; Object.defineProperty(proto, 'c', { value: 1, writable: false, configurable: true });
+    dataLayer.push(Object.create(proto));
+    var locked = { event: 'y' }; Object.defineProperty(locked, 'a', { value: 1, writable: true, configurable: false, enumerable: true }); dataLayer.push(locked);`);
+  await page.flush();
+  expect(page.run(`Object.getOwnPropertyDescriptor(dataLayer[0], 'c').value`)).toBe(1);
+  expect(page.run(`dataLayer[1].a`)).toBe(1);
+  expect(page.run(`Object.prototype.hasOwnProperty.call(dataLayer[1], 'b')`)).toBe(false);
   expect(page.counts).toEqual([1]);
 });

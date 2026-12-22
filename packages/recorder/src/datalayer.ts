@@ -62,6 +62,7 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
   }
   // Items of the push call in progress, so a wrapper and the base push it ends in change a push once.
   const pending = new WeakSet();
+  const NOT_ENTERED = { mine: [], changed: 0 };
   const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const isArgs = (value) => Object.prototype.toString.call(value) === '[object Arguments]';
   // A gtag command is an arguments object: it is not a plain push and is never changed.
@@ -82,21 +83,33 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
     }
     return level.filter(isObject);
   };
+  // Gives the object an own data key with the value, without running a setter. Says whether it holds the value now; a frozen or locked key is no change.
+  const put = (parent, key, value) => {
+    const current = Object.getOwnPropertyDescriptor(parent, key);
+    if (current) {
+      if (!('value' in current)) return false;
+      if (current.configurable) Object.defineProperty(parent, key, { value, writable: true, enumerable: current.enumerable, configurable: true });
+      else if (current.writable) parent[key] = value;
+      else return false;
+    } else {
+      if (!Object.isExtensible(parent)) return false;
+      Object.defineProperty(parent, key, { value, writable: true, enumerable: true, configurable: true });
+    }
+    const now = Object.getOwnPropertyDescriptor(parent, key);
+    return !!now && 'value' in now && Object.is(now.value, value);
+  };
   const apply = (rule, item) => {
     let did = false;
     for (const { path, to } of rule.rename) {
       const key = path[path.length - 1].key;
       for (const parent of parents(item, path)) {
-        if (!own(parent, key) || key === to) continue;
-        const had = own(parent, to);
-        const prior = parent[to];
-        const moved = parent[key];
-        parent[to] = moved;
-        // Both keys stay as they were when the move cannot finish.
-        if (!Object.is(parent[to], moved)) continue;
-        if (delete parent[key]) did = true;
-        else if (had) parent[to] = prior;
-        else delete parent[to];
+        const from = Object.getOwnPropertyDescriptor(parent, key);
+        const target = Object.getOwnPropertyDescriptor(parent, to);
+        // Both keys stay as they were unless the source can go and the destination can take its value.
+        if (key === to || !from || !from.configurable || !('value' in from) || (target && !target.configurable)) continue;
+        if (!put(parent, to, from.value)) continue;
+        delete parent[key];
+        did = true;
       }
     }
     for (const path of rule.drop) {
@@ -108,10 +121,9 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
     for (const { path, value } of rule.set) {
       const key = path[path.length - 1].key;
       for (const parent of parents(item, path)) {
-        if (own(parent, key) && Object.is(parent[key], value)) continue;
-        parent[key] = value;
-        // A frozen object keeps its value; that is no change.
-        if (Object.is(parent[key], value)) did = true;
+        const current = Object.getOwnPropertyDescriptor(parent, key);
+        if (current && 'value' in current && Object.is(current.value, value)) continue;
+        if (put(parent, key, value)) did = true;
       }
     }
     return did;
@@ -122,31 +134,38 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
       if (typeof send === 'function') Promise.resolve(send(n)).catch(() => {});
     } catch {}
   };
-  // Changes the items of one push call that no outer wrapper of the same call has changed, and reports how many changed.
+  // Changes the items of one push call that no outer wrapper of the same call has changed, and counts the ones it changed.
+  // Page code can break iterators and make a getter throw, so every item is read by index and on its own, and nothing here throws into the push.
   const enter = (items) => {
     const mine = [];
     let changed = 0;
     try {
       if (rules.length === 0) return { mine, changed };
-      for (const item of items) {
-        if (!isObject(item) || pending.has(item)) continue;
-        pending.add(item);
-        mine.push(item);
-        let did = false;
-        for (const rule of rules) {
-          if (rule.event !== undefined && item.event !== rule.event) continue;
-          try {
-            if (apply(rule, item)) did = true;
-          } catch {}
-        }
-        if (did) changed++;
+      for (let i = 0; i < items.length; i++) {
+        try {
+          const item = items[i];
+          if (!isObject(item) || pending.has(item)) continue;
+          pending.add(item);
+          mine[mine.length] = item;
+          let did = false;
+          for (let r = 0; r < rules.length; r++) {
+            try {
+              const rule = rules[r];
+              if (rule.event !== undefined && item.event !== rule.event) continue;
+              if (apply(rule, item)) did = true;
+            } catch {}
+          }
+          if (did) changed++;
+        } catch {}
       }
-      if (changed > 0) countMutated(changed);
     } catch {}
+    if (changed > 0) countMutated(changed);
     return { mine, changed };
   };
   const leave = (mine) => {
-    for (const item of mine) pending.delete(item);
+    try {
+      for (let i = 0; i < mine.length; i++) pending.delete(mine[i]);
+    } catch {}
   };
   const clock = () => performance.timeOrigin + performance.now();
   const plain = (k, v) => (typeof v === 'function' || v instanceof Node ? undefined : v);
@@ -209,14 +228,17 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
     if (typeof fn !== 'function') return fn;
     let wrapper = wrappers.get(fn);
     if (!wrapper) {
-      wrapper = function (...items) {
-        const entered = enter(items);
-        try {
-          return callIt(fn, this, items);
-        } finally {
-          leave(entered.mine);
-        }
-      };
+      // A proxy passes the page's own properties on the function through, so a marker a consumer's installer left on it still reads true.
+      wrapper = new Proxy(fn, {
+        apply(target, thisArg, items) {
+          const entered = enter(items);
+          try {
+            return callIt(target, thisArg, items);
+          } finally {
+            leave(entered.mine);
+          }
+        },
+      });
       wrappers.set(fn, wrapper);
     }
     return wrapper;
@@ -314,11 +336,11 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
           t = clock();
         }
       } catch {}
-      const entered = enter(items);
+      const entered = mutationKey === null ? NOT_ENTERED : enter(items);
       try {
         return callIt(base, this, items);
       } finally {
-        leave(entered.mine);
+        if (entered !== NOT_ENTERED) leave(entered.mine);
         try {
           if (this === layer) report(fresh(synced), t);
         } catch {}
