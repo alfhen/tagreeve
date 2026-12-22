@@ -21,7 +21,7 @@ export class ProjectConfigError extends Error {
 
 const CONFIG_KEYS = ['configSchemaVersion', 'site', 'out', 'options'];
 /** The scenario options a project may share. The rest (`network`, `seed`, timeouts, `cartRequest`, `viewport`) stay in the scenario or on the command line. */
-const CONFIG_OPTION_KEYS = ['allowUnknownDestination', 'builtins', 'firstPartyHosts', 'platformHosts', 'serverHosts', 'unloadGapIgnore', 'dataLayerNames', 'identifierFields'];
+const CONFIG_OPTION_KEYS = ['allowUnknownDestination', 'builtins', 'firstPartyHosts', 'platformHosts', 'serverHosts', 'unloadGapIgnore', 'dataLayerNames', 'identifierFields', 'exceptions'];
 /** Refused at the top level and in `options`: each widens what a run may do or holds a secret. */
 const REFUSED_KEYS = ['network', 'serverContainer', 'serverContainerConfig', 'allowTestPayment', 'gtmOverride'];
 
@@ -42,7 +42,7 @@ function validSite(value: unknown): boolean {
 }
 
 /** `file` is only used in messages. Messages never hold a value from the file. */
-export function parseProjectConfig(text: string, file: string): ProjectConfig {
+export function parseProjectConfig(text: string, file: string, settings: { today?: Date } = {}): ProjectConfig {
   const lines = new LineCounter();
   const doc = parseDocument(text, { lineCounter: lines, uniqueKeys: true, logLevel: 'error' });
   const issues: string[] = [];
@@ -123,7 +123,7 @@ export function parseProjectConfig(text: string, file: string): ProjectConfig {
     if (isMap(raw.options)) {
       checkKeys(raw.options, ['options'], CONFIG_OPTION_KEYS);
       const known = Object.fromEntries(Object.entries(raw.options).filter(([k]) => CONFIG_OPTION_KEYS.includes(k)));
-      config.options = parseOptions(known, ['options'], fail, { keys: CONFIG_OPTION_KEYS, echo: false });
+      config.options = parseOptions(known, ['options'], fail, { keys: CONFIG_OPTION_KEYS, echo: false, source: 'config', ...(settings.today && { today: settings.today }) });
     } else fail(['options'], 'must be a mapping');
   }
 
@@ -131,9 +131,10 @@ export function parseProjectConfig(text: string, file: string): ProjectConfig {
   return config;
 }
 
-/** A scenario's own option wins; a list replaces the config's list. `builtins` merges per check. */
+/** A scenario's own option wins; a list replaces the config's list. `builtins` merges per check. `exceptions` are joined, the config's first. */
 export function mergeOptions(config: ScenarioOptions, scenario: ScenarioOptions): ScenarioOptions {
   const merged: ScenarioOptions = { ...config, ...scenario };
   if (config.builtins || scenario.builtins) merged.builtins = { ...config.builtins, ...scenario.builtins };
+  if (config.exceptions || scenario.exceptions) merged.exceptions = [...(config.exceptions ?? []), ...(scenario.exceptions ?? [])];
   return merged;
 }

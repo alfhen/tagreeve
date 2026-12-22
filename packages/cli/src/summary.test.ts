@@ -1033,3 +1033,13 @@ describe('the idle server container note', () => {
     expect(linesOf([r])).toContain(`       note: ${NOTE_TEXT.noTagReports}`);
   });
 });
+
+test('exceptions are listed in the summary with source, match count and expiry', () => {
+  const records = { run: { id: 'run_1' }, hits: [], consentEpochs: [], flags: [], steps: [] } as unknown as RunRecords;
+  const exceptions = [
+    { check: 'possibleRealData' as const, host: 'shop.example.com', path: '/a', reason: 'r', until: '2027-01-31', source: 'config' as const, matches: 2, expired: false },
+    { check: 'possibleRealData' as const, host: 'cdn.example.com', reason: 'r2', until: '2026-01-01', source: 'scenario' as const, matches: 0, expired: true },
+  ];
+  expect(buildSummary(records, [result(true)], 'p', exceptions).exceptions).toEqual(exceptions);
+  expect(buildSummary(records, [result(true)], 'p').exceptions).toBeUndefined();
+});

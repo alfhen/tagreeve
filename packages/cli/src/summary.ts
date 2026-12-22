@@ -1,6 +1,6 @@
 import { guardFieldName, maskValuePath, OTHER_NAME, platformHostFor } from '@tagreeve/decoders';
 import { canaryPool, type FlagKind, type HitLinkMiss, type Result, type ResultNote, type RunRecords, type ServerContainerErrorClass, type Severity } from '@tagreeve/core';
-import { expectedTagsOf, SERVER_CONTAINER_IDLE_MESSAGE, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, hasNotJudgedNote, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
+import { expectedTagsOf, type ExceptionReport, SERVER_CONTAINER_IDLE_MESSAGE, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, hasNotJudgedNote, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
 import { blockedVendorsOf, countChangeText, foldRunPathWarnings, markBlockedRemovals } from './diff.ts';
 import { formatDefaultsLine, type DefaultUsed } from './defaults.ts';
 import { NOTE_TEXT } from './report/model.ts';
@@ -74,6 +74,8 @@ export interface Summary {
   testServerContainer?: true;
   /** Set when the run used `--server-container`. */
   serverContainer?: ServerContainerSummary;
+  /** Set when the scenario or the project config lists exceptions: each with its source, match count and whether it had expired. */
+  exceptions?: ExceptionReport[];
   /** Set when the run was compared with a baseline. */
   baseline?: BaselineSummary;
 }
@@ -146,7 +148,7 @@ function serverContainerOf(records: RunRecords): ServerContainerSummary | undefi
   };
 }
 
-export function buildSummary(records: RunRecords, results: Result[], path: string): Summary {
+export function buildSummary(records: RunRecords, results: Result[], path: string, exceptions: readonly ExceptionReport[] = []): Summary {
   const testPayment = testPaymentOf(records);
   const serverContainer = serverContainerOf(records);
   const dataLayer = pushShapes({ steps: records.steps, dataLayerEvents: records.dataLayerEvents ?? [] });
@@ -156,6 +158,7 @@ export function buildSummary(records: RunRecords, results: Result[], path: strin
     runId: records.run.id,
     ...(records.run.label !== undefined && { label: records.run.label }),
     path,
+    ...(exceptions.length > 0 && { exceptions: [...exceptions] }),
     pass: results.every((r) => r.pass),
     ok: results.every(passesGate),
     hits: countHits(records.hits, records.run.canaries),

@@ -180,3 +180,34 @@ describe('mergeOptions', () => {
     expect(mergeOptions({ unloadGapIgnore: ['x_*'] }, {})).toEqual({ unloadGapIgnore: ['x_*'] });
   });
 });
+
+describe('exceptions', () => {
+  const today = new Date('2026-12-22T10:00:00Z');
+  const config = `${head}options:\n  exceptions:\n    - { check: possibleRealData, host: shop.example.com, reason: from the config, until: 2027-01-31 }\n`;
+
+  test('a config entry has the source config and is joined with the scenario list, config first (X150-5)', () => {
+    const parsed = parseProjectConfig(config, FILE, { today });
+    expect(parsed.options.exceptions).toEqual([{ check: 'possibleRealData', host: 'shop.example.com', reason: 'from the config', until: '2027-01-31', source: 'config' }]);
+    const scenario = parseScenario('start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, host: cdn.example.com, path: /x, reason: from the scenario, until: 2027-02-01 }\n', [], { today });
+    expect(mergeOptions(parsed.options, scenario.options).exceptions!.map((e) => `${e.source}:${e.host}`)).toEqual(['config:shop.example.com', 'scenario:cdn.example.com']);
+    expect(mergeOptions(parsed.options, {}).exceptions).toHaveLength(1);
+    expect(mergeOptions({}, scenario.options).exceptions).toHaveLength(1);
+  });
+
+  test.each([
+    ['reason', 'check: possibleRealData, host: shop.example.com, until: 2027-01-31', 'options.exceptions.0.reason: required'],
+    ['until', 'check: possibleRealData, host: shop.example.com, reason: r', 'options.exceptions.0.until: required'],
+    ['date range', 'check: possibleRealData, host: shop.example.com, reason: r, until: 2028-06-01', 'options.exceptions.0.until: must be at most 366 days'],
+    ['check', 'check: earlyIdentifiers, host: shop.example.com, reason: r, until: 2027-01-31', 'options.exceptions.0.check: required, must be possibleRealData'],
+    ['host', 'check: possibleRealData, host: "https://x", reason: r, until: 2027-01-31', 'options.exceptions.0.host: required, must be a host'],
+  ])('refuses a bad %s and names the key', (_name, entry, expected) => {
+    let message = '';
+    try {
+      parseProjectConfig(`${head}options:\n  exceptions:\n    - { ${entry} }\n`, FILE, { today });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toContain(expected);
+    expect(message).not.toContain('https://x');
+  });
+});

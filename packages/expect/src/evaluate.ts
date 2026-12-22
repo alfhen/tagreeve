@@ -45,7 +45,7 @@ import { serverContainerRejected, serverHostRequestCount, type ServerContainerRe
 import { hostMatches, isFirstPartyHost } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
 import { evaluateTagRule, expectedTagsOf, type ExpectedTags } from './tags.ts';
-import { consentFields, countHolds, type Count, describeCount, type ConsentField, type Filter, type Rule, type Scenario, type BuiltinName } from './scenario.ts';
+import { consentFields, countHolds, type Count, describeCount, type ConsentField, type Filter, type Rule, type Scenario, type BuiltinName, type ScenarioException, exceptionExpired, runDate } from './scenario.ts';
 
 export type EvalEpoch = ConsentEpoch;
 
@@ -53,6 +53,22 @@ export interface EvaluateOptions {
   identity?: Identity;
   /** Overrides the scenario option; default 50 ms. */
   graceWindowMs?: number;
+  /** The run date for `exceptions`. Default: now. */
+  today?: Date;
+  /** Receives one entry per option exception: its source, match count and whether it had expired. */
+  exceptionReport?: ExceptionReport[];
+}
+
+export interface ExceptionReport {
+  check: ScenarioException['check'];
+  host: string;
+  path?: string;
+  reason: string;
+  until: string;
+  source: ScenarioException['source'];
+  /** Findings it took out of the check. Always 0 when expired. */
+  matches: number;
+  expired: boolean;
 }
 
 export const DEFAULT_GRACE_MS = 50;
@@ -120,6 +136,9 @@ interface Context {
   rejectCell?: boolean;
   /** Hits that count as inside every epoch, time and consent selector of a rule. */
   anywhere?: ReadonlySet<string>;
+  /** The run date, for `exceptions`. */
+  today: Date;
+  exceptionReport?: ExceptionReport[];
 }
 
 export function evaluate(records: readonly Input[], scenario: Scenario, options: EvaluateOptions = {}): Result[] {
@@ -156,6 +175,8 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
     serverContainerRan: containerRan,
     serverContainerIdle: containerRan && serverHostRequestCount([...allRequests.values()], scenario.options.serverHosts ?? []) === 0,
     rejectCell: runRecord?.consentCell === 'reject',
+    today: options.today ?? new Date(),
+    exceptionReport: options.exceptionReport,
   };
 
   const results: Result[] = [];
@@ -1282,11 +1303,21 @@ function builtInChecks(
   const flagged = new Set(real.flatMap((f) => f.recordIds));
   const scope = { siteHost: ctx.siteHost, firstPartyHosts: ctx.firstPartyHosts };
   const leaks = ctx.identity ? findForeignData(ctx.requests.values(), ctx.hits, ctx.identity, [], scope).filter((l) => !flagged.has(l.requestId)) : [];
-  const evidence = [...real.flatMap((f) => [f.id, ...f.recordIds]), ...leaks.flatMap((l) => l.evidence)];
-  const findings: RealDataFinding[] = [
-    ...real.map((f) => ({ detail: f.detail, data: f.realData })),
-    ...leaks.map((l) => ({ detail: l.detail, data: { host: l.host, places: l.places, firstParty: l.firstParty } })),
+  const allFindings: Array<RealDataFinding & { evidence: string[]; requestIds: string[] }> = [
+    ...real.map((f) => ({ detail: f.detail, data: f.realData, evidence: [f.id, ...f.recordIds], requestIds: f.recordIds })),
+    ...leaks.map((l) => ({ detail: l.detail, data: { host: l.host, places: l.places, firstParty: l.firstParty }, evidence: l.evidence, requestIds: [l.requestId] })),
   ];
+  const today = runDate(ctx.today);
+  const exceptions = (scenario.options.exceptions ?? []).filter((e) => e.check === 'possibleRealData');
+  const taken = exceptions.map(() => [] as typeof allFindings);
+  const kept: typeof allFindings = [];
+  for (const finding of allFindings) {
+    const at = exceptions.findIndex((e) => !exceptionExpired(e, today) && exceptionCovers(e, finding.requestIds.map((id) => ctx.requests.get(id)).find((r) => r !== undefined)));
+    if (at >= 0) taken[at]!.push(finding);
+    else kept.push(finding);
+  }
+  const evidence = kept.flatMap((f) => f.evidence);
+  const findings: RealDataFinding[] = kept;
   const groups = groupRealData(findings);
   const shownGroups = groups.slice(0, MAX_LISTED);
   const shown = shownGroups.map((g) => g.text).join('; ');
@@ -1310,6 +1341,23 @@ function builtInChecks(
         : `Expected no data that is not from the run identity, found ${problems.length}: ${shown}${more}.${landing}`,
     );
   }
+
+  ctx.exceptionReport?.push(
+    ...exceptions.map((e, i) => ({ check: e.check, host: e.host, ...(e.path === undefined ? {} : { path: e.path }), reason: e.reason, until: e.until, source: e.source, matches: taken[i]!.length, expired: exceptionExpired(e, today) })),
+  );
+  exceptions.forEach((e, i) => {
+    const matched = taken[i]!;
+    if (matched.length === 0) return;
+    const where = `${e.host}${e.path ?? ''}`;
+    addResult(
+      `builtin: possibleRealData exception for ${where}`,
+      false,
+      matched.flatMap((f) => f.evidence),
+      `Exception in force until ${e.until} (${e.reason}) left ${matched.length} possibleRealData finding${matched.length === 1 ? '' : 's'} out of the check for ${where}.`,
+      'warn',
+      'exception',
+    );
+  });
 
   const route = identifierRoute(records, ctx.grace, scenario.options.builtins?.identifierRoute, scenario.options.identifierRouteAllow);
   if (route) addResult('builtin: identifierRoute', route.pass, route.evidence, route.message, route.severity, route.note);
@@ -1500,6 +1548,18 @@ function identityOf(run: Run | undefined): Identity | undefined {
   const fields = ['firstName', 'lastName', 'email', 'phone', 'address1', 'city', 'zip', 'country'];
   const values = id as unknown as Record<string, unknown>;
   return fields.every((f) => typeof values[f] === 'string') ? id : undefined;
+}
+
+/** Whether the exception names the request's own host and, when it has a `path`, its path. A finding with no request is never covered. */
+function exceptionCovers(exception: ScenarioException, request: Request | undefined): boolean {
+  if (!request) return false;
+  let url: URL;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return false;
+  }
+  return hostMatches(url.hostname, [exception.host]) && (exception.path === undefined || globToRegExp(exception.path).test(url.pathname));
 }
 
 function pathOf(url: string): string {
