@@ -141,7 +141,7 @@ Pages (they load no shop scripts, and they load the real gtag.js and fbevents.js
 
 ## Shared hashes page
 
-`/shared-hashes` loads the shop banner and the script `/assets/app-<64 hex>.js` (served from `assets/hashed-app.js`). After 1.5 s it sends a GraphQL persisted-query POST (`{"id":"<hex>"}`) to `thirdPartyUrl/graphql/persisted`, and a GET to the same path with `id` and an `extensions` query holding `persistedQuery.sha256Hash`. All hex values are made up. With `?leak=email` it also sends `em=<hash of other.person@example.com>` to `thirdPartyUrl/shared-hashes/collect`. `?leak=nested` sends the hash of the same address as `variables.customer.id` on the persisted-query POST, and `?leak=pixel` requests an image at `thirdPartyUrl/shared-hashes/u-<hash>.gif`.
+`/shared-hashes` loads the shop banner and the script `/assets/app-<64 hex>.js` (served from `assets/hashed-app.js`). After 1.5 s it sends a GraphQL persisted-query POST (`{"id":"<hex>"}`) to `thirdPartyUrl/graphql/persisted`, and a GET to the same path with `id` and an `extensions` query holding `persistedQuery.sha256Hash`. All hex values are made up. With `?leak=email` it also sends `em=<hash of other.person@example.com>` to `thirdPartyUrl/shared-hashes/collect`. `?leak=nested` sends the hash of the same address as `variables.customer.id` on the persisted-query POST, and `?leak=pixel` requests an image at `thirdPartyUrl/shared-hashes/u-<hash>.gif`. The page also loads the script `thirdPartyUrl/extensions/<uuid>/test-app-426-<64 hex>/assets/loader.js`, a build hash in a folder name; the third-party host answers it with a small JavaScript file. `?leak=folder` adds `?uid=<hash of other.person@example.com>` to that script's URL.
 
 ## Meta Purchase without hashes page
 

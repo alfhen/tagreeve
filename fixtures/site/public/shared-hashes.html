@@ -9,7 +9,7 @@
 </head>
 <body>
 <h1>Shared hashes</h1>
-<p>Sends GraphQL persisted-query requests with a made-up query ID, and loads a script whose name holds a content hash. The hash of an email that is not the run identity is sent where a skip rule could wrongly hide it: <code>?leak=email</code> in the query of a tracking request, <code>?leak=nested</code> as <code>variables.customer.id</code> of the persisted-query POST, <code>?leak=pixel</code> in the name of a <code>u-&lt;hash&gt;.gif</code> pixel.</p>
+<p>Loads a script from <code>/extensions/&lt;uuid&gt;/test-app-426-&lt;hash&gt;/assets/loader.js</code> on the third-party host, a build hash in a folder name. <code>?leak=folder</code> also sends the hash of an email that is not the run identity in the query of a request. Sends GraphQL persisted-query requests with a made-up query ID, and loads a script whose name holds a content hash. The hash of an email that is not the run identity is sent where a skip rule could wrongly hide it: <code>?leak=email</code> in the query of a tracking request, <code>?leak=nested</code> as <code>variables.customer.id</code> of the persisted-query POST, <code>?leak=pixel</code> in the name of a <code>u-&lt;hash&gt;.gif</code> pixel.</p>
 <script>
 (function () {
   var cfg = window.__PW_FIXTURE;
@@ -17,6 +17,10 @@
   var otherEmailHash = '88f45d748ead76a339d3815f0b475088eb8b9621cad412386906e15209bfa045';
   var leak = new URLSearchParams(location.search).get('leak');
   var base = cfg.thirdPartyUrl + '/graphql/persisted';
+  var buildHash = '5e1c8a3b7d9f2a4c6e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c';
+  var loader = document.createElement('script');
+  loader.src = cfg.thirdPartyUrl + '/extensions/01a29720-a400-75e9-a032-476b8dacbf5c/test-app-426-' + buildHash + '/assets/loader.js' + (leak === 'folder' ? '?uid=' + otherEmailHash : '');
+  document.head.appendChild(loader);
 
   setTimeout(function () {
     fetch(base, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ id: queryId, variables: { handle: 'fake-tee', customer: leak === 'nested' ? { id: otherEmailHash } : undefined } }) });
