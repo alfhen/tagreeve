@@ -81,7 +81,7 @@ export interface SilentInput {
   serverHosts: readonly string[];
   /** The result of `serverContainerRejected` for the same records. */
   rejected: ServerContainerRejected;
-  /** How many requests of the container's own calls decoded into a hit. */
+  /** How many hits were decoded from the container's calls: the `calls` of the summary. */
   decodedCalls: number;
   /** How many of the container's own calls were recorded. */
   containerCalls: number;
@@ -103,7 +103,7 @@ export function serverContainerSilent(input: SilentInput): ServerContainerSilent
     return status !== undefined && status < 400;
   });
   if (answered.length === 0) return { pass: true, evidence: [], message: 'Not judged: the server container answered no browser request.' };
-  if (input.decodedCalls > 0) return { pass: true, evidence: [], message: `The server container sent ${input.decodedCalls} vendor call${input.decodedCalls === 1 ? '' : 's'}.` };
+  if (input.decodedCalls > 0) return { pass: true, evidence: answered.map((r) => r.id), message: `The server container sent ${input.decodedCalls} vendor call${input.decodedCalls === 1 ? '' : 's'}.` };
   const parts = [
     `The server container answered ${answered.length} of ${counted.length} browser requests and sent no vendor call that Tagreeve decodes (${input.containerCalls} other call${input.containerCalls === 1 ? '' : 's'}).`,
   ];

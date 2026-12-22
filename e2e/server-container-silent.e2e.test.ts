@@ -1,10 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { standInContainerPath } from '../fixtures/site/src/index.ts';
-import { FIXTURE_AUTH, FIXTURE_CONFIG, FIXTURE_PINTEREST_TOKEN, SILENT_DIAGNOSTIC_LINE, SILENT_FREE_TEXT } from '../fixtures/site/src/stand-in-container.ts';
+import { CUSTOM_URL, FIXTURE_AUTH, FIXTURE_CONFIG, FIXTURE_PINTEREST_TOKEN, SILENT_DIAGNOSTIC_LINE, SILENT_FREE_TEXT, SILENT_LOGGED_HITS } from '../fixtures/site/src/stand-in-container.ts';
 import { outDir, runCli, site, type CliRun } from './cli-helpers.ts';
 
 // Intent: 0.14.2 field test (#1879) and docs/plan-0.15.0.md S150-1 to S150-3 and S150-6: a container that answers and
@@ -96,7 +97,9 @@ describe('a container that sends no vendor call (S150-1)', () => {
   test('the record holds the fixed category the stand-in line maps to, with its count, and nothing but counts', () => {
     const diagnostics = json.records!.run.serverContainer!.diagnostics!;
     expect(diagnostics).toBeDefined();
-    expect(diagnostics.unclaimedRequest).toBe(HITS);
+    // The stand-in logs the known line for its first two hits only, so the count is not the hit count.
+    expect(SILENT_LOGGED_HITS).toBeLessThan(HITS);
+    expect(diagnostics.unclaimedRequest).toBe(SILENT_LOGGED_HITS);
     for (const [category, count] of Object.entries(diagnostics)) {
       expect(['unclaimedRequest', 'tlsError', 'connectionError', 'proxyRefused', 'tagFailure', 'unrecognized']).toContain(category);
       expect(Number.isInteger(count)).toBe(true);
@@ -113,8 +116,10 @@ describe('a container that sends no vendor call (S150-1)', () => {
 
   test('S150-6: no fixture secret, path or free-text line reaches the record, stdout, --json or the report', () => {
     const markers = [FIXTURE_AUTH, FIXTURE_PINTEREST_TOKEN, 'pw-fixture-access-token', CONFIG, SILENT_FREE_TEXT, 'pw-free-text-marker', '/private/pw-path', SILENT_DIAGNOSTIC_LINE, 'No client claimed'];
-    const proxyCredential = /tagreeve:[0-9a-f]{16,}@/;
-    for (const [where, shown] of [['record', recordText], ['--json', json.stdout], ['text stdout', text.stdout], ['text stderr', text.stderr], ['report', html]] as const) {
+    // The proxy credential is 24 random bytes in base64url, in the userinfo of the proxy URL the container is given.
+    const proxyCredential = /tagreeve:[A-Za-z0-9_-]{32}@/;
+    expect(`Proxy http://tagreeve:${randomBytes(24).toString('base64url')}@127.0.0.1:3128/`).toMatch(proxyCredential);
+    for (const [where, shown] of [['record', recordText], ['--json', json.stdout], ['--json stderr', json.stderr], ['text stdout', text.stdout], ['text stderr', text.stderr], ['report', html]] as const) {
       for (const marker of markers) expect(shown, `${marker} in ${where}`).not.toContain(marker);
       expect(shown, `a proxy credential in ${where}`).not.toMatch(proxyCredential);
     }
@@ -154,8 +159,9 @@ describe('a container that sends one call no decoder reads per hit (S150-3)', ()
     expect(silent).toMatchObject({ pass: false, severity: 'warn' });
     expect(silent!.message).toContain(`answered ${HITS} of ${HITS} browser requests`);
     const calls = json.records!.requests.filter((r) => r.captured === 'serverContainer');
-    expect(calls.length).toBeGreaterThanOrEqual(1);
-    expect(silent!.message).toContain(`(${calls.length} other call${calls.length === 1 ? '' : 's'}).`);
+    expect(calls.filter((r) => r.url.startsWith(CUSTOM_URL))).toHaveLength(HITS);
+    expect(silent!.message).toContain(`(${calls.length} other calls).`);
+    expect(calls).toHaveLength(HITS);
     expect(json.code).toBe(0);
   }, 120_000);
 });

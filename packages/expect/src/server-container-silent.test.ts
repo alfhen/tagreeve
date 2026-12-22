@@ -1,4 +1,5 @@
-import { newId, type Hit, type Request, type Response, type Run } from '@tagreeve/core';
+import { fileURLToPath } from 'node:url';
+import { newId, readRun, type Hit, type Request, type Response, type Run, type TagreeveRecord } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
 import { evaluate } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
@@ -104,9 +105,15 @@ describe('a container that answered and sent no decoded call', () => {
 });
 
 describe('what it leaves alone', () => {
-  test('a container that sent a decoded call passes and counts the calls', () => {
-    const results = evaluateRun([200, 200], [...containerCall(true), ...containerCall(true), ...containerCall(false)]);
-    expect(silentOf(results)[0]).toMatchObject({ pass: true, message: 'The server container sent 2 vendor calls.', evidence: [] });
+  test('a container that sent a decoded call passes, counts the hits as the summary does and lists the answered requests', () => {
+    const [first, hitA] = containerCall(true) as [Request, Hit];
+    // One batched call can decode into two hits, and the summary counts hits.
+    const hitB: Hit = { ...hitA, id: newId('hit') };
+    const { requests, responses } = browserRequests([200, 200]);
+    const results = evaluate([run(), ...requests, ...responses, first, hitA, hitB, ...containerCall(false)], scenario());
+    const [silent] = silentOf(results);
+    expect(silent).toMatchObject({ pass: true, message: 'The server container sent 2 vendor calls.' });
+    expect(new Set(silent!.evidence)).toEqual(new Set(requests.map((r) => r.id)));
     expect(silentOf(evaluateRun([200], containerCall(true)))[0]!.message).toBe('The server container sent 1 vendor call.');
   });
 
@@ -129,8 +136,33 @@ describe('what it leaves alone', () => {
     expect(silentOf(evaluateRun([200, 200], [], { serverContainer: { ...run().serverContainer!, error: 'exited' } } as Partial<Run>))).toHaveLength(0);
   });
 
-  test('a 0.14.2 record, with no diagnostics field, evaluates', () => {
-    expect(silentOf(evaluateRun([200, 200], []))).toHaveLength(1);
+  const legacy = async (name: string) => {
+    const records = await readRun(fileURLToPath(new URL(`../../../fixtures/records/${name}.jsonl`, import.meta.url)));
+    const { run: runRecord, truncatedAtLine, ...rest } = records;
+    void truncatedAtLine;
+    // The saved results of the old run are not input: evaluate writes its own.
+    const input = [runRecord, ...Object.values(rest).flat()].filter((r): r is TagreeveRecord => (r as { type: string }).type !== 'result');
+    return { records, results: evaluate(input, parseScenario('start: /\noptions: { serverHosts: [127.0.0.1] }\nexpect:\n  mustNot:\n    - { vendor: meta-capi, event: purchase, sentBy: server }\n  must: []')) };
+  };
+
+  test('a saved 0.14.2 record of a container that sent vendor calls is read and gets one passing result', async () => {
+    const { records, results } = await legacy('server-container-0.14.2-vendor-calls');
+    expect(records.run.recordSchemaVersion).toBe(5);
+    expect(records.run.serverContainer).not.toHaveProperty('diagnostics');
+    const serverHits = records.hits.filter((h) => records.requests.find((r) => r.id === h.requestId)?.captured === 'serverContainer').length;
+    expect(serverHits).toBe(6);
+    expect(silentOf(results)).toMatchObject([{ pass: true, message: 'The server container sent 6 vendor calls.' }]);
+    expect(results.filter((r) => r.note === 'serverContainerSilent')).toEqual([]);
+  });
+
+  test('a saved 0.14.2 record of a silent container is read, warns, and its server mustNot cannot be evaluated', async () => {
+    const { records, results } = await legacy('server-container-0.14.2-silent');
+    expect(records.run.serverContainer).toMatchObject({ requests: 0 });
+    expect(records.run.serverContainer).not.toHaveProperty('diagnostics');
+    expect(silentOf(results)).toMatchObject([
+      { pass: false, severity: 'warn', message: 'The server container answered 2 of 2 browser requests and sent no vendor call that Tagreeve decodes (0 other calls).' },
+    ]);
+    expect(ruleResults(results)[0]).toMatchObject({ pass: false, severity: 'warn', note: 'serverContainerSilent', message: MESSAGE });
   });
 });
 
@@ -160,6 +192,14 @@ describe('the rules', () => {
     const { server } = rules(results);
     expect(server).toMatchObject({ pass: false, note: 'serverContainerRejected' });
     expect(results.filter((r) => r.note === 'serverContainerSilent')).toEqual([]);
+  });
+
+  test('a rule with a note of its own, a nested-name hint included, keeps it', () => {
+    const nested: Hit = { ...(containerCall(true)[1] as Hit), requestId: 'req_browser', vendor: 'sgtm', fields: ['customerHashed.email'] };
+    const { requests, responses } = browserRequests([200, 200]);
+    const s = parseScenario(`start: /\noptions: { serverHosts: [${HOST}] }\nexpect:\n  mustNot:\n    - { vendor: sgtm, body.has: [email] }\n  must: []`);
+    const [rule] = evaluate([run(), ...requests, ...responses, nested], s).filter((r) => r.expectation.startsWith('mustNot:'));
+    expect(rule).toMatchObject({ pass: true, note: 'nestedNameOnly' });
   });
 
   test('a must that found too few server hits keeps its failing verdict', () => {

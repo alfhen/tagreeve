@@ -676,6 +676,7 @@ describe('a container that rejected the browser requests', () => {
     expect(check(rs, 'serverContainerRejected').pass).toBe(true);
     expect(mustOf(rs)).toMatchObject({ pass: false });
     expect(mustOf(rs).note).toBeUndefined();
+    expect(mustOf(rs).severity).toBeUndefined();
     expect(rs.filter((r) => r.note === NOTE)).toEqual([]);
     // The four answered requests sent no vendor call, so the container is silent and the passed mustNot cannot be evaluated.
     expect(mustNotOf(rs)).toMatchObject({ pass: false, severity: 'warn', note: 'serverContainerSilent' });

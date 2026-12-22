@@ -65,9 +65,10 @@ interface HitFields {
 /** What the stand-in sends for a hit: everything (the default), nothing, one GA4 call, or one call no decoder reads. */
 type SendMode = 'all' | 'none' | 'ga4' | 'custom';
 const SEND_MODES: readonly SendMode[] = ['none', 'ga4', 'custom'];
-const CUSTOM_URL = 'https://collect.pw-custom.example.invalid/hit';
+export const CUSTOM_URL = 'https://collect.pw-custom.example.invalid/hit';
 /** Free text that the container logs on a silent hit, which no category pattern reads. The record and the reports must not hold it. */
 export const SILENT_FREE_TEXT = 'pw-free-text-marker /private/pw-path?token=pw-fixture-access-token';
+export const SILENT_LOGGED_HITS = 2;
 export const SILENT_DIAGNOSTIC_LINE = 'No client claimed the request';
 
 /**
@@ -83,6 +84,7 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
   const socketTimeoutMs = options.socketTimeoutMs ?? SOCKET_TIMEOUT_MS;
   let closing = false;
   let ca: string | undefined;
+  let silentLogged = 0;
 
   function track<T>(work: Promise<T>): Promise<T> {
     pending.add(work);
@@ -217,8 +219,12 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
 
   async function sendVendorCalls(fields: HitFields): Promise<void> {
     if (fields.send === 'none') {
-      console.error(SILENT_DIAGNOSTIC_LINE);
-      console.error(`${SILENT_FREE_TEXT} config=${FIXTURE_CONFIG}`);
+      // Two silent hits log, whatever the number of hits, so a test can tell a line count from a hit count.
+      if (silentLogged < SILENT_LOGGED_HITS) {
+        silentLogged += 1;
+        console.error(SILENT_DIAGNOSTIC_LINE);
+        console.error(`${SILENT_FREE_TEXT} config=${FIXTURE_CONFIG}`);
+      }
       return;
     }
     if (fields.send === 'custom') {

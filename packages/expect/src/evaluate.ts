@@ -213,8 +213,8 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
         add(`${kind}: ${rule.description}`, false, evidence, REJECTED_MESSAGE, 'warn', 'serverContainerRejected');
         continue;
       }
-      // Only a passed mustNot rests on no server hit: a must that found too few hits is real evidence of a missing one.
-      if (silent && !silent.pass && kind === 'mustNot' && pass && !ownNote && rule.filter.sentBy !== 'browser' && !rule.tag && !rule.dataLayer && !rule.cookie) {
+      // Only a passed mustNot rests on no server hit: a must that found too few hits is real evidence of a missing one. Any note of the rule's own, a nested-name hint included, is kept.
+      if (silent && !silent.pass && kind === 'mustNot' && pass && !outcome.note && rule.filter.sentBy !== 'browser' && !rule.tag && !rule.dataLayer && !rule.cookie) {
         add(`${kind}: ${rule.description}`, false, evidence, SILENT_MESSAGE, 'warn', 'serverContainerSilent');
         continue;
       }
@@ -233,13 +233,12 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
 
 function silentOf(records: readonly Input[], ctx: Context, scenario: Scenario, rejected: ServerContainerRejected, runRecord: Run | undefined): ServerContainerSilent {
   const calls = [...ctx.requests.values()].filter((r) => r.captured === 'serverContainer');
-  const decoded = new Set(ctx.hits.filter((h) => ctx.serverHitIds.has(h.id)).map((h) => h.requestId));
   return serverContainerSilent({
     requests: [...ctx.requests.values()],
     responses: ctx.responses,
     serverHosts: scenario.options.serverHosts ?? [],
     rejected,
-    decodedCalls: decoded.size,
+    decodedCalls: ctx.serverHitIds.size,
     containerCalls: calls.length,
     rejectCell: ctx.rejectCell === true,
     hasDiagnostics: Boolean(runRecord?.serverContainer?.diagnostics),
