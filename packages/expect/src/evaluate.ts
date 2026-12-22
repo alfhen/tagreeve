@@ -1600,9 +1600,9 @@ function withoutPersistedQueryIds(url: string, postData: string): { url: string;
 }
 
 // `stable` is the URL as 0.14.1 scans it, which findStableHashes reads; `scan` also masks a folder hash. Both come from one
-// parse. The mask is "_" of the same width: "x" next to a digest that starts with a digit can read as an email's domain
-// ("pkg@1.2.3.<digest>"), and "_" cannot. It is not a deletion, which could join segments and let URL normalization
-// drop the next folder after "..".
+// parse. The mask is "_" of the same width. An "x" fill can turn a version suffix and a digest that starts with a digit into
+// an apparent email domain ("pkg@1.2.3.<digest>"). Deleting the run is no option either: a segment such as "..<digest>"
+// would become "..", and URL normalization would then remove the folder before it.
 function scannedUrls(request: Request, url: string, isHit: boolean): { stable: string; scan: string } {
   try {
     const parsed = new URL(url);

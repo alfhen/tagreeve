@@ -753,7 +753,7 @@ describe('a build hash in the folder name of a script, stylesheet or font load',
     expect(found.flatMap((f) => f.places)).toEqual(['uid', 'uid']);
   });
 
-  test('replaces in place, so a ".." name cannot pop the next folder', () => {
+  test('replaces in place, so a ".." name cannot remove the folder before it', () => {
     const r = request({ url: `https://cdn.shop.example/extensions/01a29720-a400-75e9-a032-476b8dacbf5c/${SHA}/..${SHA}/assets/loader.js`, resourceType: 'script' });
     expect(r.url.match(/[0-9a-f]{64}/g)).toHaveLength(2);
     expect(places(r)).toEqual(['the URL']);

@@ -50,10 +50,9 @@ test('a build hash in a script folder passes possibleRealData, and the script wa
 
 test('with ?leak=folder the only finding is the uid in that script\'s query', async () => {
   const real = await realDataResult('shared-hashes-leak-folder');
-  expect(real?.pass).toBe(false);
-  expect(real?.message).toMatch(/found 1: uid at 127\.0\.0\.1 x1\b/);
-  expect(real?.message).not.toContain('the URL');
   expect(real?.requests.some((q) => q.resourceType === 'script' && FOLDER_LOADER.test(q.url) && /\?uid=[0-9a-f]{64}$/.test(q.url))).toBe(true);
+  expect(real?.pass).toBe(false);
+  expect(real?.message).toBe('Expected no data that is not from the run identity, found 1: uid at 127.0.0.1 x1.');
 }, 90_000);
 
 test('a hashed non-identity email under external_id still fails possibleRealData', async () => {
