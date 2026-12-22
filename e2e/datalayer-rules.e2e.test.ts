@@ -111,6 +111,9 @@ options: { seed: 1, allowUnknownDestination: true }
     expect(dataLayerResults(passing)[0]!.pass).toBe(true);
 
     const failing = await runText(classesRule('?build=b'));
+    const built = purchasePushes(failing);
+    expect(built).toHaveLength(1);
+    expect(JSON.stringify(built[0]!.args)).toContain('"item_id":"40000000001"');
     expect(failing.code, failing.stderr + failing.stdout).toBe(1);
     const [result] = dataLayerResults(failing);
     expect(result!.pass).toBe(false);

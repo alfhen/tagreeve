@@ -1,5 +1,5 @@
 import { globToRegExp, type DataLayerEvent } from '@tagreeve/core';
-import { pushShapeOf, type PushDescription } from './push-shape.ts';
+import { pushClassesOf, pushShapeOf, type PushDescription } from './push-shape.ts';
 import { countHolds, describeCount, type Rule } from './scenario.ts';
 
 /** `**.name` matches `name` at any depth, on a dot boundary. Otherwise `*` matches any characters. */
@@ -31,6 +31,8 @@ interface Push {
   shape: PushDescription;
   /** The leaf paths of the shape plus every object and array on the way to a leaf. */
   paths: Map<string, Set<string>>;
+  /** Read only for a rule with `classes`, and only for its selected pushes. */
+  classes?: Map<string, Set<string>>;
 }
 
 function withContainers(leaves: Map<string, Set<string>>): Map<string, Set<string>> {
@@ -71,12 +73,12 @@ function leafKindsAt(push: Push, matcher: RegExp): string[] {
     for (const t of types) {
       if (t !== 'string') found.add(t);
     }
-    for (const c of push.shape.classes.get(path) ?? []) found.add(c);
+    for (const c of push.classes?.get(path) ?? []) found.add(c);
   }
   return found.size === 0 ? ['absent'] : [...found].sort();
 }
 
-/** Reads key paths and types only, so no message or evidence holds a pushed value. */
+/** Reads key paths, types and value classes only, so no message or evidence holds a pushed value. */
 export function evaluatePushRule(rule: Rule, input: PushRuleInput): PushRuleOutcome {
   const sel = rule.dataLayer!;
   const matching: Push[] = input.pushes
@@ -132,6 +134,8 @@ export function evaluatePushRule(rule: Rule, input: PushRuleInput): PushRuleOutc
   if (sel.classes) {
     const problems: string[] = [];
     const evidence = new Set<string>();
+    const events = new Map(input.pushes.map((e) => [e.id, e]));
+    for (const p of selected) p.classes = pushClassesOf(events.get(p.id)!);
     for (const [path, listed] of Object.entries(sel.classes)) {
       const matcher = fieldGlob(path);
       const found = new Map<string, number>();

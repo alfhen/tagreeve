@@ -622,22 +622,29 @@ describe('dataLayer rules', () => {
       expect(() => parse(withClasses('{ ecommerce.currency: text }'), 'mustNot')).toThrow(/dataLayer\.classes: is only valid under must/);
     });
 
+    const CLASSES_C150 = ['empty', 'gid variant', 'gid product', 'gid other', 'uuid', 'hash', 'email', 'url', 'date', 'currency code', 'numeric', 'phone', 'text'];
+
+    test('the registry holds the thirteen classes of the plan', () => {
+      expect([...VALUE_CLASSES]).toEqual(CLASSES_C150);
+    });
+
     test('an unknown class exits 2 and the message lists the 13 classes', () => {
       const message = classesError('{ ecommerce.currency: money }');
-      expect(message).toMatch(/dataLayer\.classes\.ecommerce\.currency/);
-      for (const name of VALUE_CLASSES) expect(message).toContain(name);
-      expect(VALUE_CLASSES).toHaveLength(13);
+      expect(message).toMatch(/dataLayer\.classes\.ecommerce\.currency: must be one value class/);
+      expect(message).not.toContain('money');
+      for (const name of CLASSES_C150) expect(message).toContain(name);
     });
 
     test.each([
-      ['an empty list', '{ ecommerce.currency: [] }'],
-      ['a list holding a non-class', '{ ecommerce.currency: [text, 3] }'],
-      ['a number', '{ ecommerce.currency: 3 }'],
-      ['a value that is not a map', '[text]'],
-      ['an empty map', '{}'],
-      ['a numbered index', '{ "ecommerce.items[0].item_id": text }'],
-    ])('%s exits 2', (_name, classes) => {
-      expect(classesError(classes)).toMatch(/dataLayer\.classes/);
+      ['an empty list', '{ ecommerce.currency: [] }', /dataLayer\.classes\.ecommerce\.currency: must be one value class or a non-empty list/],
+      ['a list holding a non-class', '{ ecommerce.currency: [text, 3] }', /dataLayer\.classes\.ecommerce\.currency: must be one value class or a non-empty list/],
+      ['a number', '{ ecommerce.currency: 3 }', /dataLayer\.classes\.ecommerce\.currency: must be one value class or a non-empty list/],
+      ['a value that is not a map', '[text]', /dataLayer\.classes: must be a mapping of 1 to 50 key paths to a value class/],
+      ['an empty map', '{}', /dataLayer\.classes: must be a mapping of 1 to 50 key paths to a value class/],
+      ['a numbered index', '{ "ecommerce.items[0].item_id": text }', /dataLayer\.classes: .*\[\*\]/],
+    ])('%s exits 2 with its own message', (_name, classes, pattern) => {
+      expect(() => parseScenario(`start: /\nexpect:\n  must:\n    - ${withClasses(classes)}`)).toThrow(ScenarioError);
+      expect(classesError(classes)).toMatch(pattern);
     });
   });
 

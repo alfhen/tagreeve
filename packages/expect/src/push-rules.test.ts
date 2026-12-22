@@ -160,6 +160,15 @@ describe('classes', () => {
     expect(r.message).not.toContain('40000000001');
   });
 
+  test('every leaf at a path is read, not the first', () => {
+    const two = push([{ event: 'purchase', ecommerce: { items: [{ item_id: 'gid://shopify/ProductVariant/40000000001' }, { item_id: '40000000002' }] } }]);
+    expect(evaluatePushRule(classes({ [itemId]: ['gid variant', 'numeric'] }), everywhere([two])).pass).toBe(true);
+    const r = evaluatePushRule(classes({ [itemId]: ['gid variant'] }), everywhere([two]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found numeric in 1 push');
+    expect(evaluatePushRule(classes({ [itemId]: ['numeric'] }), everywhere([two])).message).toContain('found gid variant in 1 push');
+  });
+
   test('a number leaf fails and names number', () => {
     const r = evaluatePushRule(classes({ [itemId]: ['numeric'] }), everywhere([purchase(40000000001)]));
     expect(r.pass).toBe(false);
@@ -175,6 +184,12 @@ describe('classes', () => {
   test('an object at the path fails and names object', () => {
     const r = evaluatePushRule(classes({ 'ecommerce.items[*]': ['text'] }), everywhere([gid]));
     expect(r.message).toContain('found object in 1 push');
+  });
+
+  test('a value of class email is named by its class, never printed', () => {
+    const r = evaluatePushRule(classes({ [itemId]: ['gid variant'] }), everywhere([purchase('fake.person@example.test')]));
+    expect(r.message).toContain('found email in 1 push');
+    expect(r.message).not.toContain('fake.person');
   });
 
   test('a push that is not selected is not read', () => {
