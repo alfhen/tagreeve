@@ -691,6 +691,65 @@ test('possibleRealData skips a digest inside a file name but not a bare digest s
   expect(realDataPasses(request({ url: `https://shop.example.com/assets/app-${sha}.js?em=${sha}`, resourceType: 'fetch' }))).toBe(false);
 });
 
+describe('a build hash in the folder name of a script, stylesheet or font load', () => {
+  const SHA = createHash('sha256').update('pw-folder-build').digest('hex');
+  const OTHER = hashEmail('other.person@example.com').hex;
+  const folder = (hex: string, tail = '') => `https://cdn.shop.example/extensions/01a29720-a400-75e9-a032-476b8dacbf5c/test-app-426-${hex}/assets/loader.js${tail}`;
+  const places = (r: Request) => findForeignData([r], [], identity).flatMap((f) => f.places);
+
+  test('is not counted in a script, stylesheet or font load, in either letter case', () => {
+    for (const hex of [SHA, SHA.toUpperCase()]) {
+      expect(hex).toMatch(/^[0-9a-f]{64}$/i);
+      for (const resourceType of ['script', 'stylesheet', 'font'] as const) {
+        expect(realDataPasses(request({ url: folder(hex), resourceType })), `${resourceType} ${hex.slice(0, 4)}`).toBe(true);
+      }
+    }
+    expect(realDataPasses(request({ url: 'https://cdn.shop.example/extensions/01a29720-a400-75e9-a032-476b8dacbf5c/test-app-425/assets/loader.js', resourceType: 'script' }))).toBe(true);
+  });
+
+  test('is still found in a query, on other request types, as a bare folder and as key=<hex>/', () => {
+    const cases: [string, Request, string[]][] = [
+      ['query', request({ url: folder(SHA, `?uid=${OTHER}`), resourceType: 'script' }), ['uid']],
+      ...(['fetch', 'xhr', 'image', 'ping', 'media'] as const).map((t): [string, Request, string[]] => [t, request({ url: folder(SHA), resourceType: t }), ['the URL']]),
+      ['bare folder', request({ url: `https://cdn.shop.example/extensions/${SHA}/assets/loader.js`, resourceType: 'script' }), ['the URL']],
+      ['key folder', request({ url: `https://cdn.shop.example/extensions/em=${SHA}/assets/loader.js`, resourceType: 'script' }), ['the URL']],
+    ];
+    for (const [label, r, expected] of cases) {
+      expect(r.url, label).toMatch(/[0-9a-f]{64}/);
+      expect(places(r), label).toEqual(expected);
+    }
+  });
+
+  test('a 65-character hex run gives the same result as without the rule', () => {
+    const r = request({ url: folder(`${SHA}0`), resourceType: 'script' });
+    expect(r.url).toContain(`${SHA}0/`);
+    expect(places(r)).toEqual(places({ ...r, resourceType: 'fetch' }));
+  });
+
+  test('a vendor hit keeps its folder scanned', () => {
+    const ads = hit({ vendor: 'google-ads', event: 'conversion' }, { url: folder(SHA), resourceType: 'script' });
+    expect(findForeignData([ads.req], [ads.hit], identity).length).toBeGreaterThan(0);
+  });
+
+  test('does not change which digests are stable: the folder value sent twice as uid is found twice', () => {
+    const sent = (id: string) => request({ id, url: `https://shop.example.com/api/track?uid=${SHA}`, resourceType: 'fetch' });
+    const load = request({ id: 'req_load', url: folder(SHA), resourceType: 'script' });
+    const found = findForeignData([load, sent('req_a'), sent('req_b')], [], identity);
+    expect(found.flatMap((f) => f.places)).toEqual(['uid', 'uid']);
+  });
+
+  test('replaces in place, so a ".." name cannot pop the next folder', () => {
+    const r = request({ url: `https://cdn.shop.example/extensions/01a29720-a400-75e9-a032-476b8dacbf5c/${SHA}/..${SHA}/assets/loader.js`, resourceType: 'script' });
+    expect(r.url.match(/[0-9a-f]{64}/g)).toHaveLength(2);
+    expect(places(r)).toEqual(['the URL']);
+  });
+
+  test('does not match across a segment boundary', () => {
+    const r = request({ url: `https://cdn.shop.example/extensions/test-app-426-${SHA}/${SHA}/assets/loader.js`, resourceType: 'script' });
+    expect(places(r)).toEqual(['the URL']);
+  });
+});
+
 test('possibleRealData still finds emails, base64 payloads and phones in pixel paths', () => {
   const payload = Buffer.from('{"em":"someone.else@example.com"}').toString('base64url');
   const find = (rs: ReturnType<typeof evaluate>) => rs.find((r) => r.expectation === 'builtin: possibleRealData')!;

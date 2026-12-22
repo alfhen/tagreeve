@@ -1521,6 +1521,10 @@ const HASH_FILE_SEGMENT = /\/[0-9a-f]{64}\.[a-z0-9]{1,5}(?=$|\/)/gi;
 const NAMED_HASH_IN_SEGMENT = /(?<=\/[^/=;]+[-_.])[0-9a-f]{64}(?=\.[a-z0-9]{1,8}(?:$|\/))/gi;
 const NAMED_HASH_NOT_GIF = /(?<=\/[^/=;]+[-_.])[0-9a-f]{64}(?=\.(?!gif(?:$|\/))[a-z0-9]{1,8}(?:$|\/))/gi;
 const NAMED_HASH_TYPES = new Set(['script', 'stylesheet', 'font', 'media', 'fetch', 'xhr']);
+// The folder twin: app-<hex>/ in a path that loads code or a style. Only a library-style load, since a folder in a
+// request that sends data can hold a visitor's hash.
+const NAMED_HASH_IN_FOLDER = /(?<=\/[^/=;]+[-_.])[0-9a-f]{64}(?=\/)/gi;
+const NAMED_HASH_FOLDER_TYPES = new Set(['script', 'stylesheet', 'font']);
 const HEX64 = /^[0-9a-f]{64}$/i;
 
 type Json = Record<string, unknown>;
@@ -1595,7 +1599,9 @@ function withoutPersistedQueryIds(url: string, postData: string): { url: string;
   return { url: parsed.href, postData: body };
 }
 
-function scannedUrl(request: Request, url: string, isHit: boolean): string {
+// `folders` is off for the stable texts: the folder blank must not change what findStableHashes reads. The blank is
+// in place, with x, because deleting the run could join segments and let URL normalization drop the next one after "..".
+function scannedUrl(request: Request, url: string, isHit: boolean, folders = false): string {
   try {
     const parsed = new URL(url);
     if (!isHit) {
@@ -1603,6 +1609,7 @@ function scannedUrl(request: Request, url: string, isHit: boolean): string {
       else if (request.resourceType === 'image') parsed.pathname = parsed.pathname.replace(NAMED_HASH_NOT_GIF, '');
     }
     if (ASSET_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
+    if (folders && !isHit && NAMED_HASH_FOLDER_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => 'x'.repeat(m.length));
     return parsed.href;
   } catch {
     return url;
@@ -2088,6 +2095,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
     if (request.resourceType === 'script' && isLibraryLoadPath(pathOf(request.url))) continue;
     const persisted = withoutPersistedQueryIds(request.url, request.postData ?? '');
     const url = scannedUrl(request, persisted.url, hitRequests.has(request.id));
+    const scanUrl = scannedUrl(request, persisted.url, hitRequests.has(request.id), true);
     const entry = slot(request.id, request.stepId);
     entry.host = requestHost(request.url);
     entry.firstParty = rawHostIsFirstParty(request.url, options);
@@ -2108,7 +2116,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
         ...bodyTexts(request.headers, body),
       ];
     };
-    const pluginBlanked = withoutPluginEventId(url, persisted.postData, request.headers, vendorsByRequest.get(request.id));
+    const pluginBlanked = withoutPluginEventId(scanUrl, persisted.postData, request.headers, vendorsByRequest.get(request.id));
     const blanked = withoutMetaConfigHash(withoutMetaBuildHash(pluginBlanked.url), pluginBlanked.postData, request.headers);
     const rawTexts = requestTexts(url, persisted.postData);
     // A loop, not a spread: a body of 130000 pairs overflows the stack.

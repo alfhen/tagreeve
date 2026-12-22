@@ -291,6 +291,11 @@ function thirdPartyHandler(tagReportLog: string[]) {
       res.writeHead(204, { 'cache-control': 'no-store' }).end();
       return;
     }
+    if (/^\/extensions\/[0-9a-f-]+\/test-app-426-[0-9a-f]{64}\/assets\/loader\.js$/.test(new URL(req.url ?? '/', 'http://127.0.0.1').pathname)) {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      res.end('/* fixture extension script */');
+      return;
+    }
     res.writeHead(200, { 'content-type': 'image/gif' });
     res.end(gif);
   };
