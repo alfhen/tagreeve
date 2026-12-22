@@ -88,13 +88,23 @@ export type UrlMatcher = { glob: string } | { matches: string };
 /** What a `handoff` `until` or a `wait` waits for. */
 export type Condition = { url: UrlMatcher } | { locator: Locator };
 
+/** The hit a `wait` waits for. Each key is a list, matched as the same key of a hit rule. */
+export interface HitWait {
+  vendor: string[];
+  event?: string[];
+  host?: string[];
+}
+
+/** The shortest `wait: { hit }` timeout. A shorter one cannot outlast the 100 ms poll. */
+export const HIT_WAIT_MIN_MS = 100;
+
 export type StepBody =
   | { kind: 'visit'; value: string }
   | { kind: 'click'; value: Locator }
   | { kind: 'fill'; value: Record<string, string>; optional?: string[] }
   | { kind: 'select'; value: Record<string, string> }
   | { kind: 'consent'; value: 'accept' | 'reject' | 'none' | 'withdraw' }
-  | { kind: 'wait'; value: number | { selector: Locator } | { url: UrlMatcher; timeout?: number } }
+  | { kind: 'wait'; value: number | { selector: Locator } | { url: UrlMatcher; timeout?: number } | { hit: HitWait; timeout?: number } }
   | { kind: 'addToCart'; value: string }
   | { kind: 'evaluate'; value: string }
   | { kind: 'checkpoint'; value: string }
@@ -557,6 +567,30 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
       }
       return undefined;
     };
+    const hitWait = (v: unknown, at: Path): HitWait | undefined => {
+      if (!isMap(v)) {
+        fail(at, 'must be a mapping with vendor, and optionally event and host');
+        return undefined;
+      }
+      const before = issues.length;
+      const out: Partial<HitWait> = {};
+      for (const [key, raw] of Object.entries(v)) {
+        if (key !== 'vendor' && key !== 'event' && key !== 'host') {
+          fail([...at, key], 'unknown key, expected vendor, event or host');
+          continue;
+        }
+        const items = Array.isArray(raw) ? raw : [raw];
+        if (items.length === 0 || !items.every((x) => typeof x === 'string' && x)) fail([...at, key], 'must be a string or a list of strings');
+        else if (key === 'vendor') {
+          const known = [...vendorKeys, ...trackerVendorKeys, ...extraVendorKeys];
+          const bad = (items as string[]).find((x) => !known.includes(x));
+          if (bad !== undefined) fail([...at, key], `unknown vendor "${bad}"`);
+          else out.vendor = items as string[];
+        } else out[key] = items as string[];
+      }
+      if (issues.length === before && out.vendor === undefined) fail(at, 'needs vendor');
+      return issues.length === before ? (out as HitWait) : undefined;
+    };
     const urlMatcher = (v: unknown, at: Path): UrlMatcher | undefined => {
       if (typeof v === 'string' && v) return { glob: v };
       if (isMap(v) && Object.keys(v).length === 1 && 'matches' in v) {
@@ -722,7 +756,22 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
         if (ms !== undefined) add({ kind, value: ms });
         else if (typeof value === 'string' && /^\s*\d/.test(value)) fail([...path, kind], `"${value}" is not a duration such as 4s, 500ms or 2m`);
         else if (typeof value === 'string' && value.trim()) add({ kind, value: { selector: value } });
-        else if (isMap(value) && 'url' in value) {
+        else if (isMap(value) && 'hit' in value) {
+          const unknown = Object.keys(value).find((k) => k !== 'hit' && k !== 'timeout');
+          if (unknown !== undefined) fail([...path, kind, unknown], 'hit only takes timeout');
+          else {
+            const hit = hitWait(value.hit, [...path, kind, 'hit']);
+            let timeout: number | undefined;
+            if ('timeout' in value) {
+              timeout = durationAt(value.timeout, [...path, kind, 'timeout'], fail);
+              if (timeout !== undefined && timeout < HIT_WAIT_MIN_MS) {
+                fail([...path, kind, 'timeout'], `must be at least ${HIT_WAIT_MIN_MS}ms`);
+                timeout = undefined;
+              }
+            }
+            if (hit && (!('timeout' in value) || timeout !== undefined)) add({ kind, value: timeout === undefined ? { hit } : { hit, timeout } });
+          }
+        } else if (isMap(value) && 'url' in value) {
           if (Object.keys(value).some((k) => k !== 'url' && k !== 'timeout')) fail([...path, kind], 'url only takes timeout');
           else {
             const url = urlMatcher(value.url, [...path, kind, 'url']);

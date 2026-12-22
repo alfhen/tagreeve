@@ -346,10 +346,10 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
   if (scrubber) {
     io = { stdout: (t) => rawIo.stdout(scrubber.text(t)), stderr: (t) => rawIo.stderr(scrubber.text(t)) };
   }
-  const failed = (error: string): RunOutcome => {
+  const failed = (error: string, code: 1 | 2 = 2): RunOutcome => {
     if (canaries) error = nameCanaries(error, canaries);
     io.stderr(error);
-    return { code: 2, error: scrubber ? scrubber.text(error) : error };
+    return { code, error: scrubber ? scrubber.text(error) : error };
   };
 
   let filledStart = parsed.start;
@@ -419,9 +419,9 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
       const kept = await labelRecord(written, { ...spec, canaries });
       if (canaries) await scrubStepErrors(kept, canaries);
       text += `Record: ${kept}\n`;
-      return { ...failed(text), path: kept };
+      return { ...failed(text, error instanceof StepError && error.hitWaitTimeout ? 1 : 2), path: kept };
     }
-    return failed(text);
+    return failed(text, error instanceof StepError && error.hitWaitTimeout ? 1 : 2);
   }
 
   path = await labelRecord(path, { ...spec, canaries });

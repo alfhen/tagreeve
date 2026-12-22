@@ -1,0 +1,4 @@
+start: /delayed-hit?delay=5000
+steps:
+  - wait: { hit: { vendor: ga4, event: page_view }, timeout: 1s }
+options: { seed: 1, allowUnknownDestination: true }

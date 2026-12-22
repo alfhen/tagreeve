@@ -17,7 +17,7 @@ import {
 } from '@tagreeve/core';
 import { describe, expect, test } from 'vitest';
 import { decodeRequest, encodedQueryValues } from '@tagreeve/decoders';
-import { HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, findForeignData, placeHitsInEpochs, type EvalEpoch } from './evaluate.ts';
+import { HASH_REQUIRED_VENDORS, effectiveConsentAt, epochForHit, evaluate, findForeignData, hitWaitMatches, placeHitsInEpochs, type EvalEpoch } from './evaluate.ts';
 import { parseScenario } from './scenario.ts';
 import { README_SCENARIO } from './readme-scenario.ts';
 
@@ -2209,5 +2209,22 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
     const withExtra = post(telemetry(configUrl(longer), { email_hash: OTHER }));
     expect(places(withExtra)).toEqual(['payload.email_hash']);
     expect(places(r)).toEqual([]);
+  });
+});
+
+describe('hitWaitMatches', () => {
+  const view = { vendor: 'ga4', event: 'page_view' };
+  const url = 'https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001';
+  test('matches vendor, event and host as a hit rule does', () => {
+    expect(hitWaitMatches({ vendor: ['ga4'] }, view, url)).toBe(true);
+    expect(hitWaitMatches({ vendor: ['ga4', 'meta'], event: ['scroll', 'page_view'] }, view, url)).toBe(true);
+    expect(hitWaitMatches({ vendor: ['meta'] }, view, url)).toBe(false);
+    expect(hitWaitMatches({ vendor: ['ga4'], event: ['purchase'] }, view, url)).toBe(false);
+    expect(hitWaitMatches({ vendor: ['ga4'], event: ['page_view'] }, { vendor: 'ga4', event: null }, url)).toBe(false);
+  });
+  test('host matches the host with its port or the bare hostname, and a hit on another host does not match', () => {
+    expect(hitWaitMatches({ vendor: ['ga4'], host: ['www.google-analytics.com'] }, view, url)).toBe(true);
+    expect(hitWaitMatches({ vendor: ['ga4'], host: ['127.0.0.1:4173'] }, view, 'http://127.0.0.1:4173/g/collect?v=2')).toBe(true);
+    expect(hitWaitMatches({ vendor: ['ga4'], host: ['sgtm.shop.example'] }, view, url)).toBe(false);
   });
 });

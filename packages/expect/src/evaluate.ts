@@ -45,7 +45,7 @@ import { serverContainerRejected, serverHostRequestCount, type ServerContainerRe
 import { hostMatches, isFirstPartyHost } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
 import { evaluateTagRule, expectedTagsOf, type ExpectedTags } from './tags.ts';
-import { consentFields, countHolds, type Count, describeCount, type ConsentField, type Filter, type Rule, type Scenario, type BuiltinName } from './scenario.ts';
+import { consentFields, countHolds, type Count, describeCount, type ConsentField, type Filter, type HitWait, type Rule, type Scenario, type BuiltinName } from './scenario.ts';
 
 export type EvalEpoch = ConsentEpoch;
 
@@ -773,6 +773,13 @@ function idValue(hit: Hit, name: string, ctx: Context): boolean | null | undefin
 }
 
 /** A `host:` rule matches the host with its port (`127.0.0.1:4173`) or the bare hostname (`127.0.0.1`). An IPv6 host may be written with or without brackets (`::1`, `[::1]`). */
+/** Whether a recorded hit, with the URL of its request, is the one a `wait: { hit }` step names. Matches as a hit rule's `vendor`, `event` and `host`. */
+export function hitWaitMatches(wait: HitWait, hit: Pick<Hit, 'vendor' | 'event'>, url: string): boolean {
+  if (!wait.vendor.includes(hit.vendor)) return false;
+  if (wait.event && (hit.event === null || !wait.event.includes(hit.event))) return false;
+  return !wait.host || hostForms(url).some((form) => wait.host!.includes(form));
+}
+
 function hostForms(url: string): string[] {
   try {
     const { host, hostname } = new URL(url);

@@ -774,3 +774,57 @@ describe('bannerConsentHandler failure', () => {
     await expect(handle('accept', failed())).rejects.toThrow(/^consent accept failed$/);
   });
 });
+
+describe('wait: { hit }', () => {
+  const fixed = [
+    { t: 1000, hit: { vendor: 'ga4', event: 'page_view' }, url: 'https://www.google-analytics.com/g/collect?v=2' },
+    { t: 5000, hit: { vendor: 'ga4', event: 'scroll' }, url: 'https://www.google-analytics.com/g/collect?v=2' },
+  ];
+  // Steps start at 2000 (start), 4000 (the click) and 6000 (the wait); only a hit at or after the previous step's start may end the wait.
+  const play = (yaml: string, waitMs = 0) => {
+    let started = 0;
+    const waits: number[] = [];
+    const recorder = {
+      site: 'http://localhost',
+      setIdentity: () => undefined,
+      beginStep: () => ({ startedAt: (started += 2000) }),
+      endStep: () => undefined,
+      checkpoint: () => Promise.resolve(),
+      context: { pages: () => [{ goto: () => Promise.resolve(), locator: () => ({ first: () => ({ click: () => Promise.resolve(), waitFor: () => Promise.resolve() }) }) }] },
+      browserHitsSince: (since: number) => fixed.filter((h) => h.t >= since),
+      wait: (ms: number) => {
+        waits.push(ms);
+        return new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+      },
+    };
+    return { waits, done: playScenario(recorder as never, parseScenario(yaml), { seed: 1, actionTimeoutMs: 300 }) };
+  };
+  const failure = async (promise: Promise<unknown>) => (await promise.then(() => new Error('no error'), (e: Error) => e)) as StepError;
+
+  test('a hit from before the previous step began does not end the wait, and a timeout is marked and names the hit', async () => {
+    const { done } = play('start: /\nsteps:\n  - click: "#go"\n  - wait: { hit: { vendor: ga4, event: page_view }, timeout: 300ms }\n');
+    const error = await failure(done);
+    expect(error).toBeInstanceOf(StepError);
+    expect(error.hitWaitTimeout).toBe(true);
+    expect(error.message).toBe('step "wait-2": no hit ga4 page_view within 300ms');
+  });
+
+  test('a hit at or after the previous step start ends the wait', async () => {
+    const { done, waits } = play('start: /\nsteps:\n  - click: "#go"\n  - wait: { hit: { vendor: ga4, event: scroll } }\n');
+    await expect(done).resolves.toBeDefined();
+    expect(waits).toEqual([]);
+  });
+
+  test('a hit on another host does not end a wait with host', async () => {
+    const { done } = play('start: /\nsteps:\n  - wait: { hit: { vendor: ga4, event: scroll, host: sgtm.shop.example }, timeout: 300ms }\n');
+    const error = await failure(done);
+    expect(error.hitWaitTimeout).toBe(true);
+    expect(error.message).toContain('ga4 scroll sgtm.shop.example');
+  });
+
+  test('other waits that time out are not marked', async () => {
+    const recorder = { site: 'http://localhost', setIdentity: () => undefined, beginStep: () => ({ startedAt: 1 }), endStep: () => undefined, checkpoint: () => Promise.resolve(), context: { pages: () => [{ goto: () => Promise.resolve() }] } };
+    const error = await failure(playScenario(recorder as never, parseScenario('start: /\nsteps:\n  - wait: { url: "/never*", timeout: 200ms }\n'), { seed: 1 }));
+    expect(error.hitWaitTimeout).toBe(false);
+  });
+});

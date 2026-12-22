@@ -679,3 +679,25 @@ describe('options.serverHosts with a path prefix', () => {
     expect(errorOf(yaml('www.google-analytics.com/path'))).toContain('is a vendor host or a wildcard on a public suffix');
   });
 });
+
+test('wait takes a hit with vendor, event and host as lists, and a timeout', () => {
+  const s = parseScenario('start: /\nsteps:\n  - wait: { hit: { vendor: ga4, event: [page_view, scroll], host: shop.example }, timeout: 90s }\n  - wait: { hit: { vendor: [ga4, meta] } }\n');
+  expect(s.steps.map((x) => (x.kind === 'wait' ? x.value : null))).toEqual([
+    { hit: { vendor: ['ga4'], event: ['page_view', 'scroll'], host: ['shop.example'] }, timeout: 90_000 },
+    { hit: { vendor: ['ga4', 'meta'] } },
+  ]);
+});
+
+test('wait with a hit names the key it refuses', () => {
+  const wait = (body: string) => errorOf(`start: /\nsteps:\n  - wait: ${body}\n`);
+  expect(parseScenario('start: /\nsteps:\n  - wait: { hit: { vendor: ga4 } }\n').steps).toHaveLength(1);
+  expect(wait('{ hit: {} }')).toContain('wait.hit: needs vendor');
+  expect(wait('{ hit: { vendor: ga4, url: /x } }')).toContain('wait.hit.url: unknown key');
+  expect(wait('{ hit: { event: page_view } }')).toContain('wait.hit: needs vendor');
+  expect(wait('{ hit: { vendor: nope } }')).toContain('wait.hit.vendor: unknown vendor "nope"');
+  expect(wait('{ hit: { vendor: ga4 }, url: /x }')).toContain('wait.url: hit only takes timeout');
+  expect(wait('{ hit: { vendor: ga4 }, timeout: 99ms }')).toContain('wait.timeout: must be at least 100ms');
+  expect(wait('{ hit: { vendor: ga4 }, timeout: soon }')).toContain('wait.timeout: must be a duration');
+  expect(wait('{ hit: ga4 }')).toContain('wait.hit: must be a mapping');
+  expect(parseScenario('start: /\nsteps:\n  - wait: { hit: { vendor: ga4 }, timeout: 100ms }\n').steps).toHaveLength(1);
+});
