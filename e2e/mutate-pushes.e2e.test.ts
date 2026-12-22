@@ -47,6 +47,7 @@ test('M150-2 rename, drop and set change the matching push', async () => {
   const r = await run('mutate-pushes-drop');
   expect(r.code, r.stderr).toBe(0);
   expect(purchase(r.records!).args[0]).toMatchObject({ event: 'purchase', shop: { items: [{ item_id: 7 }] } });
+  expect(purchase(r.records!).args[0]).not.toHaveProperty('ecommerce');
   expect(JSON.stringify(purchase(r.records!).args)).not.toContain('currency');
   expect(r.records!.run.mutatedPushes).toBe(1);
 }, 120_000);

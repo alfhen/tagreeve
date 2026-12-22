@@ -843,11 +843,11 @@ test('a page with a broken array iterator gets the push result as without the ho
   }
 });
 
-test('an argument whose event getter throws loses neither the count of the changed ones nor the later arguments', async () => {
+test('an argument whose toStringTag getter throws loses neither the count of the changed ones nor the later arguments', async () => {
   const page = pageWith('', [], undefined, { key: KEY });
   page.run(`window.dataLayer = [];`);
   page.run(setMutationsScript(KEY, [rule({ event: 'x', set: { a: 2 } })]));
-  page.run(`dataLayer.push({ event: 'x', a: 1 }, { get event() { throw new Error('page'); } }, { event: 'x', a: 1 });`);
+  page.run(`dataLayer.push({ event: 'x', a: 1 }, { get [Symbol.toStringTag]() { throw new Error('page'); } }, { event: 'x', a: 1 });`);
   await page.flush();
   expect(page.counts).toEqual([2]);
   expect(page.run(`dataLayer[2].a`)).toBe(2);
