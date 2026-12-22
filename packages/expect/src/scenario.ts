@@ -4,6 +4,7 @@ import { OTHER_NAME, trackerVendorKeys, vendorKeys } from '@tagreeve/decoders';
 import { LineCounter, parseDocument } from 'yaml';
 import { isHostPattern, isServerHostPattern, isSpecificServerHost } from './hosts.ts';
 import { isEventLabel, MAX_PUSH_PATH, pathProblem, PUSH_FRAME_KINDS, PUSH_KINDS, PUSH_TYPES, type PushFrameKind, type PushKind } from './push-shape.ts';
+import { VALUE_CLASSES } from './value-class.ts';
 import { PAYMENT_PROVIDERS, canonicalCard, findPaymentProvider } from './payment-providers.ts';
 
 export type ConsentField = 'analytics' | 'ads' | 'adUserData' | 'adPersonalization';
@@ -62,6 +63,8 @@ export interface PushSelector {
   has?: string[];
   /** Path to one of string, number, boolean, null, object or array. */
   types?: Record<string, string>;
+  /** Path to a value class or a list of them. Every string leaf found there must have a listed class. */
+  classes?: Record<string, string[]>;
   kind?: PushKind;
   frame?: PushFrameKind;
 }
@@ -216,7 +219,7 @@ const GROUP_KEYS = ['consent', 'ids', 'params', 'identity', 'body'] as const;
 const COOKIE_RULE_KEYS = ['cookie', 'before', 'in', 'after', 'from'];
 const TAG_RULE_KEYS = ['tag', 'count', 'after', 'from'];
 const PUSH_RULE_KEYS = ['dataLayer', 'count', 'before', 'in', 'after', 'from'];
-const PUSH_SELECTOR_KEYS = ['event', 'has', 'types', 'kind', 'frame'];
+const PUSH_SELECTOR_KEYS = ['event', 'has', 'types', 'classes', 'kind', 'frame'];
 const MAX_PUSH_PATHS = 50;
 const TAG_SELECTOR_KEYS = ['id', 'name', 'container', 'event', 'status', 'side'];
 const MAX_TAG_TEXT = 200;
@@ -835,6 +838,18 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
           }
           selector.types = types;
         }
+      } else if (key === 'classes') {
+        const entries = isMap(raw) ? Object.entries(raw) : [];
+        if (entries.length === 0 || entries.length > MAX_PUSH_PATHS) fail(p, `must be a mapping of 1 to ${MAX_PUSH_PATHS} key paths to a value class or a list of them, such as ecommerce.currency: currency code`);
+        else if (paths(key, entries.map(([k]) => k))) {
+          const classes: Record<string, string[]> = Object.create(null);
+          for (const [k, c] of entries) {
+            const list = Array.isArray(c) ? c : [c];
+            if (list.length > 0 && list.every((x) => typeof x === 'string' && (VALUE_CLASSES as readonly string[]).includes(x))) classes[k] = list as string[];
+            else fail([...p, k], `must be one value class or a non-empty list of them, from ${VALUE_CLASSES.join(', ')}`);
+          }
+          selector.classes = classes;
+        }
       } else if (key === 'kind') {
         if (typeof raw === 'string' && (PUSH_KINDS as readonly string[]).includes(raw)) selector.kind = raw as PushKind;
         else fail(p, `must be one of ${PUSH_KINDS.join(', ')}`);
@@ -974,6 +989,7 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
       const mixed = Object.keys(flat).filter((k) => !PUSH_RULE_KEYS.includes(k));
       if (mixed.length) fail(path, `dataLayer cannot be combined with ${mixed.join(', ')}; it only takes count, before, in, after and from`);
       if (kind === 'mustNot' && rule.dataLayer.types) fail([...path, 'dataLayer', 'types'], 'is only valid under must');
+      if (kind === 'mustNot' && rule.dataLayer.classes) fail([...path, 'dataLayer', 'classes'], 'is only valid under must');
     }
     if (rule.from && rule.after) fail(path, 'use either from or after, not both');
     if (rule.before && rule.inEpoch) fail(path, 'use either before or in, not both');

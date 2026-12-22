@@ -135,6 +135,58 @@ describe('types', () => {
   });
 });
 
+describe('classes', () => {
+  const purchase = (item_id: unknown, currency: unknown = 'USD') => push([{ event: 'purchase', ecommerce: { currency, items: [{ item_id }] } }]);
+  const gid = purchase('gid://shopify/ProductVariant/40000000001');
+  const numeric = purchase('40000000001');
+  const classes = (map: Record<string, string[]>) => rule('must', { event: 'purchase', classes: map });
+  const itemId = 'ecommerce.items[*].item_id';
+
+  test('holds when every string leaf has a listed class', () => {
+    expect(evaluatePushRule(classes({ [itemId]: ['gid variant'] }), everywhere([gid])).pass).toBe(true);
+  });
+
+  test('a list of classes holds when every found class is listed', () => {
+    const r = evaluatePushRule(classes({ [itemId]: ['gid variant', 'numeric'] }), everywhere([gid, numeric]));
+    expect(r.pass).toBe(true);
+    expect(evaluatePushRule(classes({ [itemId]: ['gid variant'] }), everywhere([gid, numeric])).pass).toBe(false);
+  });
+
+  test('fails naming the path, the found class and the push count, never the value', () => {
+    const r = evaluatePushRule(classes({ [itemId]: ['gid variant'] }), everywhere([gid, numeric]));
+    expect(r.pass).toBe(false);
+    expect(r.evidence).toEqual([numeric.id]);
+    expect(r.message).toContain(`${itemId} should be gid variant, found numeric in 1 push`);
+    expect(r.message).not.toContain('40000000001');
+  });
+
+  test('a number leaf fails and names number', () => {
+    const r = evaluatePushRule(classes({ [itemId]: ['numeric'] }), everywhere([purchase(40000000001)]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found number in 1 push');
+  });
+
+  test('an absent path fails and names absent', () => {
+    const r = evaluatePushRule(classes({ 'ecommerce.coupon': ['text'] }), everywhere([gid]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found absent in 1 push');
+  });
+
+  test('an object at the path fails and names object', () => {
+    const r = evaluatePushRule(classes({ 'ecommerce.items[*]': ['text'] }), everywhere([gid]));
+    expect(r.message).toContain('found object in 1 push');
+  });
+
+  test('a push that is not selected is not read', () => {
+    expect(evaluatePushRule(classes({ [itemId]: ['gid variant'] }), everywhere([gid, numeric], { inScope: (t) => t === gid.t })).pass).toBe(true);
+  });
+
+  test('an empty string has the class empty', () => {
+    expect(evaluatePushRule(classes({ 'ecommerce.currency': ['empty'] }), everywhere([purchase('x', '')])).pass).toBe(true);
+    expect(evaluatePushRule(classes({ 'ecommerce.currency': ['currency code'] }), everywhere([purchase('x', '')])).pass).toBe(false);
+  });
+});
+
 describe('a path copied from the shapes matches', () => {
   const deep = (depth: number): unknown => (depth === 0 ? { leaf: 1 } : { down: deep(depth - 1) });
   const step = [

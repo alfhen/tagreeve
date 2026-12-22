@@ -63,6 +63,19 @@ function typesAt(push: Push, matcher: RegExp): string[] {
   return found.size === 0 ? ['absent'] : [...found].sort();
 }
 
+/** What one push holds at a path: each string leaf's class, each other leaf's type, or `absent`. A matched object or array reads `object` or `array`. */
+function leafKindsAt(push: Push, matcher: RegExp): string[] {
+  const found = new Set<string>();
+  for (const [path, types] of push.paths) {
+    if (!matcher.test(path)) continue;
+    for (const t of types) {
+      if (t !== 'string') found.add(t);
+    }
+    for (const c of push.shape.classes.get(path) ?? []) found.add(c);
+  }
+  return found.size === 0 ? ['absent'] : [...found].sort();
+}
+
 /** Reads key paths and types only, so no message or evidence holds a pushed value. */
 export function evaluatePushRule(rule: Rule, input: PushRuleInput): PushRuleOutcome {
   const sel = rule.dataLayer!;
@@ -116,12 +129,34 @@ export function evaluatePushRule(rule: Rule, input: PushRuleInput): PushRuleOutc
     }
   }
 
+  if (sel.classes) {
+    const problems: string[] = [];
+    const evidence = new Set<string>();
+    for (const [path, listed] of Object.entries(sel.classes)) {
+      const matcher = fieldGlob(path);
+      const found = new Map<string, number>();
+      for (const p of selected) {
+        const kinds = leafKindsAt(p, matcher);
+        const wrong = kinds.filter((k) => !listed.includes(k));
+        if (wrong.length === 0) continue;
+        evidence.add(p.id);
+        const label = wrong.join(' or ');
+        found.set(label, (found.get(label) ?? 0) + 1);
+      }
+      if (found.size) problems.push(`${path} should be ${listed.join(' or ')}, found ${[...found].map(([label, n]) => `${label} in ${plural(n, 'push')}`).join(', ')}`);
+    }
+    if (problems.length) {
+      return { pass: false, evidence: [...evidence], message: `Expected every ${subject}${where} to have the value classes in dataLayer.classes: ${problems.join('; ')} (${before}).` };
+    }
+  }
+
   const holders = matchers.length ? selected.filter((p) => matchers.every((m) => holdsPath(p, m))) : selected;
   const count = rule.count ?? { op: '>=' as const, n: 1 };
   const pass = countHolds(count, holders.length);
   const typed = sel.types ? ` with types ${Object.entries(sel.types).map(([path, type]) => `${path}: ${type}`).join(', ')}` : '';
-  const holding = `${sel.has ? ` holding ${sel.has.join(', ')}` : ''}${typed}`;
-  const unseenPushCouldBreak = sel.types !== undefined || count.op === '<=' || count.op === '<' || count.op === '=';
+  const classed = sel.classes ? ` with classes ${Object.entries(sel.classes).map(([path, list]) => `${path}: ${list.join(' or ')}`).join(', ')}` : '';
+  const holding = `${sel.has ? ` holding ${sel.has.join(', ')}` : ''}${typed}${classed}`;
+  const unseenPushCouldBreak = sel.types !== undefined || sel.classes !== undefined || count.op === '<=' || count.op === '<' || count.op === '=';
   if (pass && input.hookIncomplete && unseenPushCouldBreak) {
     return {
       pass: false,
