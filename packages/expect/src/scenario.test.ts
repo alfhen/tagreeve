@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { README_QUICKSTART_SCENARIO, README_SCENARIO } from './readme-scenario.ts';
 import { GTM_TAG_STATUSES } from '@tagreeve/core';
 import { DATALAYER_NAME_PATTERN, isDataLayerName, NEVER_TRAPPED_NAMES, parseScenario, ScenarioError, type ScenarioOptions } from './scenario.ts';
+import { VALUE_CLASSES } from './value-class.ts';
 
 test('parses host lists in options and rejects bad entries', () => {
   const s = parseScenario("start: /\noptions: { firstPartyHosts: ['i.guim.co.uk', '*.shopifycdn.com'], allowUnknownDestination: ['cdn.example.net'] }");
@@ -608,6 +609,52 @@ describe('dataLayer rules', () => {
     expect(() => parse(`{ ${base} }`, 'mustNot')).toThrow(/dataLayer\.types: is only valid under must/);
   });
 
+  describe('classes', () => {
+    const withClasses = (classes: string) => `{ dataLayer: { event: purchase, classes: ${classes} } }`;
+    const classesError = (classes: string) => errorOf(`start: /\nexpect:\n  must:\n    - ${withClasses(classes)}`);
+
+    test('a class and a list of classes are read as lists', () => {
+      const rule = parse(withClasses('{ "ecommerce.items[*].item_id": gid variant, ecommerce.currency: [currency code, empty] }')).expect.must[0]!;
+      expect(rule.dataLayer?.classes).toEqual({ 'ecommerce.items[*].item_id': ['gid variant'], 'ecommerce.currency': ['currency code', 'empty'] });
+    });
+
+    test('classes is only valid under must', () => {
+      expect(() => parse(withClasses('{ ecommerce.currency: text }'), 'mustNot')).toThrow(/dataLayer\.classes: is only valid under must/);
+    });
+
+    const CLASSES_C150 = ['empty', 'gid variant', 'gid product', 'gid other', 'uuid', 'hash', 'email', 'url', 'date', 'currency code', 'numeric', 'phone', 'text'];
+
+    test('the registry holds the thirteen classes of the plan', () => {
+      expect([...VALUE_CLASSES]).toEqual(CLASSES_C150);
+    });
+
+    const advertised = (message: string) => message.slice(message.lastIndexOf(', from ') + ', from '.length).split(', ');
+    const MUST_BE = /dataLayer\.classes\.ecommerce\.currency: must be one value class or a non-empty list of them, from /;
+    const MUST_MAP = /dataLayer\.classes: must be a mapping of 1 to 50 key paths to a value class/;
+
+    test.each([
+      ['an unknown class', '{ ecommerce.currency: money }', '{ ecommerce.currency: text }', MUST_BE],
+      ['an empty list', '{ ecommerce.currency: [] }', '{ ecommerce.currency: [text] }', MUST_BE],
+      ['a list holding a non-class', '{ ecommerce.currency: [text, 3] }', '{ ecommerce.currency: [text, empty] }', MUST_BE],
+      ['a number', '{ ecommerce.currency: 3 }', '{ ecommerce.currency: text }', MUST_BE],
+    ])('%s exits 2 and the message lists exactly the 13 classes', (_name, bad, control, pattern) => {
+      expect(() => parse(withClasses(control))).not.toThrow();
+      const message = classesError(bad);
+      expect(message).toMatch(pattern);
+      expect(advertised(message)).toEqual(CLASSES_C150);
+      expect(message).not.toContain('money');
+    });
+
+    test.each([
+      ['a value that is not a map', '[text]', '{ ecommerce.currency: text }', MUST_MAP],
+      ['an empty map', '{}', '{ ecommerce.currency: text }', MUST_MAP],
+      ['a numbered index', '{ "ecommerce.items[0].item_id": text }', '{ "ecommerce.items[*].item_id": text }', /dataLayer\.classes: has a numbered index, write \[\*\] for any item/],
+    ])('%s exits 2 with its own message', (_name, bad, control, pattern) => {
+      expect(() => parse(withClasses(control))).not.toThrow();
+      expect(classesError(bad)).toMatch(pattern);
+    });
+  });
+
   test('a value in the file is never in the message', () => {
     const email = 'fake.person@example.test';
     const text = `start: /\nexpect:\n  must:\n    - { dataLayer: { event: "${email}" } }`;
@@ -615,7 +662,7 @@ describe('dataLayer rules', () => {
     const message = errorOf(text);
     expect(message).toContain('dataLayer.event');
     expect(message).not.toContain(email);
-    for (const field of [`has: ["${email}"]`, `types: { "${email}": number }`]) {
+    for (const field of [`has: ["${email}"]`, `types: { "${email}": number }`, `classes: { "${email}": text }`]) {
       const other = `start: /\nexpect:\n  must:\n    - { dataLayer: { event: purchase, ${field} } }`;
       expect(other).toContain(email);
       expect(errorOf(other)).not.toContain(email);

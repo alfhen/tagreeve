@@ -95,6 +95,36 @@ describe('/datalayer-rules', () => {
   }, 150_000);
 });
 
+describe('/datalayer-classes', () => {
+  const classesRule = (query: string) => `start: /datalayer-classes${query}
+steps:
+  - wait: 1s
+expect:
+  must:
+    - dataLayer: { event: purchase, classes: { "ecommerce.items[*].item_id": gid variant, ecommerce.currency: currency code } }
+options: { seed: 1, allowUnknownDestination: true }
+`;
+
+  test('a gid variant item_id passes, and ?build=b fails naming the path and numeric in one push, never the value', async () => {
+    const passing = await runText(classesRule(''));
+    expect(passing.code, passing.stderr + passing.stdout).toBe(0);
+    expect(dataLayerResults(passing)[0]!.pass).toBe(true);
+
+    const failing = await runText(classesRule('?build=b'));
+    const built = purchasePushes(failing);
+    expect(built).toHaveLength(1);
+    expect(JSON.stringify(built[0]!.args)).toContain('"item_id":"40000000001"');
+    expect(failing.code, failing.stderr + failing.stdout).toBe(1);
+    const [result] = dataLayerResults(failing);
+    expect(result!.pass).toBe(false);
+    expect(result!.message).toContain('ecommerce.items[*].item_id should be gid variant, found numeric in 1 push');
+    expect(result!.message).toContain('ecommerce.currency should be currency code, found empty in 1 push');
+    expect(result!.evidence).toEqual([purchasePushes(failing)[0]!.id]);
+    expect(failing.stdout).not.toContain('40000000001');
+    expect(failing.stderr).not.toContain('40000000001');
+  }, 150_000);
+});
+
 describe('the plain GTM shop', () => {
   test('a purchase with transaction_id passes on /plain/thank-you', async () => {
     const r = await runText(`start: /plain/product
@@ -149,5 +179,13 @@ describe('a bad dataLayer rule', () => {
     expect(r.stderr).toContain('dataLayer.event');
     expect(r.stderr).not.toContain(email);
     expect(r.stdout).not.toContain(email);
+  }, 60_000);
+
+  test('an unknown value class exits 2 and lists the classes', async () => {
+    const r = await offline('datalayer-rules-class', '{ dataLayer: { event: purchase, classes: { ecommerce.currency: money } } }', 'money');
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('dataLayer.classes.ecommerce.currency');
+    expect(r.stderr).toContain('gid variant');
+    expect(r.stderr).toContain('currency code');
   }, 60_000);
 });

@@ -182,6 +182,13 @@ export function pushShapeOf(e: DataLayerEvent): PushDescription {
   return { event: eventLabel(e, command), kind: command === undefined ? 'object' : 'gtag', frame: frameKind(e), paths };
 }
 
+/** The value classes of the string leaves of one push by path, read with the walker `pushShapeOf` uses. Separate from it so a rule without `classes` never classifies a string. */
+export function pushClassesOf(e: DataLayerEvent): Map<string, Set<ValueClass>> {
+  const classes = new Map<string, Set<ValueClass>>();
+  collectPaths(e, commandOf(e), new Map(), NO_LIMITS, classes);
+  return classes;
+}
+
 /** Shapes of the pushes per step, event name, push kind and frame: key paths, types and string value classes. No value is read into the result, and a key or event name that looks like a value reads `(other)`. */
 export function pushShapes(records: { steps?: readonly Step[]; dataLayerEvents: readonly DataLayerEvent[] }): PushShapes {
   const labels = new Map((records.steps ?? []).map((s) => [s.id as string, s.label]));
