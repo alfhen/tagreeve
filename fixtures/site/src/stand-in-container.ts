@@ -69,6 +69,8 @@ export const CUSTOM_URL = 'https://collect.pw-custom.example.invalid/hit';
 /** Free text that the container logs on a silent hit, which no category pattern reads. The record and the reports must not hold it. */
 export const SILENT_FREE_TEXT = 'pw-free-text-marker /private/pw-path?token=pw-fixture-access-token';
 export const SILENT_LOGGED_HITS = 2;
+/** A fixture-only stand-in for the credential in the proxy URL, which a careless container logs on a silent hit. */
+export const SILENT_CREDENTIAL_MARKER = 'tagreeve:pw-fixture-proxy-cred-0123456789@';
 export const SILENT_DIAGNOSTIC_LINE = 'No client claimed the request';
 
 /**
@@ -223,7 +225,7 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
       if (silentLogged < SILENT_LOGGED_HITS) {
         silentLogged += 1;
         console.error(SILENT_DIAGNOSTIC_LINE);
-        console.error(`${SILENT_FREE_TEXT} config=${FIXTURE_CONFIG}`);
+        console.error(`${SILENT_FREE_TEXT} config=${FIXTURE_CONFIG} proxy=http://${SILENT_CREDENTIAL_MARKER}127.0.0.1:3128`);
       }
       return;
     }
