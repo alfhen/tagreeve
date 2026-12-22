@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline/promises';
-import { createIdentity, fillVars, hasCountryFormat, type Identity, type Request, type Step as StepRecord } from '@tagreeve/core';
+import { createIdentity, fillVars, hasCountryFormat, type Hit, type Identity, type Request, type Step as StepRecord } from '@tagreeve/core';
 import { OTHER_NAME, isValueSegment } from '@tagreeve/decoders';
-import { IDENTITY_FIELDS, SECRET_FIELD, hitWaitMatches, type HitWait, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
+import { IDENTITY_FIELDS, SECRET_FIELD, type HitWait, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
 import type { Frame, JSHandle, Locator as PlaywrightLocator, Page } from 'playwright';
 import { Scrubber } from './gtm-scrub.ts';
 import { HANDOFF_REQUIRED, SENSITIVE_WRITE_TRAP, isGuardExemptHost, isSensitiveField, type FieldAttributes } from './guard.ts';
@@ -95,7 +95,7 @@ export interface PlayOptions {
 }
 
 /** Thrown by a `wait: { hit }` step that ran out of time, so the run can tell it from every other step failure. */
-export class HitWaitTimeout extends Error {}
+class HitWaitTimeout extends Error {}
 
 export class StepError extends Error {
   /** Set by `recordScenario`: the run written up to the failure. */
@@ -103,7 +103,6 @@ export class StepError extends Error {
   constructor(
     readonly label: string,
     message: string,
-    /** True when the step was a `wait: { hit }` that timed out. */
     readonly hitWaitTimeout = false,
   ) {
     super(`step "${label}": ${message}`);
@@ -412,6 +411,19 @@ async function rememberClickedForm(recorder: Recorder, target: PlaywrightLocator
     expired = true;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** Matches as a hit rule's `vendor`, `event` and `host` do: the host with its port or the bare hostname, with an IPv6 host bracketed or not. */
+function hitWaitMatches(wait: HitWait, hit: Pick<Hit, 'vendor' | 'event'>, url: string): boolean {
+  if (!wait.vendor.includes(hit.vendor)) return false;
+  if (wait.event && (hit.event === null || !wait.event.includes(hit.event))) return false;
+  if (!wait.host) return true;
+  try {
+    const { host, hostname } = new URL(url);
+    return [host, hostname, hostname.replace(/^\[|\]$/g, '')].some((form) => wait.host!.includes(form));
+  } catch {
+    return false;
   }
 }
 

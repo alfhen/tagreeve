@@ -8,7 +8,7 @@ import { useTempDirs } from './temp-dir.test-helper.ts';
 
 const tempDir = useTempDirs();
 
-const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false }));
+const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, hitWait: false, noRun: false }));
 
 vi.mock('@tagreeve/recorder', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tagreeve/recorder')>();
@@ -23,8 +23,8 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
       const path = join(opts.outDir!, 'failed-start.jsonl');
       const step = JSON.stringify({ type: 'step', index: 0, label: 'start', error: `navigation to ${opts.parsed.start} failed` });
       await writeFile(path, `{"type":"run"}\n${step}\n`);
-      const error = new actual.StepError('start', failStart.message ?? `navigation to ${opts.parsed.start} failed`);
-      error.run = { path } as never;
+      const error = new actual.StepError('start', failStart.message ?? `navigation to ${opts.parsed.start} failed`, failStart.hitWait);
+      if (!failStart.noRun) error.run = { path } as never;
       throw error;
     },
   };
@@ -457,6 +457,26 @@ async function warnRun(head: string, steps: string, extra: Record<string, unknow
 }
 
 const WAIT = '  - wait: 1s\n';
+
+test('only a wait: { hit } timeout exits 1, with or without the written record, and every other step failure exits 2', async () => {
+  const head = 'start: /\n';
+  const other = await warnRun(head, WAIT);
+  expect(other.code).toBe(2);
+  expect(other.err).toContain('Record: ');
+  try {
+    failStart.hitWait = true;
+    const written = await warnRun(head, WAIT);
+    expect(written.code).toBe(1);
+    expect(written.err).toContain('Record: ');
+    failStart.noRun = true;
+    const unwritten = await warnRun(head, WAIT);
+    expect(unwritten.code).toBe(1);
+    expect(unwritten.err).not.toContain('Record: ');
+  } finally {
+    failStart.hitWait = false;
+    failStart.noRun = false;
+  }
+});
 
 test('an undeclared {name} in a variable value exits 2 before the recorder starts', async () => {
   const head = 'start: "{path}"\nvars:\n  path: /collections/{nope}\n';

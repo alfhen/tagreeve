@@ -117,11 +117,11 @@ export interface RunSpec {
 }
 
 export interface RunOutcome {
-  /** 0 pass, 1 an expectation or built-in check failed, 2 the run did not finish. */
+  /** 0 pass, 1 an expectation or built-in check failed or a `wait: { hit }` step timed out, 2 the run did not finish. */
   code: 0 | 1 | 2;
   path?: string;
   summary?: Summary;
-  /** Set when code is 2. Already scrubbed. */
+  /** Set when the run failed: code 2, or code 1 after a `wait: { hit }` timeout. Already scrubbed. */
   error?: string;
   /** Set when the run had a server container with no error and no request reached it. Already free of URLs. */
   serverContainerWarning?: string;
