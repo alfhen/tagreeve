@@ -1039,6 +1039,16 @@ export class Recorder {
     this.run.identitySeed = identity.seed;
   }
 
+  /**
+   * The hits of the browser's requests that started at or after `since`, decoded now. Server container calls are not here: they are decoded at close.
+   * Each hit comes with its request's URL, for host matching.
+   */
+  browserHitsSince(since: number): { hit: Hit; url: string }[] {
+    return [...this.requests.values(), ...this.extraRequests]
+      .filter((r) => r.t >= since && r.captured === undefined)
+      .flatMap((r) => decodeRequest(r, undefined, this.trackers).map((hit) => ({ hit, url: r.url })));
+  }
+
   /** Requests, hits and dataLayer events recorded from now on carry this step's id, until the next step begins. */
   beginStep(label: string, index: number): Step {
     const step: Step = { type: 'step', id: newId('step'), runId: this.runId, index, label, startedAt: nodeNow(), endedAt: null };

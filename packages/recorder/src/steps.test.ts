@@ -774,3 +774,66 @@ describe('bannerConsentHandler failure', () => {
     await expect(handle('accept', failed())).rejects.toThrow(/^consent accept failed$/);
   });
 });
+
+describe('wait: { hit }', () => {
+  const ga = 'https://www.google-analytics.com/g/collect?v=2';
+  const fixed = [
+    { t: 3000, hit: { vendor: 'ga4', event: 'page_view' }, url: ga },
+    { t: 5000, hit: { vendor: 'ga4', event: 'scroll' }, url: ga },
+    { t: 5500, hit: { vendor: 'ga4', event: 'purchase' }, url: 'http://127.0.0.1:4173/g/collect?v=2' },
+  ];
+  // Steps start at 2000 (start), 4000 (the first step) and 6000 (the second). A wait counts hits from the start of the step before it.
+  const play = (yaml: string) => {
+    let started = 0;
+    const recorder = {
+      site: 'http://localhost',
+      setIdentity: () => undefined,
+      beginStep: () => ({ startedAt: (started += 2000) }),
+      endStep: () => undefined,
+      checkpoint: () => Promise.resolve(),
+      context: { pages: () => [{ goto: () => Promise.resolve(), url: () => 'http://localhost/', locator: () => ({ first: () => ({ click: () => Promise.resolve(), waitFor: () => Promise.resolve() }) }) }] },
+      browserHitsSince: (since: number) => fixed.filter((h) => h.t >= since),
+      wait: () => new Promise<void>((resolve) => setTimeout(resolve, 20)),
+    };
+    return playScenario(recorder as never, parseScenario(yaml), { seed: 1, actionTimeoutMs: 300 });
+  };
+  const failure = async (promise: Promise<unknown>) => (await promise.then(() => new Error('no error'), (e: Error) => e)) as StepError;
+  const hit = (body: string) => `start: /\nsteps:\n  - wait: { hit: ${body}, timeout: 300ms }\n`;
+  const afterClick = (body: string) => `start: /\nsteps:\n  - click: "#go"\n  - wait: { hit: ${body}, timeout: 300ms }\n`;
+
+  test('a hit from before the previous step began does not end the wait, and a timeout is marked and names the hit', async () => {
+    const early = '{ vendor: ga4, event: page_view }';
+    await expect(play(hit(early))).resolves.toBeDefined();
+    const error = await failure(play(afterClick(early)));
+    expect(error).toBeInstanceOf(StepError);
+    expect(error.hitWaitTimeout).toBe(true);
+    expect(error.message).toBe('step "wait-2": no hit ga4 page_view within 300ms');
+  });
+
+  test('a hit at or after the previous step start ends the wait', async () => {
+    await expect(play(afterClick('{ vendor: ga4, event: scroll }'))).resolves.toBeDefined();
+  });
+
+  test('a hit on another host does not end a wait with host', async () => {
+    await expect(play(hit('{ vendor: ga4, event: scroll, host: www.google-analytics.com }'))).resolves.toBeDefined();
+    const error = await failure(play(hit('{ vendor: ga4, event: scroll, host: sgtm.shop.example }')));
+    expect(error.hitWaitTimeout).toBe(true);
+    expect(error.message).toBe('step "wait-1": no hit ga4 scroll sgtm.shop.example within 300ms');
+  });
+
+  test('vendor, event and host are lists, and host matches with its port or the bare hostname', async () => {
+    await expect(play(hit('{ vendor: [meta, ga4], event: [scroll, view_item] }'))).resolves.toBeDefined();
+    await expect(play(afterClick('{ vendor: ga4, event: purchase, host: "127.0.0.1:4173" }'))).resolves.toBeDefined();
+    await expect(play(afterClick('{ vendor: ga4, event: purchase, host: 127.0.0.1 }'))).resolves.toBeDefined();
+    expect((await failure(play(hit('{ vendor: meta, event: scroll }')))).hitWaitTimeout).toBe(true);
+    expect((await failure(play(hit('{ vendor: ga4, event: view_item }')))).hitWaitTimeout).toBe(true);
+    expect((await failure(play(afterClick('{ vendor: ga4, event: purchase, host: "127.0.0.1:9" }')))).hitWaitTimeout).toBe(true);
+  });
+
+  test('a wait with a url that times out is not marked', async () => {
+    await expect(play('start: /\nsteps:\n  - wait: { url: "/*", timeout: 200ms }\n')).resolves.toBeDefined();
+    const error = await failure(play('start: /\nsteps:\n  - wait: { url: "/never*", timeout: 200ms }\n'));
+    expect(error.message).toBe('step "wait-1": page did not reach /never* within 200ms');
+    expect(error.hitWaitTimeout).toBe(false);
+  });
+});

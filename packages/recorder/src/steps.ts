@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline/promises';
-import { createIdentity, fillVars, hasCountryFormat, type Identity, type Request, type Step as StepRecord } from '@tagreeve/core';
+import { createIdentity, fillVars, hasCountryFormat, type Hit, type Identity, type Request, type Step as StepRecord } from '@tagreeve/core';
 import { OTHER_NAME, isValueSegment } from '@tagreeve/decoders';
-import { IDENTITY_FIELDS, SECRET_FIELD, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
+import { IDENTITY_FIELDS, SECRET_FIELD, type HitWait, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
 import type { Frame, JSHandle, Locator as PlaywrightLocator, Page } from 'playwright';
 import { Scrubber } from './gtm-scrub.ts';
 import { HANDOFF_REQUIRED, SENSITIVE_WRITE_TRAP, isGuardExemptHost, isSensitiveField, type FieldAttributes } from './guard.ts';
@@ -94,12 +94,16 @@ export interface PlayOptions {
   testPayment?: TestPayment;
 }
 
+/** Thrown by a `wait: { hit }` step that ran out of time, so the run can tell it from every other step failure. */
+class HitWaitTimeout extends Error {}
+
 export class StepError extends Error {
   /** Set by `recordScenario`: the run written up to the failure. */
   run?: RunResult;
   constructor(
     readonly label: string,
     message: string,
+    readonly hitWaitTimeout = false,
   ) {
     super(`step "${label}": ${message}`);
     this.name = 'StepError';
@@ -410,6 +414,31 @@ async function rememberClickedForm(recorder: Recorder, target: PlaywrightLocator
   }
 }
 
+/** Matches as a hit rule's `vendor`, `event` and `host` do: the host with its port or the bare hostname, with an IPv6 host bracketed or not. */
+function hitWaitMatches(wait: HitWait, hit: Pick<Hit, 'vendor' | 'event'>, url: string): boolean {
+  if (!wait.vendor.includes(hit.vendor)) return false;
+  if (wait.event && (hit.event === null || !wait.event.includes(hit.event))) return false;
+  if (!wait.host) return true;
+  try {
+    const { host, hostname } = new URL(url);
+    return [host, hostname, hostname.replace(/^\[|\]$/g, '')].some((form) => wait.host!.includes(form));
+  } catch {
+    return false;
+  }
+}
+
+function describeHitWait(wait: HitWait): string {
+  return [wait.vendor, wait.event, wait.host].filter((l): l is string[] => l !== undefined).map((l) => l.join('|')).join(' ');
+}
+
+async function waitForHit(recorder: Recorder, wait: HitWait, since: number, timeout: number): Promise<void> {
+  const deadline = Date.now() + timeout;
+  while (!recorder.browserHitsSince(since).some(({ hit, url }) => hitWaitMatches(wait, hit, url))) {
+    if (Date.now() >= deadline) throw new HitWaitTimeout(`no hit ${describeHitWait(wait)} within ${formatDuration(timeout)}`);
+    await recorder.wait(100);
+  }
+}
+
 async function waitForUrl(recorder: Recorder, url: UrlMatcher, timeout: number): Promise<void> {
   const condition = { url };
   const deadline = Date.now() + timeout;
@@ -453,6 +482,7 @@ async function runStep(
   identity: Identity,
   options: PlayOptions,
   record: StepRecord,
+  since: number,
 ): Promise<void> {
   const timeout = options.actionTimeoutMs ?? 30_000;
   const page = await activePage(recorder);
@@ -494,6 +524,7 @@ async function runStep(
       return;
     case 'wait':
       if (typeof step.value === 'number') await recorder.wait(step.value);
+      else if ('hit' in step.value) await waitForHit(recorder, step.value.hit, since, step.value.timeout ?? timeout);
       else if ('url' in step.value) await waitForUrl(recorder, step.value.url, step.value.timeout ?? timeout);
       else {
         const deadline = Date.now() + timeout;
@@ -573,15 +604,18 @@ export async function playScenario(recorder: Recorder, scenario: Scenario, optio
     options.warn?.(`identity.country ${identity.country} has no local format; name, address, zip and phone are US-shaped`);
   }
   const steps: Step[] = [{ kind: 'visit', value: scenario.start, label: 'start', line: 0 }, ...scenario.steps];
+  let previousStart = 0;
   for (const [index, step] of steps.entries()) {
     const record = recorder.beginStep(step.label, index);
+    const since = previousStart;
+    previousStart = record.startedAt;
     try {
-      await runStep(step, recorder, scenario, identity, options, record);
+      await runStep(step, recorder, scenario, identity, options, record, since);
       if (step.kind !== 'checkpoint') await recorder.checkpoint(step.label, record);
     } catch (error) {
       const message = error instanceof Error ? error.message.split('\n')[0]! : String(error);
       recorder.endStep(record, message);
-      throw new StepError(step.label, message);
+      throw new StepError(step.label, message, error instanceof HitWaitTimeout);
     }
     recorder.endStep(record);
   }
