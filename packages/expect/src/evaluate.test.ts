@@ -2299,22 +2299,24 @@ describe('possibleRealData exceptions', () => {
     );
     const report: ExceptionReport[] = [];
     const results = evaluate(records, valued, { identity, today, exceptionReport: report });
-    expect(results.filter((r) => r.note === 'exception')).toHaveLength(1);
-    const shown = JSON.stringify([results, report]);
-    expect(shown).not.toContain('someone.else@example.com');
-    expect(shown).not.toContain(phone);
-    expect(report[0]!.reason).toBe('(other)');
-    expect(report[1]!.path).toBe('(other)');
-    expect(report[1]!.reason).toBe('(other)');
-    expect(shown).not.toContain('a'.repeat(64));
+    // Only the fields built from the exception are read: record IDs are random and say nothing about masking.
+    expect(results.filter((r) => r.note === 'exception').map((r) => r.message)).toEqual([
+      'Exception for *.example.com/api/* in force until 2027-01-31 ((other)) left 2 possibleRealData findings out of the check.',
+    ]);
+    expect(report).toEqual([
+      { check: 'possibleRealData', host: '*.example.com', path: '/api/*', reason: '(other)', until: '2027-01-31', source: 'scenario', matches: 2, expired: false },
+      { check: 'possibleRealData', host: '*.example.com', path: '(other)', reason: '(other)', until: '2027-01-31', source: 'scenario', matches: 0, expired: false },
+    ]);
   });
 
   test.each(['call 415 555 0123 today', 'call 415-555-0123 today', 'call +45 12 34 56 78', 'call (415) 555 0123 now', 'mail someone.else @example.com', 'mail someone.else@ example.com', 'mail someone .else@example.com'])('a value written across words in the reason prints the whole reason as (other): %s', (reason) => {
     const spaced = parseScenario(`start: /\noptions:\n  exceptions:\n    - { check: possibleRealData, host: shop.example.com, reason: "${reason}", until: "2027-01-31" }\n`, [], { today });
     const report: ExceptionReport[] = [];
     const results = evaluate(records, spaced, { identity, today, exceptionReport: report });
+    expect(results.filter((r) => r.note === 'exception').map((r) => r.message)).toEqual([
+      'Exception for shop.example.com in force until 2027-01-31 ((other)) left 2 possibleRealData findings out of the check.',
+    ]);
     expect(report[0]!.reason).toBe('(other)');
-    expect(JSON.stringify([results, report])).not.toMatch(/415|555|0123|12 34|someone/);
   });
 
   test('without exceptions the check is as before', () => {
