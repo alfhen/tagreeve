@@ -60,7 +60,7 @@
       send: q.get('send') || '',
       loader: q.get('loader') || '',
       path: q.get('path') || ''
-    });
+    }).then(function () { document.body.setAttribute('data-hits-done', ''); });
   }
 })();
 </script>
