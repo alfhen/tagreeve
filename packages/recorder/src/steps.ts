@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline/promises';
 import { createIdentity, fillVars, hasCountryFormat, type Hit, type Identity, type Request, type Step as StepRecord } from '@tagreeve/core';
 import { OTHER_NAME, isValueSegment } from '@tagreeve/decoders';
-import { IDENTITY_FIELDS, SECRET_FIELD, type HitWait, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
+import { IDENTITY_FIELDS, compilePushMutation, SECRET_FIELD, type HitWait, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
 import type { Frame, JSHandle, Locator as PlaywrightLocator, Page } from 'playwright';
 import { Scrubber } from './gtm-scrub.ts';
 import { HANDOFF_REQUIRED, SENSITIVE_WRITE_TRAP, isGuardExemptHost, isSensitiveField, type FieldAttributes } from './guard.ts';
@@ -535,6 +535,9 @@ async function runStep(
     case 'evaluate':
       await evaluateGuarded(page, step.value);
       return;
+    case 'mutatePushes':
+      await recorder.addPushMutation(compilePushMutation(step.value));
+      return;
     case 'checkpoint':
       await recorder.checkpoint(step.value, record);
       return;
@@ -652,6 +655,7 @@ export async function recordScenario(options: RecordScenarioOptions): Promise<Ru
   }
   const result = await recorder.close();
   if (result.gtmOverrideFailure) throw new GtmOverrideFailure(result.gtmOverrideFailure, result);
+  if (result.records.run.mutatedPushes === 0) rest.warn?.('mutatePushes changed no push: its event or paths matched nothing, so the run is not mutated.');
   // close() sets containerFailure when the container ended during the run; TypeScript still narrows it to undefined from the check above.
   const lost = recorder.containerFailure as Recorder['containerFailure'];
   if (lost) throw new ServerContainerFailure(lost.message, result);

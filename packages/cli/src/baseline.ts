@@ -323,6 +323,9 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
   const saveWarnings: string[] = [];
   for (const [i, path] of paths.entries()) {
     const read = await readRecord(path);
+    if (read.run.mutatedPushes !== undefined) {
+      throw new BaselineError(`${path} is from a run with a mutatePushes step, which changed what the page pushed. A baseline saved from it would hold the changed pushes. Save the baseline from a run without the step.`, 'usage');
+    }
     if (i === 0) {
       records = read;
       cell = cellOf(read.run);

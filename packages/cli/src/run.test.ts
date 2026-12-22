@@ -81,6 +81,17 @@ function resolve(options: string, args: { network?: RunArgs['network']; netLog?:
   return { network, err: err.join('') };
 }
 
+test('a mutatePushes step is refused outside stub mode and accepted in it', () => {
+  const body = 'start: /\nsteps:\n  - mutatePushes: { drop: [a] }\n';
+  for (const network of ['live', 'server'] as const) {
+    const err: string[] = [];
+    const out = resolveNetwork({ network, netLog: false }, parseScenario(body), { stdout: () => undefined, stderr: (t) => err.push(t) });
+    expect(out).toBeUndefined();
+    expect(err.join('')).toContain(`A mutatePushes step needs network mode "stub", not "${network}"`);
+  }
+  expect(resolveNetwork({ network: undefined, netLog: false }, parseScenario(body), { stdout: () => undefined, stderr: () => undefined })).toBe('stub');
+});
+
 test('--network server without serverHosts is refused and says what to set', () => {
   const { network, err } = resolve('', { network: 'server' });
   expect(network).toBeUndefined();

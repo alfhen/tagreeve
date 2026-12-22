@@ -1,0 +1,5 @@
+start: /handoff-second
+steps:
+  - mutatePushes: { event: refund, drop: [ecommerce] }
+  - visit: /datalayer-classes?build=a
+options: { seed: 1, allowUnknownDestination: true }

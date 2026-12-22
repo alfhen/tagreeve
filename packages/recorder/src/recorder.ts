@@ -53,7 +53,8 @@ import {
 import { routeCollector, type CollectorHandler, type ParsedReport } from './collector.ts';
 import { createPageNumbers } from './frame-page.ts';
 import { COLLECTOR_ORIGIN, SELFTEST_ORIGIN } from './origins.ts';
-import { DATALAYER_BINDING, DATALAYER_TALLY, dataLayerEventFromPayload, dataLayerInitScript, hookedLayerNames, type DataLayerPayload } from './datalayer.ts';
+import { DATALAYER_BINDING, DATALAYER_TALLY, addMutationScript, dataLayerEventFromPayload, dataLayerInitScript, hookedLayerNames, type DataLayerPayload } from './datalayer.ts';
+import type { CompiledPushMutation } from '@tagreeve/expect';
 import { buildTallyFlags, PayloadCounts, postedAhead, validateTally, type FrameTally } from './datalayer-tally.ts';
 import { buildDataLayerNotHookedFlag, buildDataLayerReassignedFlags, isGoogleHostLoaderUrl, loaderLayerName } from './datalayer-names.ts';
 import { parseTagReport, TAG_REPORT_BINDING, type ParsedTagReport } from './tag-report.ts';
@@ -233,6 +234,7 @@ export class Recorder {
   private readonly dataLayerEvents: DataLayerEvent[] = [];
   private readonly dataLayerReassigns: Array<{ n: number; t: number; doc: string }> = [];
   private readonly payloadCounts = new PayloadCounts();
+  private mutatedPushes = 0;
   private untrappedLayerNames: string[] = [];
   private readonly eventFrames = new Map<string, FrameRef>();
   private readonly frameNumbers = new WeakMap<Frame, number>();
@@ -381,6 +383,7 @@ export class Recorder {
         return;
       }
       this.payloadCounts.add(payload ?? {}, this.frameNumber(source.frame), hookedLayerNames(this.options.dataLayerNames));
+      if (payload?.m === true && this.run.mutatedPushes !== undefined) this.run.mutatedPushes = ++this.mutatedPushes;
       const event = dataLayerEventFromPayload(payload, this.runId, this.clockOffset, { main: isMain, n: this.frameNumber(source.frame) });
       if (!event) return;
       // A nested push posts before the push that was running around it.
@@ -1128,6 +1131,20 @@ export class Recorder {
     const page = await this.context.newPage();
     await page.goto(url, { waitUntil: 'load' });
     return page;
+  }
+
+  /**
+   * Makes the hook apply `rule` to matching pushes from now to the end of the run: in the open documents at once, in later ones before their scripts.
+   * It needs stub mode, where nothing a page sends leaves the machine. Sets `Run.mutatedPushes`, which then counts the pushes the rules changed.
+   */
+  async addPushMutation(rule: CompiledPushMutation): Promise<void> {
+    if (this.options.networkMode !== 'stub') throw new Error(`mutatePushes needs network mode "stub", not "${this.options.networkMode}"`);
+    const script = addMutationScript(rule);
+    await this.context.addInitScript(script);
+    this.run.mutatedPushes ??= 0;
+    for (const page of this.context.pages()) {
+      for (const frame of page.frames()) await frame.evaluate(script).catch(() => undefined);
+    }
   }
 
   async wait(ms: number): Promise<void> {

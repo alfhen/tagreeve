@@ -138,6 +138,8 @@ export interface Run {
   viewport?: { width: number; height: number };
   /** Set when `TAGREEVE_TEST_LOOPBACK_IS_HOSTED` made the `fill`, `select` and `evaluate` guards treat loopback hosts as hosted. */
   testLoopbackHosted?: true;
+  /** Set by a `mutatePushes` step: how many dataLayer pushes its rules changed. 0 means the rules matched nothing. A baseline is never saved from a record that has it. */
+  mutatedPushes?: number;
   /** Set when `--server-container` ran the user's server container. */
   serverContainer?: ServerContainerRecord;
   /** Set when the stand-in container of `TAGREEVE_TEST_SERVER_CONTAINER_CMD` ran in place of a real one. */

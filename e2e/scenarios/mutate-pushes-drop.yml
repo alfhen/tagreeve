@@ -1,0 +1,5 @@
+start: /handoff-second
+steps:
+  - mutatePushes: { event: purchase, rename: { ecommerce: shop }, drop: ['shop.currency'], set: { 'shop.items[*].item_id': 7 } }
+  - visit: /datalayer-classes?build=a
+options: { seed: 1, allowUnknownDestination: true }

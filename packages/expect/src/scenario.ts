@@ -5,6 +5,7 @@ import { LineCounter, parseDocument } from 'yaml';
 import { isHostPattern, isServerHostPattern, isSpecificServerHost } from './hosts.ts';
 import { isEventLabel, MAX_PUSH_PATH, pathProblem, PUSH_FRAME_KINDS, PUSH_KINDS, PUSH_TYPES, type PushFrameKind, type PushKind } from './push-shape.ts';
 import { VALUE_CLASSES } from './value-class.ts';
+import { isPushKeyName, parsePushPath, type PushMutation, type PushScalar } from './push-mutation.ts';
 import { PAYMENT_PROVIDERS, canonicalCard, findPaymentProvider } from './payment-providers.ts';
 
 export type ConsentField = 'analytics' | 'ads' | 'adUserData' | 'adPersonalization';
@@ -110,6 +111,7 @@ export type StepBody =
   | { kind: 'wait'; value: number | { selector: Locator } | { url: UrlMatcher; timeout?: number } | { hit: HitWait; timeout?: number } }
   | { kind: 'addToCart'; value: string }
   | { kind: 'evaluate'; value: string }
+  | { kind: 'mutatePushes'; value: PushMutation }
   | { kind: 'checkpoint'; value: string }
   | { kind: 'handoff'; value: string; until?: Condition; settle?: number; timeout?: number }
   | { kind: 'payment'; value: { provider: string; card: string } };
@@ -285,7 +287,7 @@ const CONSENT_VALUES = ['granted', 'denied', 'unknown'];
 const OUTCOMES = ['passed', 'stubbed', 'failed'];
 const NETWORKS = ['stub', 'server'];
 const CONSENT_ANSWERS = ['accept', 'reject', 'none', 'withdraw'];
-const STEP_KINDS = ['visit', 'click', 'fill', 'select', 'consent', 'wait', 'addToCart', 'evaluate', 'checkpoint', 'handoff', 'payment'];
+const STEP_KINDS = ['visit', 'click', 'fill', 'select', 'consent', 'wait', 'addToCart', 'evaluate', 'mutatePushes', 'checkpoint', 'handoff', 'payment'];
 const TOP_KEYS = ['start', 'vars', 'identity', 'steps', 'expect', 'options'];
 const OPTION_KEYS = ['network', 'seed', 'consentTimeout', 'graceWindow', 'optionalTimeout', 'allowUnknownDestination', 'firstPartyHosts', 'identifierRouteAllow', 'platformHosts', 'cartRequest', 'unloadGapIgnore', 'dataLayerNames', 'builtins', 'identifierFields', 'serverHosts', 'viewport', 'withdrawWith', 'withdrawWait', 'canaries', 'consentMode', 'exceptions'];
 export const MAX_DATALAYER_NAMES = 8;
@@ -651,6 +653,57 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
       }
       return undefined;
     };
+    const pushMutation = (v: unknown, at: Path): PushMutation | undefined => {
+      if (!isMap(v)) {
+        fail(at, 'must be a mapping with event, rename, drop or set');
+        return undefined;
+      }
+      const before = issues.length;
+      const out: PushMutation = {};
+      const checkPath = (text: string, where: Path) => {
+        const parsed = parsePushPath(text);
+        if (typeof parsed === 'string') fail(where, parsed);
+      };
+      for (const [key, raw] of Object.entries(v)) {
+        const where = [...at, key];
+        if (key === 'event') {
+          if (typeof raw === 'string' && raw) out.event = raw;
+          else fail(where, 'must be a non-empty event name');
+        } else if (key === 'rename') {
+          if (!isMap(raw) || Object.keys(raw).length === 0) fail(where, 'must be a mapping of path to the new key name');
+          else {
+            out.rename = {};
+            for (const [from, to] of Object.entries(raw)) {
+              checkPath(from, [...where, from]);
+              if (typeof to === 'string' && isPushKeyName(to)) out.rename[from] = to;
+              else fail([...where, from], 'must be a key name of letters, digits, _, $ and -');
+            }
+          }
+        } else if (key === 'drop') {
+          if (!Array.isArray(raw) || raw.length === 0 || !raw.every((x) => typeof x === 'string')) fail(where, 'must be a list of paths');
+          else {
+            raw.forEach((x, n) => checkPath(x as string, [...where, n]));
+            out.drop = raw as string[];
+          }
+        } else if (key === 'set') {
+          if (!isMap(raw) || Object.keys(raw).length === 0) fail(where, 'must be a mapping of path to a string, number, true, false or null');
+          else {
+            out.set = {};
+            for (const [to, value] of Object.entries(raw)) {
+              checkPath(to, [...where, to]);
+              if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) out.set[to] = value as PushScalar;
+              else fail([...where, to], 'must be a string, number, true, false or null');
+            }
+          }
+        } else fail(where, 'unknown key, expected event, rename, drop or set');
+      }
+      if (issues.length > before) return undefined;
+      if (out.rename === undefined && out.drop === undefined && out.set === undefined) {
+        fail(at, 'needs at least one of rename, drop or set');
+        return undefined;
+      }
+      return out;
+    };
     const hitWait = (v: unknown, at: Path): HitWait | undefined => {
       if (!isMap(v)) {
         fail(at, 'must be a mapping with vendor, and optionally event and host');
@@ -787,6 +840,11 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
           return;
         }
         add({ kind, value: { provider: provider.id, card } });
+        return;
+      }
+      case 'mutatePushes': {
+        const mutation = pushMutation(value, [...path, kind]);
+        if (mutation) add({ kind, value: mutation });
         return;
       }
       case 'select': {

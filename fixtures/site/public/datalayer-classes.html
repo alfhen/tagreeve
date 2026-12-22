@@ -1,8 +1,19 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>DataLayer value classes</title></head>
 <body><h1>DataLayer value classes</h1>
+<p>Item ID read from the push: <output id="read"></output></p>
 <script>
 var build = new URLSearchParams(location.search).get('build');
 window.dataLayer = window.dataLayer || [];
+// Reads each push after it went into the array, as GTM does, so the page shows what a consumer of the layer sees.
+var original = window.dataLayer.push;
+window.dataLayer.push = function () {
+  var result = original.apply(window.dataLayer, arguments);
+  for (var i = 0; i < arguments.length; i++) {
+    var items = arguments[i] && arguments[i].ecommerce && arguments[i].ecommerce.items;
+    if (items && items[0]) document.getElementById('read').textContent = String(items[0].item_id);
+  }
+  return result;
+};
 window.dataLayer.push({ event: 'purchase', ecommerce: { currency: build === 'b' ? '' : 'USD', items: [{ item_id: build === 'b' ? '40000000001' : 'gid://shopify/ProductVariant/40000000001' }] } });
 </script></body></html>

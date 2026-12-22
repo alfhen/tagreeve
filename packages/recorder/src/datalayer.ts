@@ -1,4 +1,4 @@
-import { NEVER_TRAPPED_NAMES, isDataLayerName } from '@tagreeve/expect';
+import { NEVER_TRAPPED_NAMES, isDataLayerName, type CompiledPushMutation } from '@tagreeve/expect';
 import { newId, pageTimeToEpoch, type DataLayerEvent, type DataLayerFrame, type EpochMs, type Id } from '@tagreeve/core';
 
 export const DATALAYER_BINDING = '__tagreeveDataLayer';
@@ -6,6 +6,18 @@ export const DATALAYER_BINDING = '__tagreeveDataLayer';
 export const DEFAULT_DATALAYER = 'dataLayer';
 
 export const DATALAYER_TALLY = '__tagreeveTally';
+
+/** The page property that holds the rules of the `mutatePushes` steps so far. Absent until the first step. */
+export const DATALAYER_MUTATIONS = '__tagreeveMutations';
+
+/** Runs in a document, now or before its scripts, and adds a rule to the ones the hook applies. */
+export function addMutationScript(rule: CompiledPushMutation): string {
+  return `(() => {
+  const key = ${JSON.stringify(DATALAYER_MUTATIONS)};
+  if (!Object.prototype.hasOwnProperty.call(window, key)) Object.defineProperty(window, key, { value: [], configurable: true });
+  window[key].push(${JSON.stringify(rule)});
+})()`;
+}
 
 export function hookedLayerNames(names: readonly string[] = []): string[] {
   return [...new Set([DEFAULT_DATALAYER, ...names.filter((name) => name !== DEFAULT_DATALAYER && isDataLayerName(name))])];
@@ -30,6 +42,76 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
     }
   })();
   const seq = {};
+  const mutationKey = ${JSON.stringify(DATALAYER_MUTATIONS)};
+  const changed = new WeakSet();
+  const handled = new WeakSet();
+  const rulesNow = () => {
+    try {
+      const rules = window[mutationKey];
+      return Array.isArray(rules) && rules.length > 0 ? rules : null;
+    } catch {
+      return null;
+    }
+  };
+  const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+  const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+  // Every object the path reaches before its last key, over the items of each [*] segment.
+  const parents = (root, path) => {
+    let level = [root];
+    for (const { key, each } of path.slice(0, -1)) {
+      const next = [];
+      for (const object of level) {
+        if (!isObject(object) || !own(object, key)) continue;
+        const value = object[key];
+        if (each) {
+          if (Array.isArray(value)) next.push(...value);
+        } else next.push(value);
+      }
+      level = next;
+    }
+    return level.filter(isObject);
+  };
+  const apply = (rule, item) => {
+    let did = false;
+    for (const { path, to } of rule.rename) {
+      const key = path[path.length - 1].key;
+      for (const parent of parents(item, path)) {
+        if (!own(parent, key) || key === to) continue;
+        parent[to] = parent[key];
+        if (delete parent[key] && own(parent, to)) did = true;
+      }
+    }
+    for (const path of rule.drop) {
+      const key = path[path.length - 1].key;
+      for (const parent of parents(item, path)) {
+        if (own(parent, key) && delete parent[key]) did = true;
+      }
+    }
+    for (const { path, value } of rule.set) {
+      const key = path[path.length - 1].key;
+      for (const parent of parents(item, path)) {
+        if (own(parent, key) && Object.is(parent[key], value)) continue;
+        parent[key] = value;
+        // A frozen object keeps its value; that is no change.
+        if (Object.is(parent[key], value)) did = true;
+      }
+    }
+    return did;
+  };
+  // Each item is changed once, however many wrappers of push it passes through.
+  const mutate = (item) => {
+    try {
+      const rules = rulesNow();
+      if (!rules || !isObject(item) || handled.has(item)) return;
+      handled.add(item);
+      for (const rule of rules) {
+        if (rule.event !== undefined && item.event !== rule.event) continue;
+        try {
+          if (apply(rule, item)) changed.add(item);
+        } catch {}
+      }
+    } catch {}
+  };
   const clock = () => performance.timeOrigin + performance.now();
   const plain = (k, v) => (typeof v === 'function' || v instanceof Node ? undefined : v);
   // Keeps the top levels, so the event name and ids survive a large push. Deeper values become a marker.
@@ -85,6 +167,20 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
     }
   };
   const hooks = new WeakMap();
+  const wrappers = new WeakMap();
+  // With rules active, page code gets a push that changes its items first, so a wrapper it adds around it, such as GTM's, reads the changed ones.
+  const mutating = (fn) => {
+    if (typeof fn !== 'function') return fn;
+    let wrapper = wrappers.get(fn);
+    if (!wrapper) {
+      wrapper = function (...items) {
+        for (const item of items) mutate(item);
+        return callIt(fn, this, items);
+      };
+      wrappers.set(fn, wrapper);
+    }
+    return wrapper;
+  };
   let reading = false;
   // Page code always sees the function it assigned to push last. Only items appended at the end are recorded:
   // through the base push, which wrappers save and call through, or by length growth for pushes that skip it.
@@ -143,15 +239,16 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
       const items = [];
       for (const item of added) {
         try {
-          items.push({ item, args: argsOf(item) });
+          items.push({ item, args: argsOf(item), mutated: changed.has(item) });
         } catch {}
       }
       if (items.length === 0) return;
       info.posted += items.length;
       const at = t === undefined ? clock() : t;
       defer(guarded(() => {
-        for (const { item, args } of items) {
+        for (const { item, args, mutated } of items) {
           const payload = { t: at, args, uid: stampOf(item), d: token, a: info.a };
+          if (mutated) payload.m = true;
           if (layerName !== 'dataLayer') payload.layer = layerName;
           if (!post(payload)) info.posted -= 1;
         }
@@ -178,6 +275,7 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
           t = clock();
         }
       } catch {}
+      for (const item of items) mutate(item);
       try {
         return callIt(base, this, items);
       } finally {
@@ -197,7 +295,7 @@ export function dataLayerInitScript(names: readonly string[] = []): string {
         enumerable: false,
         get: guarded(() => {
           schedule();
-          return assigned;
+          return rulesNow() ? mutating(assigned) : assigned;
         }),
         set: guarded((fn) => {
           assigned = fn;
@@ -305,6 +403,8 @@ export interface DataLayerPayload {
   uid?: number;
   /** The page replaced `window.dataLayer` with another array. */
   reassigned?: true;
+  /** A `mutatePushes` rule changed this push. */
+  m?: true;
 }
 
 function isConsentCommand(args: unknown[]): boolean {
