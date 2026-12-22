@@ -135,6 +135,47 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.14.2', () => {
+    const release = sectionOf('0.14.2');
+    const partOf = (heading: string) => sectionPart(release, heading);
+    const advisoryId = /GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}/g;
+
+    it('has the 0.14.2 section above 0.14.1 with the final install line', () => {
+      expect(release).not.toBe('');
+      expect(text.indexOf('## 0.14.2\n')).toBeLessThan(text.indexOf('## 0.14.1\n'));
+      expect(release).toContain('`npm i -g tagreeve` installs this release.');
+    });
+
+    it('has the four parts in order, with the advisories inside Fixes', () => {
+      const headings = [...release.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual(['Fixes', 'Field test of 0.14.1', 'Upgrading from 0.14.1', 'Known in 0.14.2']);
+    });
+
+    it('names #1853 and #1872 in Fixes', () => {
+      expect(partOf('Fixes')).toContain('#1853');
+      expect(partOf('Fixes')).toContain('#1872');
+    });
+
+    it('lists the plain GTM setup as not tested in the field test part', () => {
+      expect(partOf('Field test of 0.14.1')).toContain('a plain GTM setup');
+    });
+
+    it('lists the 16 node-forge advisory IDs in 0.14.2 only', () => {
+      const ids = [
+        'GHSA-v534-89xw-5wvm', 'GHSA-g43v-85q5-vxpx', 'GHSA-hvfg-x766-5wj9', 'GHSA-6pgf-8pq2-6hv6',
+        'GHSA-fmgx-xj44-xhxr', 'GHSA-c8g7-6j84-27x3', 'GHSA-ch2x-r546-f75q', 'GHSA-2j99-9xr9-8qvj',
+        'GHSA-c2f4-jhh5-6jxf', 'GHSA-7748-3pxh-4r6r', 'GHSA-mvv2-m5qf-cfcc', 'GHSA-x728-49rf-gm68',
+        'GHSA-fx9c-v7fv-x2gr', 'GHSA-3749-gxg9-4qm7', 'GHSA-m29p-c7xq-xwj3', 'GHSA-4f2g-8g52-xpr2',
+      ];
+      expect(release.match(advisoryId)).toEqual(ids);
+      expect(sectionOf('0.14.1').match(advisoryId)).toBeNull();
+    });
+
+    it('has a package version of at least 0.14.2', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.14.2')!))).toBe(false);
+    });
+  });
+
   describe('0.14.1', () => {
     const patch = sectionOf('0.14.1');
     const partOf = (heading: string) => sectionPart(patch, heading);
