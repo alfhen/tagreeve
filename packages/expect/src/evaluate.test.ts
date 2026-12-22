@@ -720,15 +720,30 @@ describe('a build hash in the folder name of a script, stylesheet or font load',
     }
   });
 
-  test('a 65-character hex run gives the same result as without the rule', () => {
+  test('a 65-character hex run is not matched by the rule and is not reported, as before', () => {
     const r = request({ url: folder(`${SHA}0`), resourceType: 'script' });
     expect(r.url).toContain(`${SHA}0/`);
-    expect(places(r)).toEqual(places({ ...r, resourceType: 'fetch' }));
+    expect(places(r)).toEqual([]);
+    expect(places({ ...r, resourceType: 'fetch' })).toEqual([]);
+  });
+
+  test('a digest followed by more characters in its folder is still found', () => {
+    const r = request({ url: folder(`${SHA}z`), resourceType: 'script' });
+    expect(r.url).toContain(`${SHA}z/`);
+    expect(places(r)).toEqual(['the URL']);
+  });
+
+  test('the mask cannot join a package version into an email-shaped finding', () => {
+    const digit = Array.from({ length: 4096 }, (_, i) => createHash('sha256').update(`pw-digit-${i}`).digest('hex')).find((h) => /^[0-9]/.test(h))!;
+    const url = `https://cdn.shop.example/pkg@1.2.3.${digit}/loader.js`;
+    expect(digit).toMatch(/^[0-9][0-9a-f]{63}$/);
+    expect(places(request({ url, resourceType: 'fetch' }))).toEqual(['the URL']);
+    expect(places(request({ url, resourceType: 'script' }))).toEqual([]);
   });
 
   test('a vendor hit keeps its folder scanned', () => {
     const ads = hit({ vendor: 'google-ads', event: 'conversion' }, { url: folder(SHA), resourceType: 'script' });
-    expect(findForeignData([ads.req], [ads.hit], identity).length).toBeGreaterThan(0);
+    expect(findForeignData([ads.req], [ads.hit], identity).flatMap((f) => f.places)).toContain('the URL');
   });
 
   test('does not change which digests are stable: the folder value sent twice as uid is found twice', () => {

@@ -1599,9 +1599,11 @@ function withoutPersistedQueryIds(url: string, postData: string): { url: string;
   return { url: parsed.href, postData: body };
 }
 
-// `folders` is off for the stable texts: the folder blank must not change what findStableHashes reads. The blank is
-// in place, with x, because deleting the run could join segments and let URL normalization drop the next one after "..".
-function scannedUrl(request: Request, url: string, isHit: boolean, folders = false): string {
+// `stable` is the URL as 0.14.1 scans it, which findStableHashes reads; `scan` also masks a folder hash. Both come from one
+// parse. The mask is "_" of the same width: "x" next to a digest that starts with a digit can read as an email's domain
+// ("pkg@1.2.3.<digest>"), and "_" cannot. It is not a deletion, which could join segments and let URL normalization
+// drop the next folder after "..".
+function scannedUrls(request: Request, url: string, isHit: boolean): { stable: string; scan: string } {
   try {
     const parsed = new URL(url);
     if (!isHit) {
@@ -1609,10 +1611,11 @@ function scannedUrl(request: Request, url: string, isHit: boolean, folders = fal
       else if (request.resourceType === 'image') parsed.pathname = parsed.pathname.replace(NAMED_HASH_NOT_GIF, '');
     }
     if (ASSET_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
-    if (folders && !isHit && NAMED_HASH_FOLDER_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => 'x'.repeat(m.length));
-    return parsed.href;
+    const stable = parsed.href;
+    if (!isHit && NAMED_HASH_FOLDER_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
+    return { stable, scan: parsed.href };
   } catch {
-    return url;
+    return { stable: url, scan: url };
   }
 }
 
@@ -2094,8 +2097,7 @@ export function findForeignData(requests: Iterable<Request>, hits: readonly Hit[
   for (const request of requests) {
     if (request.resourceType === 'script' && isLibraryLoadPath(pathOf(request.url))) continue;
     const persisted = withoutPersistedQueryIds(request.url, request.postData ?? '');
-    const url = scannedUrl(request, persisted.url, hitRequests.has(request.id));
-    const scanUrl = scannedUrl(request, persisted.url, hitRequests.has(request.id), true);
+    const { stable: url, scan: scanUrl } = scannedUrls(request, persisted.url, hitRequests.has(request.id));
     const entry = slot(request.id, request.stepId);
     entry.host = requestHost(request.url);
     entry.firstParty = rawHostIsFirstParty(request.url, options);
