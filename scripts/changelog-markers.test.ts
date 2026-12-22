@@ -156,8 +156,9 @@ describe('CHANGELOG.md', () => {
       expect(partOf('Fixes')).toContain('#1872');
     });
 
-    it('lists the plain GTM setup as not tested in the field test part', () => {
-      expect(partOf('Field test of 0.14.1')).toContain('a plain GTM setup');
+    it('lists the plain GTM setup in the Not tested bullet of the field test part', () => {
+      const notTested = partOf('Field test of 0.14.1').split('\n').find((line) => line.startsWith('- **Not tested:**'));
+      expect(notTested).toContain('a plain GTM setup');
     });
 
     it('lists the 16 node-forge advisory IDs in 0.14.2 only', () => {
@@ -167,7 +168,9 @@ describe('CHANGELOG.md', () => {
         'GHSA-c2f4-jhh5-6jxf', 'GHSA-7748-3pxh-4r6r', 'GHSA-mvv2-m5qf-cfcc', 'GHSA-x728-49rf-gm68',
         'GHSA-fx9c-v7fv-x2gr', 'GHSA-3749-gxg9-4qm7', 'GHSA-m29p-c7xq-xwj3', 'GHSA-4f2g-8g52-xpr2',
       ];
-      expect(release.match(advisoryId)).toEqual(ids);
+      const followUp = partOf('Fixes').split('\n').find((line) => line.startsWith('- **Advisories, as a follow-up to 0.14.1.**'));
+      expect(followUp?.match(advisoryId)?.sort()).toEqual([...ids].sort());
+      expect(release.match(advisoryId)).toHaveLength(ids.length);
       expect(sectionOf('0.14.1').match(advisoryId)).toBeNull();
     });
 
