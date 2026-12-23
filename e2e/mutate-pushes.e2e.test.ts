@@ -32,7 +32,7 @@ test('M150-1 a step after the page loaded changes a push sent through a push fun
   expect(r.records!.run.mutatedPushes).toBe(1);
 }, 120_000);
 
-test('M150-1 a page loaded after two steps gets the rules of both, from the one script that stays registered', async () => {
+test('M150-1 a page loaded after two steps gets the rules of both', async () => {
   const r = await run('mutate-pushes-two');
   expect(r.code, r.stderr).toBe(0);
   expect(purchases(r.records!)[0]!.args[0]).toMatchObject({ ecommerce: { currency: 'EUR', items: [{ item_id: '40000000001' }] } });
