@@ -240,6 +240,7 @@ export class Recorder {
   /** Set when the scenario has a `mutatePushes` step: the per-run name the hook takes its rules under. */
   private readonly mutationKey: string | undefined;
   private readonly mutationRules: CompiledPushMutation[] = [];
+  private mutationScript: { dispose(): Promise<void> } | undefined;
   private untrappedLayerNames: string[] = [];
   private readonly eventFrames = new Map<string, FrameRef>();
   private readonly frameNumbers = new WeakMap<Frame, number>();
@@ -1144,7 +1145,7 @@ export class Recorder {
   }
 
   /**
-   * Makes the hook apply `rule` to matching pushes from now to the end of the run. Every script holds the rules of all steps so far, so
+   * Makes the hook apply `rule` to matching pushes from now to the end of the run. Only the newest init script stays registered. It holds the rules of all steps so far, so
    * the open frames and the documents that load later hold the same rules in the same order. Sets `Run.mutatedPushes`, which then counts
    * the pushes the rules changed. Stub mode answers the vendor collection requests it knows from the recorder; it does not make a run safe from every request (§5.3).
    */
@@ -1153,7 +1154,10 @@ export class Recorder {
     if (this.mutationKey === undefined) throw new Error('mutatePushes was not asked for when the run started');
     this.mutationRules.push(rule);
     const script = setMutationsScript(this.mutationKey, this.mutationRules);
-    await this.context.addInitScript(script);
+    // The new script holds every rule, so the old one goes only after it is in: a document that starts between the two gets all rules.
+    const previous = this.mutationScript;
+    this.mutationScript = await this.context.addInitScript(script);
+    await previous?.dispose().catch(() => {});
     this.run.mutatedPushes ??= 0;
     for (const page of this.context.pages()) {
       for (const frame of page.frames()) {

@@ -6,6 +6,7 @@ const rule = (key: string) => compilePushMutation({ drop: [key] });
 
 function fake(frames: { url?: string; evaluate: (script: string) => Promise<unknown>; isDetached?: () => boolean }[], networkMode = 'stub') {
   const scripts: string[] = [];
+  const live = new Set<string>();
   const self = {
     options: { networkMode },
     mutationKey: '__tagreeve_test',
@@ -14,21 +15,23 @@ function fake(frames: { url?: string; evaluate: (script: string) => Promise<unkn
     context: {
       addInitScript: (script: string) => {
         scripts.push(script);
-        return Promise.resolve();
+        live.add(script);
+        return Promise.resolve({ dispose: () => (live.delete(script), Promise.resolve()) });
       },
       pages: () => [{ isClosed: () => false, frames: () => frames.map((f) => ({ url: () => f.url ?? 'http://localhost/', isDetached: f.isDetached ?? (() => false), evaluate: f.evaluate })) }],
     },
   };
   const add = (r: ReturnType<typeof rule>) => Recorder.prototype.addPushMutation.call(self as never, r);
-  return { self, scripts, add };
+  return { self, scripts, live, add };
 }
 
-test('each step registers one init script with every rule so far, and evaluates it in each open frame', async () => {
+test('each step registers one init script with every rule so far, retires the older one, and evaluates it in each open frame', async () => {
   const evaluated: string[] = [];
-  const { self, scripts, add } = fake([{ evaluate: (s) => (evaluated.push(s), Promise.resolve('installed')) }, { evaluate: () => Promise.resolve('installed') }]);
+  const { self, scripts, live, add } = fake([{ evaluate: (s) => (evaluated.push(s), Promise.resolve('installed')) }, { evaluate: () => Promise.resolve('installed') }]);
   await add(rule('a'));
   await add(rule('b'));
   expect(scripts).toHaveLength(2);
+  expect([...live]).toEqual([scripts[1]]);
   expect(scripts[1]!.match(/"drop":\[\[\{"key":"[ab]"/g)).toHaveLength(2);
   expect(evaluated).toEqual(scripts);
   expect(self.run.mutatedPushes).toBe(0);
