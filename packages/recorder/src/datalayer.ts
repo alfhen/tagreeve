@@ -88,7 +88,7 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
     const current = Object.getOwnPropertyDescriptor(parent, key);
     if (current) {
       if (!('value' in current)) return false;
-      if (current.configurable) Object.defineProperty(parent, key, { value, writable: true, enumerable: current.enumerable, configurable: true });
+      if (current.configurable) Object.defineProperty(parent, key, { value });
       else if (current.writable) parent[key] = value;
       else return false;
     } else {
@@ -98,33 +98,39 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
     const now = Object.getOwnPropertyDescriptor(parent, key);
     return !!now && 'value' in now && Object.is(now.value, value);
   };
+  // A path whose getter throws loses only its own operation: what earlier operations changed stays counted.
   const apply = (rule, item) => {
     let did = false;
     for (const { path, to } of rule.rename) {
-      const key = path[path.length - 1].key;
-      for (const parent of parents(item, path)) {
-        const from = Object.getOwnPropertyDescriptor(parent, key);
-        const target = Object.getOwnPropertyDescriptor(parent, to);
-        // Both keys stay as they were unless the source can go and the destination can take its value.
-        if (key === to || !from || !from.configurable || !('value' in from) || (target && !target.configurable)) continue;
-        if (!put(parent, to, from.value)) continue;
-        delete parent[key];
-        did = true;
-      }
+      try {
+        const key = path[path.length - 1].key;
+        for (const parent of parents(item, path)) {
+          const from = Object.getOwnPropertyDescriptor(parent, key);
+          // Both keys stay as they were unless the source can go and the destination can take its value.
+          if (key === to || !from || !from.configurable || !('value' in from)) continue;
+          if (!put(parent, to, from.value)) continue;
+          delete parent[key];
+          did = true;
+        }
+      } catch {}
     }
     for (const path of rule.drop) {
-      const key = path[path.length - 1].key;
-      for (const parent of parents(item, path)) {
-        if (own(parent, key) && delete parent[key]) did = true;
-      }
+      try {
+        const key = path[path.length - 1].key;
+        for (const parent of parents(item, path)) {
+          if (own(parent, key) && delete parent[key]) did = true;
+        }
+      } catch {}
     }
     for (const { path, value } of rule.set) {
-      const key = path[path.length - 1].key;
-      for (const parent of parents(item, path)) {
-        const current = Object.getOwnPropertyDescriptor(parent, key);
-        if (current && 'value' in current && Object.is(current.value, value)) continue;
-        if (put(parent, key, value)) did = true;
-      }
+      try {
+        const key = path[path.length - 1].key;
+        for (const parent of parents(item, path)) {
+          const current = Object.getOwnPropertyDescriptor(parent, key);
+          if (current && 'value' in current && Object.is(current.value, value)) continue;
+          if (put(parent, key, value)) did = true;
+        }
+      } catch {}
     }
     return did;
   };

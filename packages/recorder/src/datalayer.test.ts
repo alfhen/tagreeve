@@ -867,3 +867,26 @@ test('a value the object only inherits is written as its own key, and a source t
   expect(page.run(`Object.prototype.hasOwnProperty.call(dataLayer[1], 'b')`)).toBe(false);
   expect(page.counts).toEqual([1]);
 });
+
+test('a set keeps a read-only key read-only, and a rename can fill a writable key that cannot be deleted', async () => {
+  const page = pageWith('', [], undefined, { key: KEY });
+  page.run(`window.dataLayer = [];`);
+  page.run(setMutationsScript(KEY, [rule({ event: 'x', set: { a: 2 } }), rule({ event: 'y', rename: { a: 'b' } })]));
+  page.run(`
+    var ro = { event: 'x' }; Object.defineProperty(ro, 'a', { value: 1, writable: false, configurable: true, enumerable: true }); dataLayer.push(ro);
+    var fill = { event: 'y', a: 1 }; Object.defineProperty(fill, 'b', { value: 0, writable: true, configurable: false, enumerable: true }); dataLayer.push(fill);`);
+  await page.flush();
+  expect(page.run(`var d = Object.getOwnPropertyDescriptor(dataLayer[0], 'a'); [d.value, d.writable, d.enumerable]`)).toEqual([2, false, true]);
+  expect(page.run(`[dataLayer[1].b, 'a' in dataLayer[1]]`)).toEqual([1, false]);
+  expect(page.counts).toEqual([1, 1]);
+});
+
+test('a push that one path changes and a later path cannot read still counts as changed', async () => {
+  const page = pageWith('', [], undefined, { key: KEY });
+  page.run(`window.dataLayer = [];`);
+  page.run(setMutationsScript(KEY, [rule({ event: 'x', set: { a: 2, 'g.x': 3 } })]));
+  page.run(`dataLayer.push({ event: 'x', a: 1, get g() { throw new Error('page'); } });`);
+  await page.flush();
+  expect(page.run(`dataLayer[0].a`)).toBe(2);
+  expect(page.counts).toEqual([1]);
+});
