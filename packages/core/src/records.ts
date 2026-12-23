@@ -37,7 +37,7 @@ export interface CaptureCoverage {
  * 0.11.0 adds, within version 5, the note `noServerTagReports`.
  * 0.12.0 adds, within version 5, the optional field `Flag.realData` and the flag kind `vendorHostBlocked`.
  * 0.13.0 adds, within version 5, the flag kind `undecodedPayload`.
- * 0.15.0 adds, within version 5, the note `exception`.
+ * 0.15.0 adds, within version 5, the notes `exception` and `serverContainerSilent` and the optional field `ServerContainerRecord.diagnostics`.
  * A new flag kind or a new optional field that an older reader of the same version reads correctly does not bump
  * the version. A new required field, or a changed meaning, does.
  * A record with no version is version 0.
@@ -52,6 +52,14 @@ export interface ServerContainerPassThrough {
   config: number;
   destination: number;
 }
+
+/**
+ * What the container's log lines were, by fixed category. The categories are defined in code, so no free text from the log
+ * reaches a record. A category with no line is absent.
+ */
+export const SERVER_CONTAINER_DIAGNOSTIC_CATEGORIES = ['unclaimedRequest', 'tlsError', 'connectionError', 'proxyRefused', 'tagFailure', 'unrecognized'] as const;
+export type ServerContainerDiagnosticCategory = (typeof SERVER_CONTAINER_DIAGNOSTIC_CATEGORIES)[number];
+export type ServerContainerDiagnostics = Partial<Record<ServerContainerDiagnosticCategory, number>>;
 
 /** Counts and the image only. Never the config, a container ID or a host name of the container. */
 export interface ServerContainerRecord {
@@ -69,6 +77,8 @@ export interface ServerContainerRecord {
   error?: ServerContainerErrorClass;
   /** Set when a Stape loader request was sent to the container at its real path. Counts only: the translated URL is never stored. */
   loaderUnwrapped?: { loader: 'stape'; requests: number; loses: string };
+  /** Set only when no hit was decoded from the container's calls. Counts per fixed category, never log text. */
+  diagnostics?: ServerContainerDiagnostics;
 }
 
 export interface GtmOverrideTag {
@@ -391,6 +401,7 @@ export type ResultNote =
   | 'serverSendProbableLink'
   | 'serverSendUnlinked'
   | 'serverContainerRejected'
+  | 'serverContainerSilent'
   | 'noTagReports'
   | 'noServerTagReports'
   | 'tagNameUnknown'

@@ -6,6 +6,7 @@ import {
   type Id,
   type Request,
   type Response,
+  type ServerContainerDiagnostics,
   type ServerContainerPassThrough,
 } from '@tagreeve/core';
 import { isLoopbackHost } from '../guard.ts';
@@ -165,6 +166,8 @@ export interface ServerContainerSession {
   containerExited(): boolean;
   passThrough(): ServerContainerPassThrough;
   refused(): number;
+  /** Fixed categories with counts for the container's log lines. Never log text. */
+  diagnostics(): ServerContainerDiagnostics;
   stop(): Promise<void>;
 }
 
@@ -252,6 +255,7 @@ export async function startServerContainerSession(options: SessionOptions): Prom
       stopRecording: taps.stopRecording,
       passThrough: () => running.proxy.passThrough(),
       refused: () => running.proxy.refused(),
+      diagnostics: () => running.container.diagnostics(),
       async stop() {
         await running.container.stop().catch(() => undefined);
         await running.proxy.close().catch(() => undefined);
