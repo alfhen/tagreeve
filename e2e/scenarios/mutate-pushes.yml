@@ -1,0 +1,6 @@
+start: /handoff-second
+steps:
+  - mutatePushes: { event: purchase, set: { 'ecommerce.items[*].item_id': '40000000001' } }
+  - visit: /datalayer-classes?build=a
+  - evaluate: "dataLayer.push({ event: 'consumer_read', read: document.getElementById('read').textContent })"
+options: { seed: 1, allowUnknownDestination: true }

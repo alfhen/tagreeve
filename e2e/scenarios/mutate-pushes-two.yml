@@ -1,0 +1,6 @@
+start: /handoff-second
+steps:
+  - mutatePushes: { event: purchase, set: { 'ecommerce.items[*].item_id': '40000000001' } }
+  - mutatePushes: { event: purchase, set: { 'ecommerce.currency': 'EUR' } }
+  - visit: /datalayer-classes?build=a
+options: { seed: 1, allowUnknownDestination: true }

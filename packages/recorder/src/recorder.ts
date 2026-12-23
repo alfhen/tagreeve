@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,7 +55,8 @@ import {
 import { routeCollector, type CollectorHandler, type ParsedReport } from './collector.ts';
 import { createPageNumbers } from './frame-page.ts';
 import { COLLECTOR_ORIGIN, SELFTEST_ORIGIN } from './origins.ts';
-import { DATALAYER_BINDING, DATALAYER_TALLY, dataLayerEventFromPayload, dataLayerInitScript, hookedLayerNames, type DataLayerPayload } from './datalayer.ts';
+import { DATALAYER_BINDING, DATALAYER_TALLY, DATALAYER_MUTATED_BINDING, dataLayerEventFromPayload, dataLayerInitScript, hookedLayerNames, setMutationsScript, type DataLayerPayload } from './datalayer.ts';
+import type { CompiledPushMutation } from '@tagreeve/expect';
 import { buildTallyFlags, PayloadCounts, postedAhead, validateTally, type FrameTally } from './datalayer-tally.ts';
 import { buildDataLayerNotHookedFlag, buildDataLayerReassignedFlags, isGoogleHostLoaderUrl, loaderLayerName } from './datalayer-names.ts';
 import { parseTagReport, TAG_REPORT_BINDING, type ParsedTagReport } from './tag-report.ts';
@@ -138,6 +140,8 @@ export interface RecorderOptions {
   gtmOverride?: GtmOverrideInput;
   /** Tracker entries added to the built-in list. */
   trackerList?: readonly TrackerEntry[];
+  /** The scenario has a `mutatePushes` step. Only then, and only in `stub` mode, does the dataLayer hook take rules; without it the hook is as it is without the step. */
+  mutatePushes?: boolean;
   /**
    * Launches Chromium with `--log-net-log` and adds collection requests that no browser hook reports (unload sends,
    * early sandboxed srcdoc sends) to the record, with `captured: 'netlog'`. Their bodies are not in the log. Off by default.
@@ -234,6 +238,10 @@ export class Recorder {
   private readonly dataLayerEvents: DataLayerEvent[] = [];
   private readonly dataLayerReassigns: Array<{ n: number; t: number; doc: string }> = [];
   private readonly payloadCounts = new PayloadCounts();
+  /** Set when the scenario has a `mutatePushes` step: the per-run name the hook takes its rules under. */
+  private readonly mutationKey: string | undefined;
+  private readonly mutationRules: CompiledPushMutation[] = [];
+  private mutationScript: { dispose(): Promise<void> } | undefined;
   private untrappedLayerNames: string[] = [];
   private readonly eventFrames = new Map<string, FrameRef>();
   private readonly frameNumbers = new WeakMap<Frame, number>();
@@ -282,6 +290,7 @@ export class Recorder {
     private readonly removeNetLogDir: (() => void) | undefined,
   ) {
     this.trackers = [...(options.trackerList ?? []), ...trackerList];
+    if (options.mutatePushes && options.networkMode === 'stub') this.mutationKey = `__tagreeve_${randomBytes(9).toString('hex')}`;
   }
 
   static async launch(options: RecorderOptions): Promise<Recorder> {
@@ -390,7 +399,12 @@ export class Recorder {
       this.dataLayerEvents.splice(at, 0, { ...event, stepId: this.currentStepId });
       if (!isMain) this.eventFrames.set(event.id, { id: this.pushDocumentId(source.frame, payload.d, payload.t), url: source.frame.url() });
     });
-    await context.addInitScript(dataLayerInitScript(this.options.dataLayerNames));
+    if (this.mutationKey !== undefined) {
+      await context.exposeBinding(DATALAYER_MUTATED_BINDING, (_source, changed: unknown) => {
+        if (typeof changed === 'number' && Number.isInteger(changed) && changed > 0) this.run.mutatedPushes = (this.run.mutatedPushes ?? 0) + changed;
+      });
+    }
+    await context.addInitScript(dataLayerInitScript(this.options.dataLayerNames, this.mutationKey === undefined ? undefined : { key: this.mutationKey }));
     this.consent = await installConsent(context, this.options.autoconsent);
     await context.exposeBinding(TAG_REPORT_BINDING, (source, payload: unknown) => this.recordTagReport(source.frame, payload));
     if (this.options.networkMode !== 'live') {
@@ -1132,6 +1146,37 @@ export class Recorder {
     const page = await this.context.newPage();
     await page.goto(url, { waitUntil: 'load' });
     return page;
+  }
+
+  /**
+   * Makes the hook apply `rule` to matching pushes from now to the end of the run. Only the newest init script stays registered. It holds the rules of all steps so far, so
+   * the open frames and the documents that load later hold the same rules in the same order. Sets `Run.mutatedPushes`, which then counts
+   * the pushes the rules changed. Stub mode answers the vendor collection requests it knows from the recorder; it does not make a run safe from every request (§5.3).
+   */
+  async addPushMutation(rule: CompiledPushMutation): Promise<void> {
+    if (this.options.networkMode !== 'stub') throw new Error(`mutatePushes needs network mode "stub", not "${this.options.networkMode}"`);
+    if (this.mutationKey === undefined) throw new Error('mutatePushes was not asked for when the run started');
+    this.mutationRules.push(rule);
+    const script = setMutationsScript(this.mutationKey, this.mutationRules);
+    // The new script holds every rule, so the old one goes only after it is in: a document that starts between the two gets all rules.
+    const previous = this.mutationScript;
+    this.mutationScript = await this.context.addInitScript(script);
+    await previous?.dispose().catch(() => {});
+    this.run.mutatedPushes ??= 0;
+    for (const page of this.context.pages()) {
+      for (const frame of page.frames()) {
+        if (frame.url().startsWith('chrome-error:')) continue;
+        let installed: unknown;
+        try {
+          installed = await frame.evaluate(script);
+        } catch (error) {
+          // A frame that went away or navigated gets the rules from the init script of its next document.
+          if (page.isClosed() || frame.isDetached() || /context was destroyed|frame was detached|target closed|has been closed/i.test(String(error))) continue;
+          throw new Error('mutatePushes could not be installed in an open frame');
+        }
+        if (installed !== 'installed') throw new Error('mutatePushes could not be installed in an open frame: the dataLayer hook is not there');
+      }
+    }
   }
 
   async wait(ms: number): Promise<void> {

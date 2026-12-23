@@ -131,6 +131,25 @@ test('baseline save writes a sorted file and exits 2 for a missing run', async (
   expect(out.join('')).toContain('2 keys, 2 hits');
 });
 
+test('baseline save refuses a record with mutatePushes, also as a second record, and writes no file', async () => {
+  const dir = await tempDir('pw-baseline-');
+  const write = async (name: string, mutatedPushes?: number) => {
+    const run = makeRun(['a_event']);
+    if (mutatedPushes !== undefined) run.run.mutatedPushes = mutatedPushes;
+    const path = join(dir, name);
+    await writeFile(path, [run.run, ...run.consentEpochs, ...run.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    return path;
+  };
+  const plain = await write('plain.jsonl');
+  for (const [name, args] of [['one', [await write('zero.jsonl', 0), join(dir, 'a.json')]], ['one changed', [await write('one.jsonl', 1), join(dir, 'b.json')]], ['second', [plain, join(dir, 'c.json'), '--with', await write('two.jsonl', 3)]]] as const) {
+    const err: string[] = [];
+    expect(await main(['baseline', 'save', ...args], { stdout: () => {}, stderr: (t) => err.push(t) }), name).toBe(2);
+    expect(err.join('')).toContain('mutatePushes step');
+    expect(await readdir(dir)).not.toContain(args[1]!.split('/').pop());
+  }
+  expect(await main(['baseline', 'save', plain, join(dir, 'ok.json')], { stdout: () => {}, stderr: () => {} })).toBe(0);
+});
+
 function runWithEpochs(hits: Array<{ t: number }>, labels: string[]): RunRecords {
   const run = makeRun([]);
   run.consentEpochs = labels.map((label, i) => ({ ...run.consentEpochs[0]!, id: newId('consentEpoch'), startT: i * 100, label })) as RunRecords['consentEpochs'];

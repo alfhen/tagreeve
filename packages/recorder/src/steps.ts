@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline/promises';
 import { createIdentity, fillVars, hasCountryFormat, type Hit, type Identity, type Request, type Step as StepRecord } from '@tagreeve/core';
 import { OTHER_NAME, isValueSegment } from '@tagreeve/decoders';
-import { IDENTITY_FIELDS, SECRET_FIELD, type HitWait, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
+import { IDENTITY_FIELDS, compilePushMutation, SECRET_FIELD, type HitWait, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
 import type { Frame, JSHandle, Locator as PlaywrightLocator, Page } from 'playwright';
 import { Scrubber } from './gtm-scrub.ts';
 import { HANDOFF_REQUIRED, SENSITIVE_WRITE_TRAP, isGuardExemptHost, isSensitiveField, type FieldAttributes } from './guard.ts';
@@ -138,6 +138,10 @@ const HANDOFF_REMINDER = 'Use test accounts and test cards only. Never enter rea
 
 export function hasHandoff(scenario: Scenario): boolean {
   return scenario.steps.some((s) => s.kind === 'handoff');
+}
+
+export function hasMutation(scenario: Scenario): boolean {
+  return scenario.steps.some((s) => s.kind === 'mutatePushes');
 }
 
 export function hasPayment(scenario: Scenario): boolean {
@@ -535,6 +539,9 @@ async function runStep(
     case 'evaluate':
       await evaluateGuarded(page, step.value);
       return;
+    case 'mutatePushes':
+      await recorder.addPushMutation(compilePushMutation(step.value));
+      return;
     case 'checkpoint':
       await recorder.checkpoint(step.value, record);
       return;
@@ -628,10 +635,15 @@ export interface RecordScenarioOptions extends RecorderOptions, PlayOptions {
   launch?: typeof launchRecorder;
 }
 
+/** A written count of 0 means a `mutatePushes` step ran and changed nothing, so the record is the page's own pushes. */
+function warnNoMutation(result: RunResult | undefined, warn: ((text: string) => void) | undefined): void {
+  if (result?.records?.run?.mutatedPushes === 0) warn?.('mutatePushes changed no push, so the pushes in this run are the page\'s own.');
+}
+
 /** Launches a recorder, headed when asked or when the scenario has a handoff, plays the scenario and writes the run. */
 export async function recordScenario(options: RecordScenarioOptions): Promise<RunResult> {
   const { parsed, launch = launchRecorder, ...rest } = options;
-  const recorder = await launch({ ...rest, headed: rest.headed || hasHandoff(parsed), handoffOverlay: hasHandoff(parsed) });
+  const recorder = await launch({ ...rest, headed: rest.headed || hasHandoff(parsed), handoffOverlay: hasHandoff(parsed), ...(hasMutation(parsed) ? { mutatePushes: true } : {}) });
   if (recorder.containerFailure) {
     const { message } = recorder.containerFailure;
     throw new ServerContainerFailure(message, await recorder.close());
@@ -640,6 +652,7 @@ export async function recordScenario(options: RecordScenarioOptions): Promise<Ru
     await playScenario(recorder, parsed, rest);
   } catch (error) {
     const result = await recorder.close().catch(() => undefined);
+    warnNoMutation(result, rest.warn);
     if (error instanceof StepError) {
       if (result) error.run = result;
       if (rest.gtmOverride) {
@@ -651,6 +664,7 @@ export async function recordScenario(options: RecordScenarioOptions): Promise<Ru
     throw error;
   }
   const result = await recorder.close();
+  warnNoMutation(result, rest.warn);
   if (result.gtmOverrideFailure) throw new GtmOverrideFailure(result.gtmOverrideFailure, result);
   // close() sets containerFailure when the container ended during the run; TypeScript still narrows it to undefined from the check above.
   const lost = recorder.containerFailure as Recorder['containerFailure'];
