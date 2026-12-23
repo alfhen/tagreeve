@@ -1144,7 +1144,7 @@ export class Recorder {
   }
 
   /**
-   * Makes the hook apply `rule` to matching pushes from now to the end of the run. Every script installs the rules of all steps so far, so
+   * Makes the hook apply `rule` to matching pushes from now to the end of the run. Every script holds the rules of all steps so far, so
    * the open frames and the documents that load later hold the same rules in the same order. Sets `Run.mutatedPushes`, which then counts
    * the pushes the rules changed. Stub mode answers the vendor collection requests it knows from the recorder; it does not make a run safe from every request (§5.3).
    */
@@ -1166,7 +1166,7 @@ export class Recorder {
           if (page.isClosed() || frame.isDetached() || /context was destroyed|frame was detached|target closed|has been closed/i.test(String(error))) continue;
           throw new Error('mutatePushes could not be installed in an open frame');
         }
-        if (installed !== true) throw new Error('mutatePushes could not be installed in an open frame: the dataLayer hook is not there');
+        if (installed !== 'installed') throw new Error('mutatePushes could not be installed in an open frame: the dataLayer hook is not there');
       }
     }
   }

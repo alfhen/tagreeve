@@ -25,7 +25,7 @@ function fake(frames: { url?: string; evaluate: (script: string) => Promise<unkn
 
 test('each step registers one init script with every rule so far, and evaluates it in each open frame', async () => {
   const evaluated: string[] = [];
-  const { self, scripts, add } = fake([{ evaluate: (s) => (evaluated.push(s), Promise.resolve(true)) }, { evaluate: () => Promise.resolve(true) }]);
+  const { self, scripts, add } = fake([{ evaluate: (s) => (evaluated.push(s), Promise.resolve('installed')) }, { evaluate: () => Promise.resolve('installed') }]);
   await add(rule('a'));
   await add(rule('b'));
   expect(scripts).toHaveLength(2);
@@ -36,7 +36,7 @@ test('each step registers one init script with every rule so far, and evaluates 
 
 test('a frame that cannot take the rules fails the step, and one that went away does not', async () => {
   await expect(fake([{ evaluate: () => Promise.reject(new Error('Protocol error')) }]).add(rule('a'))).rejects.toThrow('could not be installed in an open frame');
-  await expect(fake([{ evaluate: () => Promise.resolve(false) }]).add(rule('a'))).rejects.toThrow('the dataLayer hook is not there');
+  await expect(fake([{ evaluate: () => Promise.resolve('held') }]).add(rule('a'))).rejects.toThrow('the dataLayer hook is not there');
   await expect(fake([{ evaluate: () => Promise.reject(new Error('Execution context was destroyed, most likely because of a navigation')) }]).add(rule('a'))).resolves.toBeUndefined();
   await expect(fake([{ evaluate: () => Promise.reject(new Error('x')), isDetached: () => true }]).add(rule('a'))).resolves.toBeUndefined();
 });

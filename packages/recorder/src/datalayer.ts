@@ -15,13 +15,22 @@ export interface MutationHook {
   key: string;
 }
 
-/** A script that gives the hook of a document every rule so far. A later script holds more rules and wins, so the order scripts run in does not matter. Returns whether the hook is there. */
+/**
+ * A script that gives the hook of a document every rule so far. It returns 'installed' when the hook is there. Before the hook runs it
+ * leaves the rules for the hook to take when it starts, so the two scripts work in either order. A later script holds more rules and wins.
+ */
 export function setMutationsScript(key: string, rules: readonly CompiledPushMutation[]): string {
   return `(() => {
-  const install = window[${JSON.stringify(key)}];
-  if (typeof install !== 'function') return false;
-  install(${JSON.stringify(rules)});
-  return true;
+  const key = ${JSON.stringify(key)};
+  const rules = ${JSON.stringify(rules)};
+  const slot = window[key];
+  if (typeof slot === 'function') {
+    slot(rules);
+    return 'installed';
+  }
+  const held = slot !== null && typeof slot === 'object' && Array.isArray(slot.rules) ? slot.rules : [];
+  if (rules.length >= held.length) Object.defineProperty(window, key, { value: { rules }, configurable: true });
+  return 'held';
 })()`;
 }
 
@@ -53,6 +62,8 @@ export function dataLayerInitScript(names: readonly string[] = [], mutation?: Mu
   // Rules live here, never on a page global, so a page without the run's key cannot turn mutation on.
   let rules = [];
   if (mutationKey !== null) {
+    const held = window[mutationKey];
+    if (held !== null && typeof held === 'object' && Array.isArray(held.rules)) rules = held.rules;
     Object.defineProperty(window, mutationKey, {
       value: (next) => {
         if (Array.isArray(next) && next.length >= rules.length) rules = next;

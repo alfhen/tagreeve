@@ -890,3 +890,14 @@ test('a push that one path changes and a later path cannot read still counts as 
   expect(page.run(`dataLayer[0].a`)).toBe(2);
   expect(page.counts).toEqual([1]);
 });
+
+test('rules that arrive before the hook starts apply to the first push, and a longer set held first is not cut back', async () => {
+  const first = rule({ set: { a: 1 } });
+  const second = rule({ set: { b: 2 } });
+  const page = pageWith(`${setMutationsScript(KEY, [first, second])};\n${setMutationsScript(KEY, [first])};\n`, [], undefined, { key: KEY });
+  page.run(`window.dataLayer = window.dataLayer || []; dataLayer.push({ event: 'x' });`);
+  await page.flush();
+  expect(argsOf(page.sent)).toEqual([[{ event: 'x', a: 1, b: 2 }]]);
+  expect(page.counts).toEqual([1]);
+  expect(page.run(setMutationsScript(KEY, [first, second]))).toBe('installed');
+});
