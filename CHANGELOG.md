@@ -11,15 +11,15 @@
 - **Scoped exceptions for `possibleRealData` (#1865).** A scenario or the project config takes `exceptions: [{ check, host, path?, reason, until }]`. An exception waives the `possibleRealData` finding for one host and an optional path glob, with a reason and an `until` date at most 366 days ahead. A matched finding leaves the check and is reported as one WARN result per exception, with its reason and count. After its `until` date the exception stops applying, and the run prints a warning naming it. `--json` lists each exception with its source and match count.
 - **Baselines from several records (#1854).** `baseline save --with <run.jsonl>` is repeatable, for records of one scenario, store, variant and consent cell. A key missing from any of them is saved as optional. On compare, a missing optional key is a note, not drift.
 - **`mutatePushes` step (#1867).** A scenario step changes matching `dataLayer` pushes inside the test browser, before GTM sees them: `event`, `rename`, `drop` and `set`. It works in `stub` mode only, from that step to the end of the run. `baseline save` refuses a record that a step changed.
-- **Silent server container (#1879).** A server container run that answers the browser and sends no vendor call now warns with `serverContainerSilent`. Its server-side `mustNot` rules, and the ones with no `sentBy`, read cannot evaluate. The record keeps fixed diagnostic categories with their counts from the container's log, never log text.
+- **Silent server container (#1879).** A server container run that answers the browser and sends no vendor call now warns with `serverContainerSilent`. It warns when the container answers at least one browser request with a status below 400, sends no vendor call that Tagreeve decodes, and did not reject most of the requests. A `mustNot` rule that passed then reads cannot evaluate (WARN) when it has no note of its own, is not `sentBy: browser`, and is not a `tag`, `dataLayer` or `cookie` rule. The record keeps fixed diagnostic categories with their counts from the container's log, never log text.
 
 ### Changed in 0.15.0-rc.1
 
-- A `mustNot` rule that passed on a silent server container now reads cannot evaluate (WARN), so it no longer passes on no evidence. A `must` rule keeps its verdict. Exit codes are unchanged.
+- A `mustNot` rule that passed on a silent server container, under the conditions in the New section, now reads cannot evaluate (WARN), so it no longer passes on no evidence. A `must` rule keeps its verdict. Exit codes are unchanged.
 
 ### Upgrading from 0.14.2
 
-No configuration change. A run with none of the new options, steps, keys or flags behaves as it did on 0.14.2, except for the silent server container verdict above.
+No configuration change. A run with none of the new options, steps, keys or flags behaves as it did on 0.14.2, except for the silent server container verdict above. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade: the server image is tagged with the version, so the 0.14.2 image does not serve this release. On amd64 the command builds nothing.
 
 ## 0.14.2
 

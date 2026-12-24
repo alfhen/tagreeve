@@ -112,6 +112,8 @@ The HTML report shows a built-in check's status, note and evidence, but not its 
 
 The [CLI page](../cli.md) lists the options that change these checks. One of them, `options.builtins`, sets a check to `warn`. The summary then shows `WARN` for it and the exit code stays 0.
 
+A `dataLayer` `must` rule can name a value class with `classes`. A push whose value at that path changes class, such as a number that becomes free text, fails the rule. The message names the path, the class and the count of pushes, never the value. See [Rules on dataLayer pushes](../cli.md#rules-on-datalayer-pushes).
+
 ## Identifier routes
 
 A run with `canaries: true` plants fake click IDs on the start URL. The HTML report then has an Identifier routes section: one row for each group of planted values that reached the same host other than the store, in the same field and encoding, of the same route kind, in the same consent epoch and with the same verdict. A row shows the route (where the values came from, any cookie they passed through, and the field and encoding they left in), the number of requests, the sink host, the consent epoch of the requests and the verdict of the `identifierRoute` check. Six click IDs sent in seven requests to one host are one row that says 7 requests. The record keeps every route. A value found only in a page URL field is a WARN.
@@ -162,6 +164,10 @@ Here is what the lines mean:
 - `count 2 -> 3` means run A had two hits in this group and run B had three. Tagreeve pairs the hits in time order, so with different counts it may pair the wrong hits. Check such a group by hand.
 
 The diff groups hits by epoch, vendor and event. A changed hit is a paired hit whose consent values differ, or where an ID is present in one run and missing in the other. The command exits 0 even when the runs differ. The exit code of each `run` tells you whether its expectations passed. Options like `--by-page` are in the [CLI page](../cli.md).
+
+A baseline saved from several records, with `tagreeve baseline save <run.jsonl> --with <run.jsonl>`, marks a key that is missing from any of them as optional. A later run that lacks an optional key gets a note, not drift. A key that every record has stays strict.
+
+A scenario step that changes `dataLayer` pushes (`mutatePushes`) exists to prove that a suite catches a break. If the step changed no push, the run warns `mutatePushes changed no push`, and the record holds `mutatedPushes: 0`. That run tests nothing, and `tagreeve baseline save` refuses its record. See the [CLI page](../cli.md) for the step.
 
 ## A request to your own host was not stubbed
 
