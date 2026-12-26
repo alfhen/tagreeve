@@ -739,6 +739,19 @@ test('baseline save of a record without the flag prints no warning', async () =>
   expect(stderr.join('')).toBe('');
 });
 
+test('V150 warns without drift when an older baseline classed a phone as numeric', () => {
+  const saved = makeRun(['page_view']);
+  pushTo(saved, { event: 'purchase', phone: '+4512345678' }, 'dle_1');
+  const old = buildBaseline(saved, false);
+  old.dataLayer!.find((group) => group.event === 'purchase')!.paths.find((path) => path.path === 'phone')!.classes = ['numeric'];
+  const baseline = parseBaseline(JSON.stringify(old), 'baseline.json');
+  const now = makeRun(['page_view']);
+  pushTo(now, { event: 'purchase', phone: '+4512345678' }, 'dle_2');
+  const result = compareBaseline(baseline, now);
+  expect(result.drift).toBe(false);
+  expect(result.warnings).toContain('dataLayer class change phone: numeric -> phone in purchase [epoch undecided, frame main, kind object]');
+});
+
 test('C140 old baselines warn once and unknown classes are invalid', () => {
   const saved = makeRun(['page_view']);
   pushTo(saved, { event: 'purchase', currency: 'USD' }, 'dle_1');

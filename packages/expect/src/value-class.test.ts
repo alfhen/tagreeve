@@ -17,6 +17,14 @@ describe('C140 Decision 4 value classes', () => {
     ['40000000001', 'numeric'],
     ['-10.50', 'numeric'],
     ['+45 20 00 00 00', 'phone'],
+    ['+45-20-00-00-00', 'phone'],
+    ['+12345678', 'phone'],
+    ['+123456789012345', 'phone'],
+    ['+4512345678', 'phone'],
+    ['+46701740620', 'phone'],
+    ['4512345678', 'numeric'],
+    ['+1234567', 'numeric'],
+    ['+1234567890123456', 'numeric'],
     ['sku-1', 'text'],
   ])('classifies a specified form', (value, expected) => {
     expect(valueClass(value)).toBe(expected);
