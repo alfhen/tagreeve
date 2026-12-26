@@ -112,7 +112,7 @@ The HTML report shows a built-in check's status, note and evidence, but not its 
 
 The [CLI page](../cli.md) lists the options that change these checks. One of them, `options.builtins`, sets a check to `warn`. The summary then shows `WARN` for it and the exit code stays 0.
 
-Only a `must` rule takes `classes`, which lists the classes a path may hold. A push whose value at that path has a class you did not list, such as free text where a number was listed, fails the rule. As with `types`, a passing rule warns when the hook is incomplete in its scope. The message names the path, the class and the count of pushes, never the value. See [Rules on dataLayer pushes](../cli.md#rules-on-datalayer-pushes). For example, this scenario passes when every purchase's items carry a Shopify variant ID and the currency is a code:
+Only a `must` rule takes `classes`, which lists the classes a path may hold. A push whose string value at that path has a class you did not list, such as `text` where only `numeric` was listed, fails the rule. `numeric` is the class of a number written as a string, such as `"12.50"`. A value that is not a string, such as the number `12.5`, has no class: it fails the rule, and the message names its type. As with `types`, a passing rule warns when the hook is incomplete in its scope. The message names the path, the class and the count of pushes, never the value. See [Rules on dataLayer pushes](../cli.md#rules-on-datalayer-pushes). For example, this scenario passes when every purchase's items carry a Shopify variant ID and the currency is a code:
 
 ```yaml
 start: /shop
