@@ -4,7 +4,9 @@
 
 > **Field test of 0.14.2, triaged 2026-12-22:** a good release, with no regression and no 0.14.3. Its one new gap, a server container run that sends no vendor call and passes on no evidence, becomes S150 in wave 2. The three smaller hash-rule gaps go to 0.15.1 as E151, each with an issue. The triage is under "Field test of 0.14.2" below, and the answers are in Decisions 17 to 21.
 
-0.15.0 is a minor release after 0.14.2. It takes the field-feedback issues that the triage of #1863 to #1871 kept, and #1854 with #1864 merged into it. Each item is one PR. The release is cut as `0.15.0-rc.1` under `next`, field-tested read-only, and then as `0.15.0` under `latest`.
+> **Field test of 0.15.0-rc.1, triaged 2026-12-26:** no regression. Two code fixes go into an rc.2 before the release, as Decision 24 records: the hit wait ends one grace window after its hit (#1890, H150), and an international phone number classes as `phone` (#1891, V150). The other findings go to 0.15.1 or 0.16.0. The triage is under "Field test of 0.15.0-rc.1" below.
+
+0.15.0 is a minor release after 0.14.2. It takes the field-feedback issues that the triage of #1863 to #1871 kept, and #1854 with #1864 merged into it. Each item is one PR. The release was planned as `0.15.0-rc.1` under `next`, field-tested read-only, and then as `0.15.0` under `latest`. Decision 24 changed that: after the rc.1 field test, this amendment, two fixes and a `0.15.0-rc.2` under `next` come first, and the rc.2 check passes before `0.15.0` under `latest`.
 
 - **W150, wait for a recorded hit (#1863).** A consent click can beat GTM's first `page_view`. A baseline then shows the timing as drift. A `wait` step can now wait for a hit.
 - **C150, expect rules on value classes (#1866).** A class change is only a baseline warning, so a product ID that turns into free text passes CI. A `must` rule can now name the class of a path.
@@ -15,6 +17,8 @@
 - **I150, identity export (#1871).** A downstream check needs the run's fake identity and IDs, found today by hand. A run can write them to an owner-only file.
 - **G150, a visitor's region (#1870).** A scenario tests only the region of the machine it runs on. A run can set a locale and a time zone, and a CLI-only proxy.
 - **S150, a silent server container (0.14.2 field test, #1879).** A server container run can answer every browser request and send no vendor call that Tagreeve decodes. Nothing said so, and the server-side `mustNot` rules passed on no evidence. S150 warns when that happens, and those rules read cannot evaluate.
+- **H150, the hit wait ends after its grace window (#1890, field test of 0.15.0-rc.1).** A hit that lands inside the grace window of a consent step counts after consent, so a fast consent click can fail a rule falsely. The wait now ends one grace window after its hit.
+- **V150, a phone number with a plus sign (#1891, field test of 0.15.0-rc.1).** An international number such as `+4512345678` classes as `numeric`, so a `phone` rule can never pass for it. It now classes as `phone`.
 
 ## Goals this release serves
 
@@ -67,6 +71,20 @@ Triaged 2026-12-22 from the tester's report on 0.14.2, which ran against one dev
 | A `<link rel="prefetch">` of a script in a hashed folder, type `other` (#1881) | 0.15.1 | E151 | Still flagged. Not seen on a real store. |
 | A twice-encoded value, an encoded config URL inside longer text, another hash beside it under another name, a prefetch of another file type | still reported | none | Kept reported by design. The E151 spec says which shapes stay flagged. |
 | Not tested: a logged-in customer, a checkout or a payment, a plain GTM setup without a shop platform | not triaged | none | Carried as flagged concerns and in the field test list below. |
+
+### Field test of 0.15.0-rc.1
+
+Triaged 2026-12-26 from the captain's field test of 0.15.0-rc.1, on real stores and a local page, and from the crew's field test of the hit wait (#1890). Each point has a row. The issues use fixture terms only.
+
+| Point of the report | Call | Entry | Why |
+| --- | --- | --- | --- |
+| Hit wait: a consent click that follows a fast banner loses a hit inside the grace window (#1890, crew field test) | 0.15.0 via rc.2 | H150 | On the fixture's `/plain/product`, a rule `page_view` before `consent` fails although the hit is sent. The wait returns at the first matching hit, inside the grace window. Reliability. |
+| 1. An international phone number is never classed `phone` (#1891) | 0.15.0 via rc.2 | V150 | `+4512345678` reads `numeric`, because the numeric pattern runs before the phone check. Present since classes shipped in 0.14.0-rc.1. A class change in a baseline is a warning, never drift. |
+| 2. A partly silent server container passes unnoticed | 0.16.0 | study, then a warning | A destination load that fails is not recorded, and the log categories are dropped on such a run. The cause is not proven and the study comes first. A new warning is a 0.16.0 change. Still open for the study: whether the browser's GTM diagnostic pings, answered 400, should count in `serverContainerRejected`. |
+| 3. A `[*]` path in `has`, `types` or `classes` reads only the items that hold the key | 0.15.1 docs, then 0.16.0 | D151, then the 0.16.0 plan | The docs say so in 0.15.1. The captain chose that every item must hold the path for types and classes, from 0.16.0. |
+| 4. A failed hit wait with `--json` prints nothing on stdout | 0.16.0 | 0.16.0 plan | A new output shape. A patch adds no output shape. Still open for the study: a suite cell reads `ERROR (exit 1)` and `suite.json` has no reason, so the JSON result must name the step. |
+| 5. The save warning for differing tuples gives no hint toward the hit wait | 0.15.1 | D151 | The hint is true only once H150 has shipped. |
+| 6. `docs/cli.md` describes an `evaluate` command that does not exist | 0.15.1 | D151 | Wording only. |
 
 ### Code facts
 
@@ -127,7 +145,7 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 13. **G150, region (captain's answer: locale, time zone and a CLI-only proxy).** `options.region` is a preset name or `{ locale, timezone }`. Presets live in a top-level `regions` key of the project config. `--region-proxy <region>=<ENV>` reads the proxy URL from an environment variable, on the command line only. A proxy in the project config or a scenario is refused, since the project config cannot widen a run and a proxy URL is a secret.
 14. **CHANGELOG and design.** No entry edits `CHANGELOG.md` or `docs/design.md`. Each PR body ends with `CHANGELOG: <one line>`. R150 writes the section and the design text.
 15. **Closing keywords.** W150 closes #1863, C150 #1866, X150 #1865, B150 #1854, O150 #1869, M150 #1867, I150 #1871 and G150 #1870. Each is on its own line. The plan PR has none.
-16. **Release.** `0.15.0-rc.1` under `next`, the field test, then `0.15.0` under `latest`. The plan PR points the current-plan line of `AGENTS.md` here.
+16. **Release (the rc.1 path; Decision 24 amends it).** `0.15.0-rc.1` under `next`, the field test, then `0.15.0` under `latest`. The plan PR points the current-plan line of `AGENTS.md` here. Decision 24 adds the rc.2 path: this amendment, both fixes, the `0.15.0-rc.2` candidate and its check come before `0.15.0`.
 17. **Silent container (captain's answer: 0.15.0 wave 2).** S150 is a check in `--json` that also flags server rules. It is in wave 2 beside O150 and waits for X150. Its round cap is 2, and it gets a careful review, as the captain chose. Exit codes stay as they are. The other answers were a printed warning in 0.15.1, and the full check in 0.15.1 with the patch rules waived. The chosen answer adds a result, a rule verdict and a record field in a minor release, which a patch plan does not allow. It gives up an unchanged 0.15.0 plan, and the rc.1 date does not move.
 18. **Hash-rule gaps (captain's answer: 0.15.1).** Newline-separated JSON, the other-type prefetch and the once-encoded config URL go to 0.15.1 as E151, with whatever the rc.1 field test finds. No store has sent these shapes, so nothing is lost by waiting. E151 is not in 0.15.0, so 0.15.0 has no entry that waits on X150 for it. It gets a careful review, as the captain chose. Its spec is copied whole below, under the 0.15.1 items.
 19. **Config URL encoded once (captain's answer: decode once).** A query value or one-line form value that is not a config URL as written is decoded once, and then the plain whole-value check applies. This reverses the choice of the #1853 fix, Decision 3 of `docs/plan-0.14.2.md`, which did no percent-decoding after its multi-layer decoding failed three reviews. E151 has a review cap of 2. If the decode-once part fails two reviews, it drops and the value stays reported. The newline-separated JSON and prefetch parts stay in the 0.15.1 plan.
@@ -137,28 +155,38 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 22. **Container log text (captain's answer: keep only fixed diagnostic categories and counts).** S150 keeps no free text from the container's log, in the record or in any printed output. The record holds fixed diagnostic categories, each with a count, which the builder defines in the code. The alternatives were keeping the last 20 lines of the tail, which keeps detail at the cost of privacy, and shipping the warning with no diagnostics. Scrubbing does not settle what unknown text may be persisted, so no log line is kept as text. S150-6 checks that fixture secrets and unrecognized free text reach neither the record nor the printed reports. This amends the copied S150 spec where it names the tail: its Touches, its Record paragraph, its messages sentence, S150-1, S150-2 and the field-test line. The rest of the card's text stands.
 23. **Candidate check (captain's answer: a local stand-in).** The installed candidate is checked with a loopback smoke test: a local stand-in server container, run with `--server-container`. The S150 result must be present and PASS in the normal case. A stub-mode run cannot show it, because `resolveNetwork` rejects `--server-container` in stub mode, so a stub run is not server-container evidence. The smoke test proves the packaged check, not a hosted container. The hosted field test stays read-only and in stub mode, as AGENTS.md says.
 
+24. **Field test of 0.15.0-rc.1: placement (captain's answer: 0.15.0, through a new 0.15.0-rc.2 with both fixes).** The hit-wait fix (#1890, H150) and the phone class (#1891, V150) ship in 0.15.0 through a new `0.15.0-rc.2` under `next`, before the release. The other answer was 0.15.1 for both fixes, which sets rule R150F aside for them. The rc.2 path adds four steps and four merges before the release, about one to two days. The captain chose it because the hit wait keeps its promise in its first release, and the class change lands in a minor release, not a patch. It gives up a quicker 0.15.0. Rule R150F still applies: a problem the field test finds is fixed first, in a new candidate. The rc.2 fixes are exempt from two original rules: Decision 14 for H150's one `docs/design.md` line, and the opt-in rule for V150's class change, which is the fix itself. Nothing else in those rules changes. The findings that are not in this choice keep the placement in the triage table.
+
 ## Order and waves
 
 ```mermaid
 flowchart LR
   T["v0.14.2 tagged"] --> P["Plan PR"]
-  P --> W1["Wave 1: W150, C150, X150, B150"]
-  W1 --> W2["Wave 2: O150, S150"]
-  W2 --> W3["Wave 3: M150, I150"]
-  W3 --> W4["Wave 4: G150"]
+  P --> W1["Wave 1: W150, C150, X150, B150 (in rc.1)"]
+  W1 --> W2["Wave 2: S150 (in rc.1), O150 (not in rc.1)"]
+  W2 --> W3["Wave 3: M150 (in rc.1), I150 (not in rc.1)"]
+  W3 --> W4["Wave 4: G150 (not in rc.1)"]
   W4 --> R["R150: release prep for 0.15.0-rc.1"]
   R --> FT["Field test"]
-  FT --> RF["R150F: release prep for 0.15.0"]
+  FT --> A["A150: this plan amendment"]
+  A --> H["H150 and V150: the two fixes"]
+  H --> C2["R150C2: release prep for 0.15.0-rc.2"]
+  C2 --> F2["FT150C2: check of the installed rc.2"]
+  F2 --> RF["R150F: release prep for 0.15.0"]
 ```
 
-Summary: 0.14.2 is tagged first. Then come the plan PR, four waves, the candidate, its field test and the final release.
+Summary: 0.14.2 is tagged first. Then come the plan PR, four waves, the candidate, its field test and the final release. The rc.1 candidate shipped W150, C150, X150, B150, M150 and S150. O150, I150 and G150 were not in it. The rc.2 path adds the two fixes, an rc.2 candidate and its fixture check before the final release.
 
 - **O150 waits for X150 and B150.** It shares `OPTION_KEYS` and `parseOptions` with X150, and the option table in `args.ts` with B150.
 - **S150 waits for X150 and for the plan amendment.** It edits the same `ResultNote` list and `NOTE_TEXT` table that X150 edits, so it starts from `main` after X150 merges. It runs beside O150 in wave 2, and adds no wave.
 - **M150 waits for W150, B150 and O150.** It shares `StepBody` and `parseStep` with W150, `baselineCommand` with B150, and the `Run` interface with O150.
 - **I150 waits for O150.** Both add to the option table in `args.ts`.
 - **G150 waits for O150, M150 and I150.** It shares `OPTION_KEYS`, the `Run` interface and the option table with them.
-- **R150 waits for every entry, S150 included.** The version bump releases `main` as it stands.
+- **H150 and V150 wait for this amendment.** Each starts from `main` after this plan PR merges. They touch different files, so they run in parallel, and neither waits for the other.
+- **R150C2 waits for H150 and V150.** The version bump releases `main` as it stands.
+- **FT150C2 waits for R150C2, for the `v0.15.0-rc.2` tag and for CI to publish the candidate.** `node scripts/check-npm-dist-tag.ts 0.15.0-rc.2` must exit 0 before the check runs.
+- **R150F waits for FT150C2.** The release is cut from the field-tested rc.2 line.
+- **R150 waited for the entries in rc.1 (rc.1 path, historical).** rc.1 shipped W150, C150, X150, B150, M150 and S150. O150, I150 and G150 were not in it, and 0.15.0 does not include them unless the maintainer decides otherwise. On the rc.2 path, R150C2 waits for H150 and V150, and R150F waits for FT150C2.
 
 ## Rules for every PR
 
@@ -334,11 +362,29 @@ Closes #1870
 
 Acceptance: G150-1 passes and fails on `main`, and G150-2 to G150-5 pass.
 
+### rc.2 fixes and check (field test of 0.15.0-rc.1)
+
+**H150 The hit wait ends after its grace window (#1890).** Touches: `waitForHit` in `packages/recorder/src/steps.ts`; the recorder only to read the run's grace window; the wait paragraph of `docs/cli.md`; the "Wait for a hit" line of `docs/design.md` (gated); `e2e/wait-hit.e2e.test.ts` with a new scenario; and `steps.test.ts`. Once a matching hit is found, the wait ends no earlier than that hit's request start plus the run's grace window plus 1 ms, on the recorder's clock. The grace window is the scenario's `graceWindow` or the 50 ms default, never a typed 50. If that time has passed, the wait ends at once. The limit still applies to finding the hit. No verdict, exit code or record field changes. The trial diff in the crew's field-test evidence is a start; it reads the option through a cast, which the build replaces. H150 edits the "Wait for a hit" line of `docs/design.md`, which Decision 14 bars for entries in the original wave. Decision 24 exempts that one line for this rc.2 fix; nothing else in `docs/design.md` changes for H150.
+
+Closes #1890
+
+Acceptance: on `fixtures/site` `/plain/product` in stub mode, a hit wait then consent: accept keeps `{ vendor: ga4, event: page_view, before: consent }` passing, with the page view more than 50 ms before the consent epoch. It fails on `main`. With `graceWindow: 200ms` the gap is more than 200 ms. A page whose banner answers at once, as in #1890, is the fixture case.
+
+**V150 Class an international phone number as `phone` (#1891).** Touches: `packages/expect/src/value-class.ts` and its tests; a push-rules test; a baseline test; and the push-shapes classes sentence of `docs/cli.md`. A string of `+` and 8 to 15 digits is `phone`, tested before `numeric`. `4512345678` stays numeric. The PR body names the baseline class warning for the changelog. V150 changes the class of `+` numbers on purpose. Decision 24 exempts it from the opt-in rule under Rules for every PR, since the class change is the fix; an older baseline warns of the change and never drifts.
+
+Closes #1891
+
+Acceptance: `+4512345678` and `+46701740620` are `phone`. `4512345678`, `+1234567` and a 16-digit `+` value are `numeric`. A `classes: phone` rule passes on a `+` phone push and fails on `main`. An older baseline warns of a class change, with no drift.
+
+**R150C2 Release prep for 0.15.0-rc.2.** Round cap 2. Written after H150 and V150 have merged. It runs `scripts/bump-version.sh 0.15.0-rc.2`. It writes the `## 0.15.0-rc.2` section of `CHANGELOG.md` from the PR lines. The section names the hit-wait fix and the phone class, says that an older baseline warns of a class change, and says that `npm i -g tagreeve@next` installs the candidate. Gated: the maintainer merges it, and CI publishes the candidate under `next`. Touches: the same files as R150, with the `## 0.15.0-rc.2` section in place of the rc.1 one.
+
+**FT150C2 Check the installed 0.15.0-rc.2 on the fixture.** Starts after R150C2 merges, the tag `^v0\.15\.0-rc\.2$` holds that work, and `node scripts/check-npm-dist-tag.ts 0.15.0-rc.2` exits 0. Fixture only, in `stub` mode, with no store visit. It checks: the published version, by a disposable global install from the npm dist-tag, whose `tagreeve --version` reads `0.15.0-rc.2`; the Git-tag install in `AGENTS.md`, `npm i -g --install-links github:alfhen/tagreeve#v0.15.0-rc.2`, whose `tagreeve --version` reads `0.15.0-rc.2`; ten runs of the hit wait then consent on `/plain/product`, the page of #1890 whose banner answers at once, where accept keeps `{ vendor: ga4, event: page_view, before: consent }` passing with the page view more than 50 ms before the consent epoch; a baseline saved by the rc.1 build that warns of the class change for a `+` value and shows no drift; and a `mutatePushes` step that sets a `+` phone under a `classes: { phone: phone }` rule, which passes. The results are recorded in fixture terms. ALFH-73 waits for this check in its recorded task dependency, and R150F waits for it too.
+
 ### Release
 
-**R150 Release prep for 0.15.0-rc.1.** Round cap 2. Written after every entry has merged. It runs `scripts/bump-version.sh 0.15.0-rc.1`. It writes the `## 0.15.0-rc.1` section of `CHANGELOG.md` from the PR lines. The section says that `npm i -g tagreeve@next` installs the candidate, and that a 0.14.2 record, baseline and config read as before. Gated: the maintainer merges it, and CI publishes the candidate. Touches: `package.json`, `README.md`, the version line of `docs/cli.md`, `docs/design.md` (each new feature, and the line that lists a visitor's region as not built), the `## 0.15.0-rc.1` section of `CHANGELOG.md`, a block in `scripts/changelog-markers.test.ts`, and `site/demo/` only if `pnpm docs:test` shows a change. The Public Suffix List step of `docs/release.md` (its section "Public Suffix List") applies: bump `tldts` to the newest version at least two weeks old in the root `package.json`, `packages/recorder/package.json` and `packages/expect/package.json`, and let `pnpm-lock.yaml` change with them, as R142 did.
+**R150 Release prep for 0.15.0-rc.1 (rc.1 path, historical: released).** Round cap 2. Written after the entries of the rc.1 candidate had merged: W150, C150, X150, B150, M150 and S150. O150, I150 and G150 were not in it. It runs `scripts/bump-version.sh 0.15.0-rc.1`. It writes the `## 0.15.0-rc.1` section of `CHANGELOG.md` from the PR lines. The section says that `npm i -g tagreeve@next` installs the candidate, and that a 0.14.2 record, baseline and config read as before. Gated: the maintainer merges it, and CI publishes the candidate. Touches: `package.json`, `README.md`, the version line of `docs/cli.md`, `docs/design.md` (each new feature, and the line that lists a visitor's region as not built), the `## 0.15.0-rc.1` section of `CHANGELOG.md`, a block in `scripts/changelog-markers.test.ts`, and `site/demo/` only if `pnpm docs:test` shows a change. The Public Suffix List step of `docs/release.md` (its section "Public Suffix List") applies: bump `tldts` to the newest version at least two weeks old in the root `package.json`, `packages/recorder/package.json` and `packages/expect/package.json`, and let `pnpm-lock.yaml` change with them, as R142 did.
 
-**R150F Release prep for 0.15.0.** Round cap 2. Written after the field test. The same steps for `0.15.0`, with a `Field test of 0.15.0-rc.1` block in fixture terms. A problem the field test finds is fixed first, in a new candidate when the fix changes code. The Public Suffix List step of `docs/release.md` applies again, with the same files as R150.
+**R150F Release prep for 0.15.0.** Round cap 2. Written after the field test. The same steps for `0.15.0`, with a `Field test of 0.15.0-rc.1` block in fixture terms. Its `## 0.15.0` changelog section lists what 0.15.0 ships: what rc.1 shipped, plus the hit-wait fix (#1890), the phone class (#1891) and the baseline class warning, which an older baseline shows for a value that changes class. It waits for FT150C2. A problem the field test finds is fixed first, in a new candidate when the fix changes code. For the rc.1 findings, Decision 24 applies this: both fixes go into `0.15.0-rc.2`, and FT150C2 must pass before this release is cut. The Public Suffix List step of `docs/release.md` applies again, with the same files as R150.
 
 
 ### 0.15.1 items
