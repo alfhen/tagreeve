@@ -162,10 +162,10 @@ Taken by the plan author. The maintainer may change any of them at the plan revi
 ```mermaid
 flowchart LR
   T["v0.14.2 tagged"] --> P["Plan PR"]
-  P --> W1["Wave 1: W150, C150, X150, B150"]
-  W1 --> W2["Wave 2: O150, S150"]
-  W2 --> W3["Wave 3: M150, I150"]
-  W3 --> W4["Wave 4: G150"]
+  P --> W1["Wave 1: W150, C150, X150, B150 (in rc.1)"]
+  W1 --> W2["Wave 2: S150 (in rc.1), O150 (not in rc.1)"]
+  W2 --> W3["Wave 3: M150 (in rc.1), I150 (not in rc.1)"]
+  W3 --> W4["Wave 4: G150 (not in rc.1)"]
   W4 --> R["R150: release prep for 0.15.0-rc.1"]
   R --> FT["Field test"]
   FT --> A["A150: this plan amendment"]
@@ -175,7 +175,7 @@ flowchart LR
   F2 --> RF["R150F: release prep for 0.15.0"]
 ```
 
-Summary: 0.14.2 is tagged first. Then come the plan PR, four waves, the candidate, its field test and the final release. The rc.2 path adds the two fixes, an rc.2 candidate and its fixture check before the final release.
+Summary: 0.14.2 is tagged first. Then come the plan PR, four waves, the candidate, its field test and the final release. The rc.1 candidate shipped W150, C150, X150, B150, M150 and S150. O150, I150 and G150 were not in it. The rc.2 path adds the two fixes, an rc.2 candidate and its fixture check before the final release.
 
 - **O150 waits for X150 and B150.** It shares `OPTION_KEYS` and `parseOptions` with X150, and the option table in `args.ts` with B150.
 - **S150 waits for X150 and for the plan amendment.** It edits the same `ResultNote` list and `NOTE_TEXT` table that X150 edits, so it starts from `main` after X150 merges. It runs beside O150 in wave 2, and adds no wave.
@@ -186,7 +186,7 @@ Summary: 0.14.2 is tagged first. Then come the plan PR, four waves, the candidat
 - **R150C2 waits for H150 and V150.** The version bump releases `main` as it stands.
 - **FT150C2 waits for R150C2, for the `v0.15.0-rc.2` tag and for CI to publish the candidate.** `node scripts/check-npm-dist-tag.ts 0.15.0-rc.2` must exit 0 before the check runs.
 - **R150F waits for FT150C2.** The release is cut from the field-tested rc.2 line.
-- **R150 waits for every entry, S150 included (rc.1 path, historical).** The version bump released `main` as it stood. On the rc.2 path, R150C2 waits for H150 and V150 instead, and R150F waits for FT150C2.
+- **R150 waited for the entries in rc.1 (rc.1 path, historical).** rc.1 shipped W150, C150, X150, B150, M150 and S150. O150, I150 and G150 were not in it, and 0.15.0 does not include them unless the maintainer decides otherwise. On the rc.2 path, R150C2 waits for H150 and V150, and R150F waits for FT150C2.
 
 ## Rules for every PR
 
@@ -378,13 +378,13 @@ Acceptance: `+4512345678` and `+46701740620` are `phone`. `4512345678`, `+123456
 
 **R150C2 Release prep for 0.15.0-rc.2.** Round cap 2. Written after H150 and V150 have merged. It runs `scripts/bump-version.sh 0.15.0-rc.2`. It writes the `## 0.15.0-rc.2` section of `CHANGELOG.md` from the PR lines. The section names the hit-wait fix and the phone class, says that an older baseline warns of a class change, and says that `npm i -g tagreeve@next` installs the candidate. Gated: the maintainer merges it, and CI publishes the candidate under `next`. Touches: the same files as R150, with the `## 0.15.0-rc.2` section in place of the rc.1 one.
 
-**FT150C2 Check the installed 0.15.0-rc.2 on the fixture.** Starts after R150C2 merges, the tag `^v0\.15\.0-rc\.2$` holds that work, and `node scripts/check-npm-dist-tag.ts 0.15.0-rc.2` exits 0. Fixture only, in `stub` mode, with no store visit. It checks: the published version, by a disposable global install from the npm dist-tag, whose `tagreeve --version` reads `0.15.0-rc.2`; ten runs of the hit wait then consent on `/plain/product`, the page of #1890 whose banner answers at once, where accept keeps `{ vendor: ga4, event: page_view, before: consent }` passing with the page view more than 50 ms before the consent epoch; a baseline saved by the rc.1 build that warns of the class change for a `+` value and shows no drift; and a `mutatePushes` step that sets a `+` phone under a `classes: { phone: phone }` rule, which passes. The results are recorded in fixture terms. ALFH-73 waits for this check, and R150F waits for it too.
+**FT150C2 Check the installed 0.15.0-rc.2 on the fixture.** Starts after R150C2 merges, the tag `^v0\.15\.0-rc\.2$` holds that work, and `node scripts/check-npm-dist-tag.ts 0.15.0-rc.2` exits 0. Fixture only, in `stub` mode, with no store visit. It checks: the published version, by a disposable global install from the npm dist-tag, whose `tagreeve --version` reads `0.15.0-rc.2`; the Git-tag install in `AGENTS.md`, `npm i -g --install-links github:alfhen/tagreeve#v0.15.0-rc.2`, whose `tagreeve --version` reads `0.15.0-rc.2`; ten runs of the hit wait then consent on `/plain/product`, the page of #1890 whose banner answers at once, where accept keeps `{ vendor: ga4, event: page_view, before: consent }` passing with the page view more than 50 ms before the consent epoch; a baseline saved by the rc.1 build that warns of the class change for a `+` value and shows no drift; and a `mutatePushes` step that sets a `+` phone under a `classes: { phone: phone }` rule, which passes. The results are recorded in fixture terms. ALFH-73 waits for this check in its recorded task dependency, and R150F waits for it too.
 
 ### Release
 
-**R150 Release prep for 0.15.0-rc.1 (rc.1 path, historical: released).** Round cap 2. Written after every entry had merged, as the rc.1 candidate was. It runs `scripts/bump-version.sh 0.15.0-rc.1`. It writes the `## 0.15.0-rc.1` section of `CHANGELOG.md` from the PR lines. The section says that `npm i -g tagreeve@next` installs the candidate, and that a 0.14.2 record, baseline and config read as before. Gated: the maintainer merges it, and CI publishes the candidate. Touches: `package.json`, `README.md`, the version line of `docs/cli.md`, `docs/design.md` (each new feature, and the line that lists a visitor's region as not built), the `## 0.15.0-rc.1` section of `CHANGELOG.md`, a block in `scripts/changelog-markers.test.ts`, and `site/demo/` only if `pnpm docs:test` shows a change. The Public Suffix List step of `docs/release.md` (its section "Public Suffix List") applies: bump `tldts` to the newest version at least two weeks old in the root `package.json`, `packages/recorder/package.json` and `packages/expect/package.json`, and let `pnpm-lock.yaml` change with them, as R142 did.
+**R150 Release prep for 0.15.0-rc.1 (rc.1 path, historical: released).** Round cap 2. Written after the entries of the rc.1 candidate had merged: W150, C150, X150, B150, M150 and S150. O150, I150 and G150 were not in it. It runs `scripts/bump-version.sh 0.15.0-rc.1`. It writes the `## 0.15.0-rc.1` section of `CHANGELOG.md` from the PR lines. The section says that `npm i -g tagreeve@next` installs the candidate, and that a 0.14.2 record, baseline and config read as before. Gated: the maintainer merges it, and CI publishes the candidate. Touches: `package.json`, `README.md`, the version line of `docs/cli.md`, `docs/design.md` (each new feature, and the line that lists a visitor's region as not built), the `## 0.15.0-rc.1` section of `CHANGELOG.md`, a block in `scripts/changelog-markers.test.ts`, and `site/demo/` only if `pnpm docs:test` shows a change. The Public Suffix List step of `docs/release.md` (its section "Public Suffix List") applies: bump `tldts` to the newest version at least two weeks old in the root `package.json`, `packages/recorder/package.json` and `packages/expect/package.json`, and let `pnpm-lock.yaml` change with them, as R142 did.
 
-**R150F Release prep for 0.15.0.** Round cap 2. Written after the field test. The same steps for `0.15.0`, with a `Field test of 0.15.0-rc.1` block in fixture terms. Its `## 0.15.0` changelog section names the hit-wait fix (#1890), the phone class (#1891) and the baseline class warning, which an older baseline shows for a value that changes class. It waits for FT150C2. A problem the field test finds is fixed first, in a new candidate when the fix changes code. For the rc.1 findings, Decision 24 applies this: both fixes go into `0.15.0-rc.2`, and FT150C2 must pass before this release is cut. The Public Suffix List step of `docs/release.md` applies again, with the same files as R150.
+**R150F Release prep for 0.15.0.** Round cap 2. Written after the field test. The same steps for `0.15.0`, with a `Field test of 0.15.0-rc.1` block in fixture terms. Its `## 0.15.0` changelog section lists what 0.15.0 ships: what rc.1 shipped, plus the hit-wait fix (#1890), the phone class (#1891) and the baseline class warning, which an older baseline shows for a value that changes class. It waits for FT150C2. A problem the field test finds is fixed first, in a new candidate when the fix changes code. For the rc.1 findings, Decision 24 applies this: both fixes go into `0.15.0-rc.2`, and FT150C2 must pass before this release is cut. The Public Suffix List step of `docs/release.md` applies again, with the same files as R150.
 
 
 ### 0.15.1 items
