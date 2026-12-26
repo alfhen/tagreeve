@@ -2,7 +2,7 @@
 
 ## 0.15.0-rc.1
 
-`npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.14.2. 0.15.0-rc.1 is a minor release after 0.14.2. It adds a wait for a recorded browser hit, rules on value classes, scoped exceptions for `possibleRealData`, baselines saved from several records, a step that changes `dataLayer` pushes and a warning for a server container that sends no vendor call that Tagreeve decodes. The record stays at schema version 5, and its new fields are optional. `baselineSchemaVersion` and `configSchemaVersion` stay at 1. A 0.14.2 record, baseline and config read as before. To upgrade from 0.14.2, read the next sections.
+`npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.14.2. 0.15.0-rc.1 is a minor release after 0.14.2. It adds a wait for a recorded browser hit, rules on value classes, scoped exceptions for `possibleRealData`, baselines saved from several records, a step that changes `dataLayer` pushes and a warning for a server container that answers browser requests and sends no vendor call that Tagreeve decodes, under the conditions in the New section. The record stays at schema version 5, and its new fields are optional. `baselineSchemaVersion` and `configSchemaVersion` stay at 1. A 0.14.2 record, baseline and config read as before. To upgrade from 0.14.2, read the next sections.
 
 ### New in 0.15.0-rc.1
 
