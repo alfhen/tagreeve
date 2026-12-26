@@ -25,7 +25,7 @@ A scenario is a short YAML file. It lists what the visitor does and what you exp
 
 Tagreeve reads each tracking request and turns it into a hit. A hit has the vendor, the event and the consent values the request carries. An event is the action the site reports, such as `page_view`. Consent values are the consent signals that a Google hit carries in its own parameters. Tagreeve decodes hits for GA4 (Google Analytics 4), Google Ads, Meta, Pinterest and `sgtm`. An `sgtm` hit goes to a server-side Google Tag Manager container, for example one hosted by Stape. It also recognises a short list of other trackers.
 
-A page also pushes events to its `dataLayer`. A `dataLayer` rule checks those pushes by event name, key paths and types, never by value. `must` with `has` needs a push that holds every listed path, for example `{ dataLayer: { event: purchase, has: [ecommerce.transaction_id] } }`. `mustNot` fails when a push of that event in scope holds a listed path, or, with no `has`, when there is any such push. It takes `before`, `in`, `after` and `from` like a cookie rule. See [Rules on dataLayer pushes](../cli.md#rules-on-datalayer-pushes).
+A page also pushes events to its `dataLayer`. A `dataLayer` rule checks those pushes by event name, key paths and types, never by value. `must` with `has` needs a push that holds every listed path, for example `{ dataLayer: { event: purchase, has: [ecommerce.transaction_id] } }`. `mustNot` fails when a push of that event in scope holds a listed path, or, with no `has`, when there is any such push. It takes `before`, `in`, `after` and `from` like a cookie rule. A `must` can also name the value classes a path may hold with `classes`. It reads a class, never a value. See [Rules on dataLayer pushes](../cli.md#rules-on-datalayer-pushes).
 
 ## Consent states
 
@@ -50,7 +50,7 @@ Tracking also needs the same visitor ID in every part of the site. Google Analyt
 
 With `--server-container`, the local container can answer most browser requests with an error while the run still looks fine. Tagreeve warns when more than half of the requests to the container, and at least 2, were rejected. The warning gives counts and status codes only. See [serverContainerRejected](../cli.md#servercontainerrejected).
 
-The local container can also answer every request and send no vendor call that Tagreeve decodes. Tagreeve then warns with counts, and a server-side `mustNot` that passed reads cannot evaluate, because it passed on no evidence. See [serverContainerSilent](../cli.md#servercontainersilent).
+The local container can also run without error, answer every request and send no vendor call that Tagreeve decodes. Tagreeve then warns with counts, and a `mustNot` that passed reads cannot evaluate, because it passed on no evidence, unless the rule has a note of its own, is `sentBy: browser`, or is a `tag`, `dataLayer` or `cookie` rule. See [serverContainerSilent](../cli.md#servercontainersilent).
 
 With `canaries: true`, Tagreeve puts fake click IDs on the start URL. It then searches the requests to other hosts for them and for the run's fake email and phone, in several encodings. The `identifierRoute` check fails the run when a planted value reaches such a host while the visitor's consent forbids it. A value found only in the page URL gives a warning. A pass says only that nothing was found in the searched forms and parts: headers, including Referer and Cookie, are not searched, and the message counts the requests it skipped.
 

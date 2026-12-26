@@ -135,6 +135,32 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.15.0-rc.1', () => {
+    const candidate = sectionOf('0.15.0-rc.1');
+    const partOf = (heading: string) => sectionPart(candidate, heading);
+
+    it('has the candidate section above 0.14.2 with the @next install line', () => {
+      expect(candidate).not.toBe('');
+      expect(text.indexOf('## 0.15.0-rc.1\n')).toBeLessThan(text.indexOf('## 0.14.2\n'));
+      expect(candidate).toContain('`npm i -g tagreeve@next` installs this release candidate');
+    });
+
+    it('has the three parts in order', () => {
+      const headings = [...candidate.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual(['New in 0.15.0-rc.1', 'Changed in 0.15.0-rc.1', 'Upgrading from 0.14.2']);
+    });
+
+    it('names the six shipped entries by their issue numbers in New', () => {
+      for (const issue of ['#1863', '#1866', '#1865', '#1854', '#1867', '#1879']) {
+        expect(partOf('New in 0.15.0-rc.1')).toContain(issue);
+      }
+    });
+
+    it('does not describe the three entries left out of 0.15.0', () => {
+      expect(candidate).not.toMatch(/read-only|identity export|region/i);
+    });
+  });
+
   describe('0.14.2', () => {
     const release = sectionOf('0.14.2');
     const partOf = (heading: string) => sectionPart(release, heading);

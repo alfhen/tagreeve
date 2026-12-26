@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.15.0-rc.1
+
+`npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.14.2. 0.15.0-rc.1 is a minor release after 0.14.2. It adds a wait for a recorded browser hit, rules on value classes, scoped exceptions for `possibleRealData`, baselines saved from several records, a step that changes `dataLayer` pushes and a warning for a server container that sends no vendor call that Tagreeve decodes. The record stays at schema version 5, and its new fields are optional. `baselineSchemaVersion` and `configSchemaVersion` stay at 1. A 0.14.2 record, baseline and config read as before. To upgrade from 0.14.2, read the next sections.
+
+### New in 0.15.0-rc.1
+
+- **Wait for a hit (#1863).** A `wait` step can wait for a recorded browser hit: `wait: { hit: { vendor, event?, host? }, timeout? }`. It counts hits whose request started at or after the start of the step before it. On timeout the step fails, naming the hit and the limit, and the run exits 1. Every other `wait` failure still exits 2. A call sent by a server container is decoded at close, so this wait does not see it.
+- **Rules on value classes (#1866).** A `dataLayer` `must` rule takes `classes: { <path>: <class or list> }`. Every selected push must hold the path, and each string leaf there must have a listed class. A class change that turns a value into free text now fails the rule. Messages name the path, the class and the push count, never a value.
+- **Scoped exceptions for `possibleRealData` (#1865).** A scenario or the project config takes `exceptions: [{ check, host, path?, reason, until }]`. An exception waives the `possibleRealData` finding for one host and an optional path glob, with a reason and an `until` date at most 366 days ahead. A matched finding leaves the check and is reported as one WARN result per exception, with its reason and count. After its `until` date the exception stops applying, and the run prints a warning naming it. `--json` lists each exception with its source and match count.
+- **Baselines from several records (#1854).** `baseline save --with <run.jsonl>` is repeatable, for records of one scenario, store, variant and consent cell. A key missing from any of them is saved as optional. On compare, a missing optional key is a note, not drift, but a key the run adds is still drift.
+- **`mutatePushes` step (#1867).** A scenario step changes matching `dataLayer` pushes inside the test browser, before GTM sees them: `event`, `rename`, `drop` and `set`. It works in `stub` mode only, from that step to the end of the run. A run whose step changed no push warns, which makes the mutation check inconclusive, and `baseline save` refuses its record.
+- **Silent server container (#1879).** A server container run now warns with `serverContainerSilent` when the container runs without error, answers at least one browser request with a status below 400, did not reject most of the requests, and sends no vendor call that Tagreeve decodes. A `mustNot` rule that passed then reads cannot evaluate (WARN) when it has no note of its own, is not `sentBy: browser`, and is not a `tag`, `dataLayer` or `cookie` rule. When the run is silent and the container logged lines, the record keeps fixed diagnostic categories with their counts, never log text.
+
+### Changed in 0.15.0-rc.1
+
+- A `mustNot` rule that passed on a silent server container, under the conditions in the New section, now reads cannot evaluate (WARN), so it no longer passes on no evidence. A `must` rule keeps its verdict. Exit codes are unchanged unless a check is set to fail.
+
+### Upgrading from 0.14.2
+
+No configuration change. A run with none of the new options, steps, keys or flags behaves as it did on 0.14.2, except for the silent server container verdict above. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade: the server image is tagged with the version, so the 0.14.2 image does not serve this release. On amd64 the command builds nothing.
+
 ## 0.14.2
 
 `npm i -g tagreeve` installs this release. 0.14.2 is a patch release after 0.14.1. It fixes two false alarms of `possibleRealData`: a build hash in the config URL of Meta's library in a site's own telemetry (#1853), and a build hash in the folder name of a script, stylesheet or font load (#1872). It has no new command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, `suiteSchemaVersion` at 3, and baselines stay at `baselineSchemaVersion: 1`. To upgrade from 0.14.1, read the next sections.
