@@ -870,6 +870,28 @@ describe('wait: { hit }', () => {
   const hit = (body: string) => `start: /\nsteps:\n  - wait: { hit: ${body}, timeout: 300ms }\n`;
   const afterClick = (body: string) => `start: /\nsteps:\n  - click: "#go"\n  - wait: { hit: ${body}, timeout: 300ms }\n`;
 
+  test('H150: a matching hit holds the next step for the recorded grace window', async () => {
+    const requestStart = Date.now();
+    const starts: number[] = [];
+    const recorder = {
+      site: 'http://localhost',
+      graceWindowMs: 200,
+      setIdentity: () => undefined,
+      beginStep: () => {
+        const startedAt = Date.now();
+        starts.push(startedAt);
+        return { startedAt };
+      },
+      endStep: () => undefined,
+      checkpoint: () => Promise.resolve(),
+      context: { pages: () => [{ goto: () => Promise.resolve(), url: () => 'http://localhost/', locator: () => ({ first: () => ({ click: () => Promise.resolve() }) }) }] },
+      browserHitsSince: () => [{ hit: { t: requestStart, vendor: 'ga4', event: 'page_view' }, url: ga }],
+      wait: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+    };
+    await playScenario(recorder as never, parseScenario('start: /\nsteps:\n  - wait: { hit: { vendor: ga4, event: page_view }, timeout: 100ms }\n  - click: "#go"\n'), { seed: 1, actionTimeoutMs: 300 });
+    expect(starts[2]! - requestStart).toBeGreaterThan(200);
+  });
+
   test('a hit from before the previous step began does not end the wait, and a timeout is marked and names the hit', async () => {
     const early = '{ vendor: ga4, event: page_view }';
     await expect(play(hit(early))).resolves.toBeDefined();
