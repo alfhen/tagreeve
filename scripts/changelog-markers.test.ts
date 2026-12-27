@@ -161,6 +161,58 @@ describe('CHANGELOG.md', () => {
     });
   });
 
+  describe('0.15.0', () => {
+    const release = sectionOf('0.15.0');
+    const partOf = (heading: string) => sectionPart(release, heading);
+
+    it('has the 0.15.0 section above 0.15.0-rc.2 with the final install line', () => {
+      expect(release).not.toBe('');
+      expect(text.indexOf('## 0.15.0\n')).toBeLessThan(text.indexOf('## 0.15.0-rc.2\n'));
+      expect(release).toContain('`npm i -g tagreeve` installs this release.');
+    });
+
+    it('has the six parts in order', () => {
+      const headings = [...release.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual([
+        'New in 0.15.0',
+        'Changed in 0.15.0',
+        'Fixes',
+        'Field test of 0.15.0-rc.1',
+        'Upgrading from 0.14.2',
+        'Known in 0.15.0',
+      ]);
+    });
+
+    it('names the two rc.2 fixes by their issue numbers in Fixes', () => {
+      expect(partOf('Fixes')).toContain('#1890');
+      expect(partOf('Fixes')).toContain('#1891');
+    });
+
+    it('names the six shipped entries by their issue numbers in New', () => {
+      for (const issue of ['#1863', '#1866', '#1865', '#1854', '#1867', '#1879']) {
+        expect(partOf('New in 0.15.0')).toContain(issue);
+      }
+    });
+
+    it('names the plain GTM setup in the Not tested bullet of the field test part', () => {
+      const notTested = partOf('Field test of 0.15.0-rc.1').split('\n').find((line) => line.startsWith('- **Not tested:**'));
+      expect(notTested).toContain('a plain GTM setup');
+    });
+
+    it('does not describe the three entries left out of 0.15.0', () => {
+      expect(release).not.toMatch(/read-only|identity export|region/i);
+    });
+
+    it('says a baseline from before the fix warns of the class change and never drifts', () => {
+      expect(partOf('Upgrading from 0.14.2')).toContain('warn of a class change');
+      expect(partOf('Upgrading from 0.14.2')).toContain('never drift');
+    });
+
+    it('has a package version of at least 0.15.0', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.15.0')!))).toBe(false);
+    });
+  });
+
   describe('0.15.0-rc.2', () => {
     const candidate = sectionOf('0.15.0-rc.2');
     const partOf = (heading: string) => sectionPart(candidate, heading);
