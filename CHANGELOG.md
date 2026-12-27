@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.15.0
+
+`npm i -g tagreeve` installs this release. 0.15.0 is a minor release after 0.14.2. It is 0.15.0-rc.2, which carries the two fixes of the 0.15.0-rc.1 field test, and it adds a wait for a recorded browser hit, rules on value classes, scoped exceptions for `possibleRealData`, baselines saved from several records, a step that changes `dataLayer` pushes and a warning for a server container that answers browser requests and sends no vendor call that Tagreeve decodes. The record stays at schema version 5, and its new fields are optional. `baselineSchemaVersion` and `configSchemaVersion` stay at 1. A 0.14.2 record, baseline and config read as before, with the one warning under Upgrading. To upgrade from 0.14.2, read the next sections.
+
+### New in 0.15.0
+
+- **Wait for a hit (#1863).** A `wait` step can wait for a recorded browser hit: `wait: { hit: { vendor, event?, host? }, timeout? }`. It counts hits whose request started at or after the start of the step before it. On timeout the step fails, naming the hit and the limit, and the run exits 1. Every other `wait` failure still exits 2. A call sent by a server container is decoded at close, so this wait does not see it.
+- **Rules on value classes (#1866).** A `dataLayer` `must` rule takes `classes: { <path>: <class or list> }`. Every selected push must hold the path, and each string leaf there must have a listed class. So a value that turns into free text fails the rule unless `text` is listed. Messages name the path, the class and the push count, never a value.
+- **Scoped exceptions for `possibleRealData` (#1865).** A scenario or the project config takes `exceptions: [{ check, host, path?, reason, until }]`. An exception waives the `possibleRealData` finding for one host and an optional path glob, with a reason and an `until` date at most 366 days ahead. A matched finding leaves the check and is reported as one WARN result per exception, with its reason and count. After its `until` date the exception stops applying, and the run prints a warning naming it. `--json` lists each exception with its source and match count.
+- **Baselines from several records (#1854).** `baseline save --with <run.jsonl>` is repeatable, for records of one scenario, store, variant and consent cell. A key missing from any of them is saved as optional. On compare, a missing optional key is a note, not drift, but a key the run adds is still drift.
+- **`mutatePushes` step (#1867).** A scenario step changes matching `dataLayer` pushes inside the test browser, before GTM sees them: `event`, `rename`, `drop` and `set`. It works in `stub` mode only, from that step to the end of the run. A run whose step changed no push warns, which makes the mutation check inconclusive. `baseline save` refuses every record from a run with a `mutatePushes` step, including one that changed no push.
+- **Silent server container (#1879).** A server container run now warns with `serverContainerSilent` when the container runs without error, answers at least one browser request with a status below 400, did not reject most of the requests, and sends no vendor call that Tagreeve decodes. A `mustNot` rule that passed then reads cannot evaluate (WARN) when it has no note of its own, is not `sentBy: browser`, and is not a `tag`, `dataLayer` or `cookie` rule. When the run is silent and the container logged lines, the record keeps fixed diagnostic categories with their counts, never log text.
+
+### Changed in 0.15.0
+
+- A `mustNot` rule that passed on a silent server container, under the conditions in the New section, now reads cannot evaluate (WARN), so it no longer passes on no evidence. A `must` rule keeps its verdict. Exit codes are unchanged unless a check is set to fail.
+
+### Fixes
+
+- **Hit wait ends after its grace window (#1890).** A `wait` step for a recorded hit now ends one grace window after the matching hit, not at the hit itself. A consent step right after it keeps the hit before consent, so a fast consent click no longer fails a rule such as `page_view` before `consent`. The limit still applies to finding the hit.
+- **International phone numbers class as `phone` (#1891).** A string of a plus sign and 8 to 15 digits, such as `+4512345678`, now has the class `phone`, so `classes: { phone: phone }` can pass for it. It used to read `numeric`. A bare digit run such as `4512345678` stays `numeric`.
+
+### Field test of 0.15.0-rc.1
+
+The field test ran 0.15.0-rc.1 on two real stores in `stub` mode, as a visitor with the consent banner accepted, with one product page and no cart, form, log-in, checkout or payment. It ran the same scenarios on 0.14.2 the same day. The server container check did not run on the stores: it ran against a local stand-in container. The findings below name the fixture's `/plain/product` page where a fixture reproduces one.
+
+- **No regression.** Both stores gave the same rule results on 0.15.0-rc.1 and 0.14.2: 15 results on each store. The package installed through `next` and through the Git tag was the same build.
+- **Hit wait (#1863).** On both stores the GA4 page view was recorded before consent in 20 of 20 runs, and the wait ended in 1.85 to 2.06 s. The smallest gap between the page view and the consent click was 87 ms.
+- **Hit wait and a fast consent click (#1890).** On the fixture, a hit wait followed at once by `consent: accept` misclassified a recorded hit: the browser had sent the page view before consent, but the consent epoch began 15 to 32 ms after it, so the rule `page_view` before `consent` counted the hit after consent and failed. 5 of 5 runs failed. Fixed in 0.15.0-rc.2: 10 of 10 runs passed, with 53 to 55 ms between the page view and the consent epoch.
+- **Value classes (#1866).** A `classes` rule (an item ID `numeric`, a currency code `currency code`) passed in 20 of 20 unchanged runs.
+- **Exceptions (#1865).** On the fixture, one exception took 5 `possibleRealData` findings into one WARN result. An expired exception printed its warning once in each of 22 runs.
+- **Baselines from several records (#1854).** A baseline saved from three records passed 13 of 14 later runs. The one drift was a key that none of the three records had, which is drift by design.
+- **`mutatePushes` (#1867).** A run with a `mutatePushes` step drifted from the saved baseline with 4 keys removed, and exited 1 on both stores.
+- **Silent server container (#1879).** With a local stand-in container, `serverContainerSilent` passed with 15 calls. A silent stand-in warned with counts only, and one destination passed with 5 calls.
+- **Phone numbers (#1891).** A plus-sign phone value read `numeric`, never `phone`. Fixed in 0.15.0-rc.2: the rule `classes: { phone: phone }` passed, and a baseline saved from 0.15.0-rc.1 warned of the class change without drift.
+- **Not tested:** a plain GTM setup on a real store, since the only plain GTM case is the fixture's, and checkout, payment, log-in and live network mode.
+
+### Upgrading from 0.14.2
+
+No configuration change. A run with none of the new options, steps, keys or flags behaves as it did on 0.14.2, with two exceptions for a server-container run. First, a healthy server-container run gains a `serverContainerSilent` result, which passes when the container sends a vendor call that Tagreeve decodes. Second, a silent container's `mustNot` rule that passed now reads WARN, as described above. The record and baseline files keep their format and read as before. A baseline saved before this release may warn of a class change for a plus-sign phone value. That is a warning, never drift. To clear it, save a new baseline from a fresh 0.15.0 run. The Public Suffix List data in `tldts` moves from 7.6.6 to 7.6.8, the newest version at least two weeks old at this release. No code changes. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade: the server image is tagged with the version, so the 0.14.2 image does not serve this release. On amd64 the command builds nothing.
+
+### Known in 0.15.0
+
+- A server container that fails to load one destination can pass `serverContainerSilent` with no warning. The cause is not proven, and it is not fixed in 0.15.0.
+- A `[*]` path in `has`, `types` or `classes` reads only the items that hold the key. The docs say so in 0.15.1, and every item must hold the path for `types` and `classes` from 0.16.0.
+- `--json` on a failed hit wait prints nothing on stdout. A suite cell reads `ERROR (exit 1)`, and `suite.json` does not name the step. Not fixed in 0.15.0.
+- `docs/cli.md` describes an `evaluate` command that does not exist. Corrected in 0.15.1.
+
 ## 0.15.0-rc.2
 
 `npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.14.2. 0.15.0-rc.2 is 0.15.0-rc.1 plus two fixes from its field test. It changes no command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, and `baselineSchemaVersion` and `configSchemaVersion` stay at 1.
