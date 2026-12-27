@@ -39,6 +39,7 @@ import {
 import { HANDOFF_DONE_BINDING, HANDOFF_STATE_BINDING, HandoffGate, handoffOverlayScript, type HandoffState } from './handoff-overlay.ts';
 import { buildEpochs, consentModeChanges, installConsent, type BannerEvent, type BannerResult, type ConsentDriver, type ConsentOptions } from '@tagreeve/consent';
 import { decodeRequest, isCollectionEndpoint, trackerList, type TrackerEntry } from '@tagreeve/decoders';
+import { DEFAULT_GRACE_MS } from '@tagreeve/expect';
 import {
   chromium,
   request as playwrightRequest,
@@ -1055,6 +1056,10 @@ export class Recorder {
   setIdentity(identity: Identity): void {
     this.run.identity = { ...identity };
     this.run.identitySeed = identity.seed;
+  }
+
+  get graceWindowMs(): number {
+    return this.run.graceWindowMs ?? DEFAULT_GRACE_MS;
   }
 
   /**

@@ -1,0 +1,8 @@
+start: /plain/product
+steps:
+  - wait: { hit: { vendor: ga4, event: page_view } }
+  - consent: accept
+expect:
+  must:
+    - { vendor: ga4, event: page_view, before: consent }
+options: { seed: 1, graceWindow: 200ms, allowUnknownDestination: true }

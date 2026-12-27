@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline/promises';
-import { createIdentity, fillVars, hasCountryFormat, type Hit, type Identity, type Request, type Step as StepRecord } from '@tagreeve/core';
+import { createIdentity, fillVars, hasCountryFormat, nodeNow, type Hit, type Identity, type Request, type Step as StepRecord } from '@tagreeve/core';
 import { OTHER_NAME, isValueSegment } from '@tagreeve/decoders';
 import { IDENTITY_FIELDS, compilePushMutation, SECRET_FIELD, type HitWait, type IdentityField, type Locator, type Scenario, type Step, type UrlMatcher } from '@tagreeve/expect';
 import type { Frame, JSHandle, Locator as PlaywrightLocator, Page } from 'playwright';
@@ -437,7 +437,17 @@ function describeHitWait(wait: HitWait): string {
 
 async function waitForHit(recorder: Recorder, wait: HitWait, since: number, timeout: number): Promise<void> {
   const deadline = Date.now() + timeout;
-  while (!recorder.browserHitsSince(since).some(({ hit, url }) => hitWaitMatches(wait, hit, url))) {
+  for (;;) {
+    const match = recorder.browserHitsSince(since).find(({ hit, url }) => hitWaitMatches(wait, hit, url));
+    if (match) {
+      const until = match.hit.t + recorder.graceWindowMs + 1;
+      let remaining = until - nodeNow();
+      while (remaining > 0) {
+        await recorder.wait(remaining);
+        remaining = until - nodeNow();
+      }
+      return;
+    }
     if (Date.now() >= deadline) throw new HitWaitTimeout(`no hit ${describeHitWait(wait)} within ${formatDuration(timeout)}`);
     await recorder.wait(100);
   }
