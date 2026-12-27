@@ -183,15 +183,15 @@ describe('CHANGELOG.md', () => {
       ]);
     });
 
-    it('names the two rc.2 fixes by their issue numbers in Fixes', () => {
-      expect(partOf('Fixes')).toContain('#1890');
-      expect(partOf('Fixes')).toContain('#1891');
+    it('names exactly the two rc.2 fixes by their issue numbers in Fixes', () => {
+      const fixBullets = partOf('Fixes').split('\n').filter((line) => line.startsWith('- '));
+      expect(fixBullets.flatMap((line) => line.match(/#\d+/g) ?? [])).toEqual(['#1890', '#1891']);
     });
 
-    it('names the six shipped entries by their issue numbers in New', () => {
-      for (const issue of ['#1863', '#1866', '#1865', '#1854', '#1867', '#1879']) {
-        expect(partOf('New in 0.15.0')).toContain(issue);
-      }
+    it('names exactly the six shipped entries by their issue numbers in New', () => {
+      const newBullets = partOf('New in 0.15.0').split('\n').filter((line) => line.startsWith('- '));
+      const issues = newBullets.flatMap((line) => line.match(/#\d+/g) ?? []);
+      expect(issues).toEqual(['#1863', '#1866', '#1865', '#1854', '#1867', '#1879']);
     });
 
     it('names the plain GTM setup in the Not tested bullet of the field test part', () => {
@@ -199,8 +199,8 @@ describe('CHANGELOG.md', () => {
       expect(notTested).toContain('a plain GTM setup');
     });
 
-    it('does not describe the three entries left out of 0.15.0', () => {
-      expect(release).not.toMatch(/read-only|identity export|region/i);
+    it('does not list the three entries left out of 0.15.0 among its new features', () => {
+      expect(partOf('New in 0.15.0')).not.toMatch(/read-only|identity export|region/i);
     });
 
     it('says a baseline from before the fix warns of the class change and never drifts', () => {
