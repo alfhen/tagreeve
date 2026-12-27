@@ -142,6 +142,13 @@ describe('classes', () => {
   const classes = (map: Record<string, string[]>) => rule('must', { event: 'purchase', classes: map });
   const itemId = 'ecommerce.items[*].item_id';
 
+  test('V150 accepts an international phone number in a phone class rule', () => {
+    const phone = push([{ event: 'purchase', contact: { phone: '+4512345678' } }]);
+    const result = evaluatePushRule(classes({ 'contact.phone': ['phone'] }), everywhere([phone]));
+    expect(result.pass).toBe(true);
+    expect(result.evidence).toEqual([phone.id]);
+  });
+
   test('holds when every string leaf has a listed class', () => {
     expect(evaluatePushRule(classes({ [itemId]: ['gid variant'] }), everywhere([gid])).pass).toBe(true);
   });

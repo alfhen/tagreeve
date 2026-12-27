@@ -15,6 +15,7 @@ export function valueClass(value: string): ValueClass {
   if (/^https?:\/\//i.test(value)) return 'url';
   if (/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/.test(value)) return 'date';
   if (/^[A-Z]{3}$/.test(value)) return 'currency code';
+  if (/^\+\d{8,15}$/.test(value)) return 'phone';
   if (/^[+-]?\d+(?:\.\d+)?$/.test(value)) return 'numeric';
   if (kinds.has('phone')) return 'phone';
   return 'text';
