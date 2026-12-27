@@ -10,9 +10,9 @@ From `docs/goals.md`. Each entry was checked against it before this plan was wri
 
 - **Express expected behaviour as data, and report pass or fail with evidence.** E151 narrows which values a `possibleRealData` finding reports. Its decode-once rule (Decision 19 of `docs/plan-0.15.0.md`) reads a config URL encoded once as the URL it is, and nothing else.
 - **Make it easy to change a GTM config reliably.** D151 makes the docs and the save warning say how a `[*]` path reads, what `evaluate` is not, and how a hit wait keeps a consent tuple stable. Each is a fact a person changing a config needs.
-- **Be safe by default.** E151 keeps flagging every value that is not a whole config URL in a body, a query or a form. D151 changes no verdict.
+- **Be safe by default.** E151 narrows the exemption only to a whole config URL: as written, or encoded once in a query or form value, or as a line of a JSON body. Everything else stays flagged, including a value encoded twice, a config URL inside longer text, another hash beside it under another name, and a prefetch of another file type. D151 changes no verdict.
 - **Keep the core platform-neutral.** No entry names a platform.
-- **Each release tests at least one plain GTM setup besides any platform-specific one.** R151 keeps the not-tested list of the rc.1 field test, which names the checkout, the login and the live network as not tested.
+- **Each release tests at least one plain GTM setup besides any platform-specific one.** The plain GTM setup is covered by the plain-GTM journey, `e2e/plain-gtm.e2e.test.ts`, which CI's e2e job runs. The field test's not-tested list (checkout, login, live network mode, Linux and Windows) names what the field test did not cover; it is not coverage.
 
 No entry widens the product or touches a non-goal. Checked against the non-goals of `docs/goals.md`: none of the three entries adds a production monitor, a schema registry, a trigger explanation or a change to GTM containers.
 
@@ -24,11 +24,11 @@ Each point of the 0.15.0-rc.1 field test was checked against the tag `v0.15.0` a
 | --- | --- | --- | --- |
 | Hit wait: a consent click after a fast banner loses a hit inside the grace window (#1890) | 0.15.0 via rc.2, shipped | none | H150 is in `v0.15.0`. `waitForHit` ends at the hit's time plus the grace window plus 1 ms. #1890 is closed. |
 | 1. An international phone number is never classed `phone` (#1891) | 0.15.0 via rc.2, shipped | none | V150 is in `v0.15.0`. `+` and 8 to 15 digits is `phone`, tested before `numeric`. #1891 is closed. |
-| 2. A partly silent server container passes unnoticed | 0.16.0 | plan-first issue | A new warning is a 0.16.0 change. The cause is not proven, so the study S160 comes first. Issue opened in fixture terms. |
-| 3. A `[*]` path in `has`, `types` or `classes` reads only the items that hold the key | 0.15.1 docs, then 0.16.0 | D151, then the 0.16.0 plan | The docs say so in 0.15.1 (D151). Every item must hold the path for `types` and `classes`, from 0.16.0 (Decision 2). Two issues: one `build-0.15.1`, one `build-0.16.0`. |
-| 4. A failed hit wait with `--json` prints nothing on stdout | 0.16.0 | plan-first in the 0.16.0 plan | A new output shape. A patch adds no output shape. Issue opened, `build-0.16.0`. |
-| 5. The save warning for differing tuples gives no hint toward the hit wait | 0.15.1 | D151 | The hint is true now that H150 is in `v0.15.0`. It adds a sentence and no verdict or exit code changes. Issue `build-0.15.1`. |
-| 6. `docs/cli.md` describes an `evaluate` command that does not exist | 0.15.1 | D151 | Wording only. Issue `build-0.15.1`. |
+| 2. A partly silent server container passes unnoticed | 0.16.0 | plan-first issue | A new warning is a 0.16.0 change. The cause is not proven, so a study comes first. Issue pending, `plan-first`. |
+| 3. A `[*]` path in `has`, `types` or `classes` reads only the items that hold the key | 0.15.1 docs, then 0.16.0 | D151, then the 0.16.0 plan | The docs say so in 0.15.1 (D151). Every item must hold the path for `types` and `classes`, from 0.16.0 (Decision 2). Two issues, pending: one `build-0.15.1`, one `build-0.16.0`. |
+| 4. A failed hit wait with `--json` prints nothing on stdout | 0.16.0 | plan-first in the 0.16.0 plan | A new output shape. A patch adds no output shape. Issue pending, `build-0.16.0`. |
+| 5. The save warning for differing tuples gives no hint toward the hit wait | 0.15.1 | D151 | The hint is true now that H150 is in `v0.15.0`. It adds a sentence and no verdict or exit code changes. Issue pending, `build-0.15.1`. |
+| 6. `docs/cli.md` describes an `evaluate` command that does not exist | 0.15.1 | D151 | Wording only. Issue pending, `build-0.15.1`. |
 | Hash-rule gaps: newline-separated JSON, the prefetch of another folder, a config URL encoded once (#1880, #1881, #1882) | 0.15.1 | E151 | Found by the 0.14.2 field test, open before this plan. Copied whole below, as Decisions 18 and 19 of `docs/plan-0.15.0.md` placed it. |
 
 ## Decisions
@@ -42,8 +42,8 @@ Taken by the captain at the plan review, or by the plan author where the captain
 5. **E151 (copied whole).** E151 keeps Decisions 18 and 19 as they were. Its text is copied below verbatim, so its inner references keep the numbers of `docs/plan-0.15.0.md`: its three gaps are the issues #1880, #1881 and #1882, its test IDs read `E150-1` to `E150-4` as in that plan, and its code line numbers are those of `2cb4f4e`, rechecked at the v0.15.0 tag in the Code facts below.
 6. **Build shape.** Separate pieces, one reviewed PR each, as `AGENTS.md` requires for each plan entry. D151 and E151 are independent. R151 follows both. The plan PR and the release PR are the maintainer's merges.
 7. **Release.** `0.15.1` under `latest`, with no release candidate, as 0.14.2 was.
-8. **Closing keywords.** This plan PR has no closing keyword. D151 and E151 each close the issues named in their entry, each keyword on its own line. R151 closes nothing.
-9. **Issues filed with this plan, fixture terms only.** Six issues, each labelled `field-feedback` plus one build label or `plan-first`: `plan-first` for the partly silent container; `build-0.15.1` for the `[*]` docs, the tuple-warning hint and the `evaluate` docs; `build-0.16.0` for the JSON result of a failed run and for `[*]` paths in `types` and `classes` that every item must hold. Their numbers are in the Triage table.
+8. **Closing keywords.** This plan PR has no closing keyword. Once the issues are filed, D151 and E151 each close the issues named in their entry, each keyword on its own line. R151 closes nothing.
+9. **Issues, pending.** Six issues are to be filed in fixture terms, each labelled `field-feedback` plus one build label or `plan-first`: `plan-first` for the partly silent container; `build-0.15.1` for the `[*]` docs, the tuple-warning hint and the `evaluate` docs; `build-0.16.0` for the JSON result of a failed run and for `[*]` paths in `types` and `classes` that every item must hold. None is filed yet. Each is filed through the approved effect flow before the PR opens, and its number is added to the Triage table then. Until a number is added, this plan cites no issue number for it.
 
 ## Order
 
@@ -83,10 +83,10 @@ Checked at the tag `v0.15.0`, commit `4e19037`, which holds the release prep `3e
 
 ## D151 Three wording fixes for the rc.1 field test
 
-**D151 Wording fixes (findings 3, 5 and 6).** Round cap 2. Starts when this plan PR merges. Touches: in `docs/cli.md`, the `has` paragraph at line 331, the `--with` row at line 386, and the two `serverContainerRejected` and `serverContainerSilent` paragraphs at lines 832 and 850; in `packages/cli/src/baseline.ts` the warning at line 82, one sentence added; in `packages/cli/src/baseline.test.ts` one assertion beside the one at line 947. Closes the three issues of its findings (their numbers are in the Triage table, one keyword each on its own line).
+**D151 Wording fixes (findings 3, 5 and 6).** Round cap 2. Starts when this plan PR merges. Touches: in `docs/cli.md`, the `has` paragraph at line 331, the `--with` row at line 386, and the `serverContainerRejected` and `serverContainerSilent` paragraphs at lines 832, 846 and 850; in `docs/guide/reading-results.md`, the array example of the classes paragraph at line 115; in `packages/cli/src/baseline.ts` the warning at line 82, one sentence added; in `packages/cli/src/baseline.test.ts` one assertion beside the one at line 947. Closes the three issues of its findings (their numbers are in the Triage table, one keyword each on its own line).
 
-- **(1) `[*]` paths.** The `has` paragraph says that a `[*]` path in `has`, `types` and `classes` reads only the items that hold the key, so an item without the key is not checked.
-- **(2) `evaluate`.** The two `serverContainerRejected` and `serverContainerSilent` paragraphs say that the hosts are counted against the `serverHosts` of the scenario and config at the time of the `run` or `suite` record. They drop the sentence about `evaluate` and the sentence that gives a 0.14.2 record the warning.
+- **(1) `[*]` paths.** The `has` paragraph of `docs/cli.md` and the array example of `docs/guide/reading-results.md` say that a `[*]` path in `has`, `types` and `classes` reads only the items that hold the key, so an item without the key is skipped. They also say that a `types` or `classes` rule still fails when an entire selected push lacks the path, since no item then holds it. No rule behaviour changes.
+- **(2) `evaluate`.** The `serverContainerRejected` and `serverContainerSilent` paragraphs (lines 832, 846 and 850) say that the hosts are counted against the `serverHosts` of the scenario and config at the time of the `run` or `suite` record. They drop every reference to an `evaluate` command, and the sentence that gives a 0.14.2 record the warning.
 - **(3) The hit-wait hint.** When the differing tuples come from a hit that races a consent step, the save warning adds one sentence: a `wait: { hit }` step before the consent step keeps the tuple stable. The `--with` row names the same sentence. The sentence is true only because H150 is in `v0.15.0`.
 
 Acceptance: a unit test in `baseline.test.ts` asserts that the warning names the hit wait, and it fails on the tag `v0.15.0`, where the text has no such sentence. The docs changes are read against the three points above. No verdict, exit code or record field changes.
@@ -120,20 +120,27 @@ E151 is the card's E150, placed in 0.15.1 (Decision 18). It needs nothing from 0
 
 Acceptance: E150-1 and E150-3 pass and fail on `main`, and E150-2 and E150-4 pass.
 
+**Plan notes on E151, outside the copy above.**
+
+- **Fallback.** Decision 19 of `docs/plan-0.15.0.md` still holds: if the decode-once part fails two reviews, it drops and the value stays reported. Then E151 ships its other two parts only, #1880 and #1881 close, and #1882 stays open. Its release notes say only what shipped.
+- **Also in the E151 PR.** The `possibleRealData` summary of `docs/guide/reading-results.md` (line 108) is updated to the exemption that E151 keeps, as the Goals section states it. This is a doc change in the same PR, with no rule change. The design text of E151's rule (`docs/design.md` lines 450 to 452) is written by R151, below.
+
 ## R151 Prepare 0.15.1
 
 **R151 Release prep for 0.15.1.** Round cap 2. Written with this plan. It starts after D151 and E151 are merged. The version bump releases `main` as it stands. Gated: the maintainer merges it, and the merge publishes 0.15.1. Touches, as `docs/release.md` lists them:
 
 - written by `scripts/bump-version.sh 0.15.1`: `package.json`, the README Status line, the current-release sentence in `docs/cli.md`, and line 3 of `docs/design.md`;
 - written by hand: the `## 0.15.1` section of `CHANGELOG.md`, the README "In 0.15.1" line, and the design milestone line for 0.15.1;
+- the design text of E151's rule in `docs/design.md`, lines 450 to 452 at the tag, as the 0.15.1 revision of that section (the gated design file, merged by the maintainer);
+- the Public Suffix List step of `docs/release.md` (line 74 at the tag): bump the `tldts` pin in the root `package.json`, `packages/recorder/package.json` and `packages/expect/package.json`, and `pnpm-lock.yaml`, only when a newer version is at least two weeks old, with no code change;
 - `scripts/changelog-markers.test.ts`: a `describe('0.15.1')` block;
 - `site/demo/` only if `pnpm docs:test` shows a change.
 
 The CHANGELOG section has an opening paragraph, Fixes, Field test of 0.15.0-rc.1, Upgrading from 0.15.0 and Known in 0.15.1.
 
-- **Fixes:** D151's wording fixes (the `[*]` docs, the hit-wait hint in the save warning and the `evaluate` docs), and E151's three gaps (#1880, #1881, #1882) when E151 merges.
-- **Field test of 0.15.0-rc.1:** the results and the not-tested list of the field test, in fixture terms. The hit wait and the phone class are named as fixed in 0.15.0-rc.2 and 0.15.0.
-- **Upgrading from 0.15.0:** no configuration change. A 0.15.0 baseline reads as before.
+- **Fixes:** D151's wording fixes (the `[*]` docs, the hit-wait hint in the save warning and the `evaluate` docs), and E151's gaps for the parts that merged. If E151's decode-once part drops (Plan notes on E151), #1882 is not named. Only shipped fixes are named.
+- **Field test of 0.15.0-rc.1:** the results of the field test, in fixture terms. The hit wait and the phone class are named as fixed in 0.15.0-rc.2 and 0.15.0. Its not-tested list is not coverage: plain GTM coverage is the plain-GTM journey, `e2e/plain-gtm.e2e.test.ts`, run by the e2e job of `.github/workflows/ci.yml`.
+- **Upgrading from 0.15.0:** no configuration change. A 0.15.0 record, a 0.15.0 baseline and a 0.15.0 config read as before, as the 0.15.0 section says for baselines and configs.
 - **Known in 0.15.1:** the partly silent container (issue, plan-first), the every-item rule for `types` and `classes` (0.16.0), and the JSON result of a failed hit wait (0.16.0).
 
 | ID | Kind | Statement | Check |
