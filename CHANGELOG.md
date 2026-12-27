@@ -11,7 +11,7 @@
 
 ### Upgrading from 0.15.0-rc.1
 
-- A baseline saved before this release may warn of a class change for a plus-sign phone value. That is a warning, never drift. Save a new baseline to clear it.
+- A baseline saved before this release may warn of a class change for a plus-sign phone value. That is a warning, never drift. To clear it, save a new baseline from a fresh 0.15.0-rc.2 run. Re-saving an rc.1 record keeps the class it stored, so the warning would come back.
 - No configuration change. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade, because the server image is tagged with the version.
 - The Public Suffix List data in `tldts` moves from 7.6.6 to 7.6.8, the newest version at least two weeks old at this release. No code changes.
 
