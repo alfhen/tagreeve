@@ -161,6 +161,33 @@ describe('CHANGELOG.md', () => {
     });
   });
 
+  describe('0.15.0-rc.2', () => {
+    const candidate = sectionOf('0.15.0-rc.2');
+    const partOf = (heading: string) => sectionPart(candidate, heading);
+
+    it('has the candidate section above 0.15.0-rc.1 with the @next install line', () => {
+      expect(candidate).not.toBe('');
+      expect(text.indexOf('## 0.15.0-rc.2\n')).toBeLessThan(text.indexOf('## 0.15.0-rc.1\n'));
+      expect(candidate).toContain('`npm i -g tagreeve@next` installs this release candidate');
+    });
+
+    it('has the two parts in order', () => {
+      const headings = [...candidate.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual(['Fixes', 'Upgrading from 0.15.0-rc.1']);
+    });
+
+    it('names the two field-test fixes by their issue numbers in Fixes', () => {
+      expect(partOf('Fixes')).toContain('#1890');
+      expect(partOf('Fixes')).toContain('#1891');
+    });
+
+    it('says a baseline from before the fix warns of the class change and never drifts', () => {
+      const upgrade = partOf('Upgrading from 0.15.0-rc.1');
+      expect(upgrade).toContain('warn of a class change');
+      expect(upgrade).toContain('never drift');
+    });
+  });
+
   describe('0.14.2', () => {
     const release = sectionOf('0.14.2');
     const partOf = (heading: string) => sectionPart(release, heading);

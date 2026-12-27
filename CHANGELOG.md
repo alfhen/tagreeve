@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.0-rc.2
+
+`npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.14.2. 0.15.0-rc.2 is 0.15.0-rc.1 plus two fixes from its field test. It changes no command, option, check, vendor key, flag kind or record field. The record stays at schema version 5, and `baselineSchemaVersion` and `configSchemaVersion` stay at 1.
+
+### Fixes
+
+- **Hit wait ends after its grace window (#1890).** A `wait` step for a recorded hit now ends one grace window after the matching hit, not at the hit itself. A consent step right after it keeps the hit before consent, so a fast consent click no longer fails a rule such as `page_view` before `consent`. The limit still applies to finding the hit.
+- **International phone numbers class as `phone` (#1891).** A string of a plus sign and 8 to 15 digits, such as `+4512345678`, now has the class `phone`, so `classes: { phone: phone }` can pass for it. It used to read `numeric`. A bare digit run such as `4512345678` stays `numeric`.
+
+### Upgrading from 0.15.0-rc.1
+
+- A baseline saved before this release may warn of a class change for a plus-sign phone value. That is a warning, never drift. To clear it, save a new baseline from a fresh 0.15.0-rc.2 run.
+- No configuration change. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade, because the server image is tagged with the version.
+- The Public Suffix List data in `tldts` moves from 7.6.6 to 7.6.8, the newest version at least two weeks old at this release. No code changes.
+
 ## 0.15.0-rc.1
 
 `npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.14.2. 0.15.0-rc.1 is a minor release after 0.14.2. It adds a wait for a recorded browser hit, rules on value classes, scoped exceptions for `possibleRealData`, baselines saved from several records, a step that changes `dataLayer` pushes and a warning for a server container that answers browser requests and sends no vendor call that Tagreeve decodes, under the conditions in the New section. The record stays at schema version 5, and its new fields are optional. `baselineSchemaVersion` and `configSchemaVersion` stay at 1. A 0.14.2 record, baseline and config read as before. To upgrade from 0.14.2, read the next sections.
