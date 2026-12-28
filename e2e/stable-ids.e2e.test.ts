@@ -60,3 +60,17 @@ test('a hashed non-identity email under external_id still fails possibleRealData
   expect(real?.pass).toBe(false);
   expect(real?.message).toContain('not from the run identity');
 }, 90_000);
+
+const PREFETCH_LOADER = /^http:\/\/127\.0\.0\.1:\d+\/extensions\/01a29720-a400-75e9-a032-476b8dacbf5c\/test-app-426-9b2d4f6a8c0e1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c\/assets\/loader\.js$/;
+
+test('?prefetch=folder records one other request with sec-purpose prefetch, and possibleRealData finds none', async () => {
+  const r = await run('shared-hashes-prefetch');
+  const summary = JSON.parse(r.stdout) as { results: { expectation: string; pass: boolean; message: string }[] };
+  const check = summary.results.find((x) => x.expectation === 'builtin: possibleRealData')!;
+  const loads = r.records!.requests.filter((q) => PREFETCH_LOADER.test(q.url));
+  expect(loads).toHaveLength(1);
+  expect(loads[0]!.resourceType).toBe('other');
+  expect(Object.entries(loads[0]!.headers).find(([k]) => k.toLowerCase() === 'sec-purpose')?.[1]).toMatch(/^prefetch/);
+  expect(check.pass).toBe(true);
+  expect(check.message).toContain('found none');
+}, 90_000);

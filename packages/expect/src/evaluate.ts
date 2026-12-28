@@ -1725,6 +1725,22 @@ function withoutPersistedQueryIds(url: string, postData: string): { url: string;
   return { url: parsed.href, postData: body };
 }
 
+const PREFETCH_FILE_TYPES: [RegExp, string][] = [
+  [/\.m?js$/i, 'script'],
+  [/\.css$/i, 'stylesheet'],
+  [/\.(?:woff2?|ttf|otf)$/i, 'font'],
+];
+
+// Chromium reports a <link rel="prefetch"> as an `other` request with a `sec-purpose: prefetch` header. Only a GET of a
+// script, stylesheet or font file name is read as that load, and so reaches the file-name and folder rules. Any other
+// `other` request keeps its type, because the folder rule must not hide a hash in a request that sends data.
+function loadType(request: Request, pathname: string): string {
+  if (request.resourceType !== 'other' || request.method !== 'GET') return request.resourceType;
+  const key = Object.keys(request.headers).find((name) => name.toLowerCase() === 'sec-purpose');
+  if (key === undefined || !/^prefetch/i.test(request.headers[key]!.trim())) return request.resourceType;
+  return PREFETCH_FILE_TYPES.find(([ext]) => ext.test(pathname))?.[1] ?? request.resourceType;
+}
+
 // `stable` is the URL as 0.14.1 scans it, which findStableHashes reads; `scan` also masks a folder hash. Both come from one
 // parse. The mask is "_" of the same width. An "x" fill can turn a version suffix and a digest that starts with a digit into
 // an apparent email domain ("pkg@1.2.3.<digest>"). Deleting the run is no option either: a segment such as "..<digest>"
@@ -1732,13 +1748,14 @@ function withoutPersistedQueryIds(url: string, postData: string): { url: string;
 function scannedUrls(request: Request, url: string, isHit: boolean): { stable: string; scan: string } {
   try {
     const parsed = new URL(url);
+    const type = loadType(request, parsed.pathname);
     if (!isHit) {
-      if (NAMED_HASH_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_SEGMENT, '');
-      else if (request.resourceType === 'image') parsed.pathname = parsed.pathname.replace(NAMED_HASH_NOT_GIF, '');
+      if (NAMED_HASH_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_SEGMENT, '');
+      else if (type === 'image') parsed.pathname = parsed.pathname.replace(NAMED_HASH_NOT_GIF, '');
     }
-    if (ASSET_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
+    if (ASSET_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
     const stable = parsed.href;
-    if (!isHit && NAMED_HASH_FOLDER_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
+    if (!isHit && NAMED_HASH_FOLDER_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
     return { stable, scan: parsed.href };
   } catch {
     return { stable: url, scan: url };
@@ -2133,15 +2150,57 @@ function blankedConfigJson(text: string): string {
   });
 }
 
+// A value that is Meta's config URL, percent-encoded once, as URLSearchParams writes it. The hash is blanked in the raw text, and
+// the result must decode to exactly what the plain rule makes of the decoded URL. A value encoded twice decodes to text that
+// is not a config URL, and stays as it was.
+function blankedEncodedConfigValue(value: string): string {
+  if (!/hme/i.test(value) || !/%/.test(value)) return value;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+  const expected = blankedConfigValue(decoded);
+  if (expected === decoded) return value;
+  const next = value.replace(/((?:%3F|%26|\?|&)hme(?:%3D|=))[0-9a-f]{64}(?=%26|&|$)/gi, (_, lead: string) => `${lead}${'x'.repeat(64)}`);
+  try {
+    return decodeURIComponent(next) === expected ? next : value;
+  } catch {
+    return value;
+  }
+}
+
+// A body of two or more lines that each parse as JSON, such as the batch format of a logging endpoint, is blanked line by line.
+// A body that parses as one document, such as pretty-printed JSON, takes the single-document path.
+function blankedJsonLines(text: string): string | undefined {
+  const parts = text.replace(/(?:\r?\n)+$/, '').split(/(\r?\n)/);
+  if (parts.length < 3) return undefined;
+  for (let i = 0; i < parts.length; i += 2) {
+    try {
+      JSON.parse(parts[i]!);
+    } catch {
+      return undefined;
+    }
+  }
+  const trailing = /(?:\r?\n)+$/.exec(text)?.[0] ?? '';
+  return parts.map((part, i) => (i % 2 === 0 ? blankedConfigJson(part) : part)).join('') + trailing;
+}
+
 // A pair counts only when its name looks like a field name, so prose that holds an equals sign is not read as a form.
 function blankedConfigPairs(text: string): string {
   return text
     .split('&')
     .map((pair) => {
       const eq = pair.indexOf('=');
-      return eq <= 0 || !/^[\w.[\]%+-]+$/.test(pair.slice(0, eq)) ? pair : pair.slice(0, eq + 1) + blankedConfigValue(pair.slice(eq + 1));
+      return eq <= 0 || !/^[\w.[\]%+-]+$/.test(pair.slice(0, eq)) ? pair : pair.slice(0, eq + 1) + blankedPairValue(pair.slice(eq + 1));
     })
     .join('&');
+}
+
+function blankedPairValue(value: string): string {
+  const plain = blankedConfigValue(value);
+  return plain !== value ? plain : blankedEncodedConfigValue(value);
 }
 
 function isFormContentType(headers: Record<string, string>): boolean {
@@ -2171,7 +2230,7 @@ function withoutMetaConfigHash(url: string, postData: string, headers: Record<st
         return raw.slice(0, part.bodyStart) + blanked + raw.slice(part.bodyStart + part.body.length);
       })
       .join(`--${split.boundary}`);
-  } else if (CONFIG_JSON_START.test(postData)) nextBody = blankedConfigJson(postData);
+  } else if (CONFIG_JSON_START.test(postData)) nextBody = blankedJsonLines(postData) ?? blankedConfigJson(postData);
   else if (isFormContentType(headers) && !/[\r\n]/.test(postData.trim())) nextBody = blankedConfigPairs(postData);
   return { url: nextUrl, postData: nextBody };
 }
