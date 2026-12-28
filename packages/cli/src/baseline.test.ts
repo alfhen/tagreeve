@@ -945,6 +945,7 @@ test('differing tuples for one key print a save warning that names the key', asy
   const err: string[] = [];
   expect(await main(['baseline', 'save', p0!, join(dir, 'b.json'), '--with', p1!], { stdout: () => {}, stderr: (t) => err.push(t) })).toBe(0);
   expect(err.join('')).toContain('differ in the consent tuples of ga4 page_view [epoch undecided]');
+  expect(err.join('')).toContain('a wait: { hit } step before that step keeps the tuple stable');
   const saved = JSON.parse(await readFile(join(dir, 'b.json'), 'utf8')) as { keys: { tuples: { consent: { gcs: string } }[] }[] };
   expect(saved.keys[0]!.tuples[0]!.consent.gcs).toBe('G100');
 });

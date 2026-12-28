@@ -79,7 +79,7 @@ export class ShapeMerge {
       }
       held.seen += 1;
       if (tupleSetId(held.key) !== tupleSetId(k)) {
-        const note = `Warning: the records differ in the consent tuples of ${safeKeyLabel(k.key)}. The baseline holds those of the first record that has the key.`;
+        const note = `Warning: the records differ in the consent tuples of ${safeKeyLabel(k.key)}. The baseline holds those of the first record that has the key. When the hit races a consent step, a wait: { hit } step before that step keeps the tuple stable.`;
         if (!warnings.includes(note)) warnings.push(note);
       }
     }
