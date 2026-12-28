@@ -2165,11 +2165,12 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
     expect(places(post(`loaded script=${PLAIN}`, FORM_TYPE))).toHaveLength(1);
   });
 
-  test('a config URL encoded twice, or inside a JSON string, keeps the 0.14.0 result', () => {
+  test('a percent-encoded config URL is not decoded, so it keeps the 0.14.0 result', () => {
     const cases: [string, Request, string][] = [
+      ['form field, once', post(`script_url=${once(CONFIG)}&a=1`, FORM_TYPE), `hme%3D${HEX}`],
       ['form field, twice', post(`script_url=${once(once(CONFIG))}`, FORM_TYPE), `hme%253D${HEX}`],
-      ['query value, twice', request({ id: 'req_A', url: `https://px.example/c?u=${once(once(CONFIG))}`, resourceType: 'image' }), `hme%253D${HEX}`],
-      ['JSON string, once', post(JSON.stringify({ u: once(CONFIG) })), `hme%3D${HEX}`],
+      ['query value', request({ id: 'req_A', url: `https://px.example/c?u=${once(CONFIG)}`, resourceType: 'image' }), `hme%3D${HEX}`],
+      ['JSON string', post(JSON.stringify({ u: once(CONFIG) })), `hme%3D${HEX}`],
     ];
     for (const [label, r, needle] of cases) {
       expect(`${r.url}${r.postData ?? ''}`, label).toContain(needle);
@@ -2302,63 +2303,6 @@ describe('the three gaps in the build-hash rules (E151)', () => {
 
     test('the header name is read in any letter case', () => {
       expect(realDataPasses(prefetch(folder(HEX), { headers: { 'Sec-Purpose': 'prefetch;anonymous-client-ip' } }))).toBe(true);
-    });
-  });
-
-  describe('a config URL encoded once', () => {
-    const once = (t: string) => new URLSearchParams({ u: t }).toString().slice(2);
-    const query = (v: string) => request({ id: 'req_A', url: `https://px.example/c?u=${v}&k=1`, resourceType: 'image' });
-
-    test('in a query value or a form field passes, as URLSearchParams writes it', () => {
-      for (const url of [CONFIG, PLAIN]) {
-        const cases: [string, Request][] = [
-          ['query', query(once(url))],
-          ['form', post(`a=1&script_url=${once(url)}&b=2`, FORM_TYPE)],
-          ['lowercase percent codes', query(once(url).replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase()))],
-        ];
-        for (const [label, r] of cases) {
-          expect(`${r.url}${r.postData ?? ''}`.toLowerCase(), label).toContain(`hme%3d${HEX}`);
-          expect(places(r), label).toEqual([]);
-          expect(realDataPasses(r), label).toBe(true);
-        }
-      }
-    });
-
-    test('blanks only the hme hash, so another hash in the same decoded URL is the finding', () => {
-      const r = query(once(`${CONFIG}&em=${OTHER}`));
-      expect(r.url.match(/[0-9a-f]{64}/g)).toHaveLength(2);
-      expect(places(r)).toEqual(['u']);
-    });
-
-    test('an already plain config URL, a "?hme" inside another parameter and an uppercase HME name are not decoded into a pass', () => {
-      const cases: [string, Request, string[]][] = [
-        ['plain value with escaped prose', query(`${CONFIG}%26note%3Dsee%20this`), ['hme']],
-        ['plain value with an escaped hme field', query(`${PLAIN.replace(`?hme=${HEX}`, '?a=1')}%26hme%3D${HEX}`), ['u']],
-        ['a form space in the encoded URL', query(once(CONFIG).replace('2.9.451', '2.9+451')), ['u']],
-        ['?hme inside another parameter', query(once(PLAIN.replace('?hme', '?a=b?hme'))), ['u']],
-        ['uppercase HME', query(once(CONFIG.replace('&hme=', '&HME='))), ['u']],
-      ];
-      for (const [label, r, expected] of cases) {
-        expect(r.url, label).toMatch(/[0-9a-f]{64}/);
-        expect(places(r), label).toEqual(expected);
-      }
-    });
-
-    test('a value encoded twice, in longer text, on another host, or under another name is still reported', () => {
-      const cases: [string, Request, string][] = [
-        ['twice', query(once(once(CONFIG))), HEX],
-        ['longer text', query(once(`at load (${CONFIG}:1:2)`)), HEX],
-        ['prose after', query(once(`${CONFIG} was loaded`)), HEX],
-        ['another host', query(once(CONFIG.replace('connect.facebook.net', 'connect.facebook.net.shop.example'))), HEX],
-        ['another name', query(once(CONFIG.replace('hme=', 'xhme='))), HEX],
-        ['not decodable', query(`${once(CONFIG)}%ZZ`), HEX],
-        ['a JSON string', post(JSON.stringify({ u: once(CONFIG) })), HEX],
-        ['a multi-line form', post(`a=${once(CONFIG)}\nb=1`, FORM_TYPE), HEX],
-      ];
-      for (const [label, r, hex] of cases) {
-        expect(`${r.url}${r.postData ?? ''}`, label).toContain(hex);
-        expect(places(r), label).toEqual([label === 'a multi-line form' ? 'a' : 'u']);
-      }
     });
   });
 });

@@ -1748,21 +1748,21 @@ function loadType(request: Request, pathname: string): string {
 function scannedUrls(request: Request, url: string, isHit: boolean): { stable: string; scan: string } {
   try {
     const parsed = new URL(url);
-    const pathAs = (type: string, folder: boolean): string => {
-      let path = parsed.pathname;
-      if (!isHit) {
-        if (NAMED_HASH_TYPES.has(type)) path = path.replace(NAMED_HASH_IN_SEGMENT, '');
-        else if (type === 'image') path = path.replace(NAMED_HASH_NOT_GIF, '');
-      }
-      if (ASSET_TYPES.has(type)) path = path.replace(HASH_FILE_SEGMENT, '/');
-      if (folder && !isHit && NAMED_HASH_FOLDER_TYPES.has(type)) path = path.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
-      return path;
+    const maskNamed = (type: string): void => {
+      if (isHit) return;
+      if (NAMED_HASH_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_SEGMENT, '');
+      else if (type === 'image') parsed.pathname = parsed.pathname.replace(NAMED_HASH_NOT_GIF, '');
     };
-    const asLoad = loadType(request, parsed.pathname);
-    const stableUrl = new URL(url);
-    stableUrl.pathname = pathAs(request.resourceType, false);
-    parsed.pathname = pathAs(asLoad, true);
-    return { stable: stableUrl.href, scan: parsed.href };
+    maskNamed(request.resourceType);
+    if (ASSET_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
+    const stable = parsed.href;
+    const type = loadType(request, parsed.pathname);
+    if (type !== request.resourceType) {
+      maskNamed(type);
+      if (ASSET_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
+    }
+    if (!isHit && NAMED_HASH_FOLDER_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
+    return { stable, scan: parsed.href };
   } catch {
     return { stable: url, scan: url };
   }
@@ -2113,7 +2113,7 @@ function isMetaConfigUrl(text: string): boolean {
   return m !== null && m[1]!.toLowerCase() === 'connect.facebook.net' && /^\/signals\/config\/\d+$/.test(m[2]!);
 }
 
-/** Blanks the hash of the `hme` parameter only when the whole value is Meta's config URL, written plainly. Percent-encoded URLs are read by blankedEncodedConfigValue.
+/** Blanks the hash of the `hme` parameter only when the whole value is Meta's config URL, written plainly. A percent-encoded URL is left as it was in 0.14.0.
  *  The hash becomes as many `x` as it had characters, so no text moves and the binary check of a body reads what it read before. */
 function blankedConfigValue(text: string): string {
   if (!isMetaConfigUrl(text)) return text;
@@ -2156,26 +2156,6 @@ function blankedConfigJson(text: string): string {
   });
 }
 
-// A value that is Meta's config URL, percent-encoded once, as URLSearchParams writes it (a space is "+"). It is decoded once, and
-// the hash is blanked in the raw text only where the plain rule blanks the decoded URL. A value that is not a whole config URL after
-// one decode, such as one encoded twice, stays as it was.
-function blankedEncodedConfigValue(value: string): string {
-  if (!/hme/i.test(value) || !/%/.test(value)) return value;
-  const units = value.match(/%[0-9a-f]{2}|[^]/gi)!;
-  let decoded = '';
-  for (const unit of units) {
-    if (unit === '+') decoded += ' ';
-    else if (unit.length === 3) {
-      const code = parseInt(unit.slice(1), 16);
-      if (code >= 0x80) return value;
-      decoded += String.fromCharCode(code);
-    } else decoded += unit;
-  }
-  const expected = blankedConfigValue(decoded);
-  if (expected === decoded) return value;
-  return units.map((unit, i) => (decoded[i] === expected[i] ? unit : 'x')).join('');
-}
-
 // A body of two or more lines that each parse as JSON, such as the batch format of a logging endpoint, is blanked line by line.
 // A body that parses as one document, such as pretty-printed JSON, takes the single-document path.
 function blankedJsonLines(text: string): string | undefined {
@@ -2198,13 +2178,9 @@ function blankedConfigPairs(text: string): string {
     .split('&')
     .map((pair) => {
       const eq = pair.indexOf('=');
-      return eq <= 0 || !/^[\w.[\]%+-]+$/.test(pair.slice(0, eq)) ? pair : pair.slice(0, eq + 1) + blankedPairValue(pair.slice(eq + 1));
+      return eq <= 0 || !/^[\w.[\]%+-]+$/.test(pair.slice(0, eq)) ? pair : pair.slice(0, eq + 1) + blankedConfigValue(pair.slice(eq + 1));
     })
     .join('&');
-}
-
-function blankedPairValue(value: string): string {
-  return isMetaConfigUrl(value) ? blankedConfigValue(value) : blankedEncodedConfigValue(value);
 }
 
 function isFormContentType(headers: Record<string, string>): boolean {
