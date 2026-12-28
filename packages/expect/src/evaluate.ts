@@ -1732,7 +1732,7 @@ const PREFETCH_FILE_TYPES: [RegExp, string][] = [
 ];
 
 // Chromium reports a <link rel="prefetch"> as an `other` request with a `sec-purpose: prefetch` header. Only a GET of a
-// script, stylesheet or font file name is read as that load, and so reaches the file-name and folder rules. Any other
+// script, stylesheet or font file name is read as that load, and so reaches the file-name and folder rules of the scan, never the stable-ID reading. Any other
 // `other` request keeps its type, because the folder rule must not hide a hash in a request that sends data.
 function loadType(request: Request, pathname: string): string {
   if (request.resourceType !== 'other' || request.method !== 'GET') return request.resourceType;
@@ -1748,15 +1748,21 @@ function loadType(request: Request, pathname: string): string {
 function scannedUrls(request: Request, url: string, isHit: boolean): { stable: string; scan: string } {
   try {
     const parsed = new URL(url);
-    const type = loadType(request, parsed.pathname);
-    if (!isHit) {
-      if (NAMED_HASH_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_SEGMENT, '');
-      else if (type === 'image') parsed.pathname = parsed.pathname.replace(NAMED_HASH_NOT_GIF, '');
-    }
-    if (ASSET_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
-    const stable = parsed.href;
-    if (!isHit && NAMED_HASH_FOLDER_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
-    return { stable, scan: parsed.href };
+    const pathAs = (type: string, folder: boolean): string => {
+      let path = parsed.pathname;
+      if (!isHit) {
+        if (NAMED_HASH_TYPES.has(type)) path = path.replace(NAMED_HASH_IN_SEGMENT, '');
+        else if (type === 'image') path = path.replace(NAMED_HASH_NOT_GIF, '');
+      }
+      if (ASSET_TYPES.has(type)) path = path.replace(HASH_FILE_SEGMENT, '/');
+      if (folder && !isHit && NAMED_HASH_FOLDER_TYPES.has(type)) path = path.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
+      return path;
+    };
+    const asLoad = loadType(request, parsed.pathname);
+    const stableUrl = new URL(url);
+    stableUrl.pathname = pathAs(request.resourceType, false);
+    parsed.pathname = pathAs(asLoad, true);
+    return { stable: stableUrl.href, scan: parsed.href };
   } catch {
     return { stable: url, scan: url };
   }
@@ -2107,7 +2113,7 @@ function isMetaConfigUrl(text: string): boolean {
   return m !== null && m[1]!.toLowerCase() === 'connect.facebook.net' && /^\/signals\/config\/\d+$/.test(m[2]!);
 }
 
-/** Blanks the hash of the `hme` parameter only when the whole value is Meta's config URL, written plainly. A percent-encoded URL is left as it was in 0.14.0.
+/** Blanks the hash of the `hme` parameter only when the whole value is Meta's config URL, written plainly. Percent-encoded URLs are read by blankedEncodedConfigValue.
  *  The hash becomes as many `x` as it had characters, so no text moves and the binary check of a body reads what it read before. */
 function blankedConfigValue(text: string): string {
   if (!isMetaConfigUrl(text)) return text;
@@ -2150,31 +2156,30 @@ function blankedConfigJson(text: string): string {
   });
 }
 
-// A value that is Meta's config URL, percent-encoded once, as URLSearchParams writes it. The hash is blanked in the raw text, and
-// the result must decode to exactly what the plain rule makes of the decoded URL. A value encoded twice decodes to text that
-// is not a config URL, and stays as it was.
+// A value that is Meta's config URL, percent-encoded once, as URLSearchParams writes it (a space is "+"). It is decoded once, and
+// the hash is blanked in the raw text only where the plain rule blanks the decoded URL. A value that is not a whole config URL after
+// one decode, such as one encoded twice, stays as it was.
 function blankedEncodedConfigValue(value: string): string {
   if (!/hme/i.test(value) || !/%/.test(value)) return value;
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(value);
-  } catch {
-    return value;
+  const units = value.match(/%[0-9a-f]{2}|[^]/gi)!;
+  let decoded = '';
+  for (const unit of units) {
+    if (unit === '+') decoded += ' ';
+    else if (unit.length === 3) {
+      const code = parseInt(unit.slice(1), 16);
+      if (code >= 0x80) return value;
+      decoded += String.fromCharCode(code);
+    } else decoded += unit;
   }
   const expected = blankedConfigValue(decoded);
   if (expected === decoded) return value;
-  const next = value.replace(/((?:%3F|%26|\?|&)hme(?:%3D|=))[0-9a-f]{64}(?=%26|&|$)/gi, (_, lead: string) => `${lead}${'x'.repeat(64)}`);
-  try {
-    return decodeURIComponent(next) === expected ? next : value;
-  } catch {
-    return value;
-  }
+  return units.map((unit, i) => (decoded[i] === expected[i] ? unit : 'x')).join('');
 }
 
 // A body of two or more lines that each parse as JSON, such as the batch format of a logging endpoint, is blanked line by line.
 // A body that parses as one document, such as pretty-printed JSON, takes the single-document path.
 function blankedJsonLines(text: string): string | undefined {
-  const parts = text.replace(/(?:\r?\n)+$/, '').split(/(\r?\n)/);
+  const parts = text.replace(/\r?\n$/, '').split(/(\r?\n)/);
   if (parts.length < 3) return undefined;
   for (let i = 0; i < parts.length; i += 2) {
     try {
@@ -2183,7 +2188,7 @@ function blankedJsonLines(text: string): string | undefined {
       return undefined;
     }
   }
-  const trailing = /(?:\r?\n)+$/.exec(text)?.[0] ?? '';
+  const trailing = /\r?\n$/.exec(text)?.[0] ?? '';
   return parts.map((part, i) => (i % 2 === 0 ? blankedConfigJson(part) : part)).join('') + trailing;
 }
 
@@ -2199,8 +2204,7 @@ function blankedConfigPairs(text: string): string {
 }
 
 function blankedPairValue(value: string): string {
-  const plain = blankedConfigValue(value);
-  return plain !== value ? plain : blankedEncodedConfigValue(value);
+  return isMetaConfigUrl(value) ? blankedConfigValue(value) : blankedEncodedConfigValue(value);
 }
 
 function isFormContentType(headers: Record<string, string>): boolean {
@@ -2221,6 +2225,7 @@ function withoutMetaConfigHash(url: string, postData: string, headers: Record<st
   if (postData === '' || !/hme/i.test(postData)) return { url: nextUrl, postData };
   let nextBody = postData;
   const split = splitMultipart(postData, headers);
+  const lines = split?.parts.length ? undefined : blankedJsonLines(postData);
   if (split?.parts.length) {
     nextBody = split.chunks
       .map(({ raw, part }) => {
@@ -2230,7 +2235,8 @@ function withoutMetaConfigHash(url: string, postData: string, headers: Record<st
         return raw.slice(0, part.bodyStart) + blanked + raw.slice(part.bodyStart + part.body.length);
       })
       .join(`--${split.boundary}`);
-  } else if (CONFIG_JSON_START.test(postData)) nextBody = blankedJsonLines(postData) ?? blankedConfigJson(postData);
+  } else if (lines !== undefined) nextBody = lines;
+  else if (CONFIG_JSON_START.test(postData)) nextBody = blankedConfigJson(postData);
   else if (isFormContentType(headers) && !/[\r\n]/.test(postData.trim())) nextBody = blankedConfigPairs(postData);
   return { url: nextUrl, postData: nextBody };
 }

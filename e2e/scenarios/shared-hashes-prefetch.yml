@@ -1,8 +1,0 @@
-start: /shared-hashes?prefetch=folder
-steps:
-  - consent: accept
-  - wait: 5s
-expect:
-  mustNot:
-    - { vendor: ga4, event: purchase }
-options: { seed: 1, allowUnknownDestination: true }

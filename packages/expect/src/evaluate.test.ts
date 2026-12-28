@@ -2211,7 +2211,6 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
   });
 });
 
-// Source: the hash-rule gaps of the 0.14.2 field test (#1880, #1881, #1882), Decisions 18 and 19 of docs/plan-0.15.0.md.
 describe('the three gaps in the build-hash rules (E151)', () => {
   const HEX = createHash('sha256').update('pw-gap-hash').digest('hex');
   const OTHER = hashEmail('pw-other.user@example.test').hex;
@@ -2237,16 +2236,23 @@ describe('the three gaps in the build-hash rules (E151)', () => {
 
     test('a line with another hash, or a body with one line that does not parse, is still reported', () => {
       const good = JSON.stringify({ script_url: CONFIG });
-      const cases: [string, string][] = [
-        ['another hash in a line', [good, JSON.stringify({ email_hash: OTHER })].join('\n')],
-        ['a line that does not parse', [good, '{"script_url": '].join('\n')],
-        ['a blank line between', [good, '', good].join('\n')],
-        ['pretty-printed with a prose line', `{\n  "script_url": "${CONFIG} was loaded"\n}`],
+      const cases: [string, string, string[]][] = [
+        ['another hash in a line', [good, JSON.stringify({ email_hash: OTHER })].join('\n'), ['email_hash']],
+        ['a line that does not parse', [good, '{"script_url": '].join('\n'), ['script_url']],
+        ['a blank line between', [good, '', good].join('\n'), ['script_url']],
+        ['two trailing line breaks', `${good}\n${good}\n\n`, ['script_url']],
+        ['pretty-printed with a prose line', `{\n  "script_url": "${CONFIG} was loaded"\n}`, ['script_url']],
       ];
-      for (const [label, body] of cases) {
+      for (const [label, body, expected] of cases) {
         expect(body, label).toMatch(/[0-9a-f]{64}/);
-        expect(places(post(body)).length, label).toBeGreaterThan(0);
+        expect(places(post(body)), label).toEqual(expected);
       }
+    });
+
+    test('a batch that starts with a scalar line is blanked too, and one terminal line break is allowed', () => {
+      const r = post(`1\n${JSON.stringify({ script_url: CONFIG })}\n`);
+      expect(r.postData!.match(new RegExp(HEX, 'g'))).toHaveLength(1);
+      expect(places(r)).toEqual([]);
     });
 
     test('a pretty-printed single document still takes the single-document path', () => {
@@ -2266,19 +2272,32 @@ describe('the three gaps in the build-hash rules (E151)', () => {
     });
 
     test('a prefetch of another file type, a fetch of the folder, a request without sec-purpose, or a query hash is still reported', () => {
-      const cases: [string, Request][] = [
-        ['another file type', prefetch(folder(HEX, 'page.html'))],
-        ['no file name', prefetch(folder(HEX, ''))],
-        ['no sec-purpose', request({ id: 'req_A', url: folder(HEX), resourceType: 'other' })],
-        ['another sec-purpose', prefetch(folder(HEX), { headers: { 'sec-purpose': 'prerender' } })],
-        ['a POST', prefetch(folder(HEX), { method: 'POST' })],
-        ['fetch', request({ id: 'req_A', url: folder(HEX), resourceType: 'fetch', headers: { 'sec-purpose': 'prefetch' } })],
-        ['a hash in the query', prefetch(`${folder(HEX)}?uid=${OTHER}`)],
+      const cases: [string, Request, string[]][] = [
+        ['another file type', prefetch(folder(HEX, 'page.html')), ['the URL']],
+        ['no file name', prefetch(folder(HEX, '')), ['the URL']],
+        ['no sec-purpose', request({ id: 'req_A', url: folder(HEX), resourceType: 'other' }), ['the URL']],
+        ['another sec-purpose', prefetch(folder(HEX), { headers: { 'sec-purpose': 'prerender' } }), ['the URL']],
+        ['a POST', prefetch(folder(HEX), { method: 'POST' }), ['the URL']],
+        ['fetch', request({ id: 'req_A', url: folder(HEX), resourceType: 'fetch', headers: { 'sec-purpose': 'prefetch' } }), ['the URL']],
+        ['a hash in the query', prefetch(`${folder(HEX)}?uid=${OTHER}`), ['uid']],
       ];
-      for (const [label, r] of cases) {
+      for (const [label, r, expected] of cases) {
         expect(r.url, label).toContain(label === 'a hash in the query' ? OTHER : HEX);
+        expect(places(r), label).toEqual(expected);
         expect(realDataPasses(r), label).toBe(false);
       }
+    });
+
+    test('does not change which digests are stable: a prefetched file named by a digest does not hide the digest sent twice as uid', () => {
+      const named = prefetch(`https://cdn.shop.example/assets/app-${HEX}.js`);
+      const sent = (id: `req_${string}`) => request({ id, url: `https://shop.example.com/api/track?uid=${HEX}`, resourceType: 'fetch' });
+      expect(findForeignData([named, sent('req_a'), sent('req_b')], [], identity).flatMap((f) => f.places)).toEqual(['uid', 'uid']);
+    });
+
+    test('does not change which digests are stable: the folder value sent twice as uid is found twice after a prefetch', () => {
+      const sent = (id: `req_${string}`) => request({ id, url: `https://shop.example.com/api/track?uid=${HEX}`, resourceType: 'fetch' });
+      const found = findForeignData([prefetch(folder(HEX)), sent('req_a'), sent('req_b')], [], identity);
+      expect(found.flatMap((f) => f.places)).toEqual(['uid', 'uid']);
     });
 
     test('the header name is read in any letter case', () => {
@@ -2307,7 +2326,22 @@ describe('the three gaps in the build-hash rules (E151)', () => {
 
     test('blanks only the hme hash, so another hash in the same decoded URL is the finding', () => {
       const r = query(once(`${CONFIG}&em=${OTHER}`));
+      expect(r.url.match(/[0-9a-f]{64}/g)).toHaveLength(2);
       expect(places(r)).toEqual(['u']);
+    });
+
+    test('an already plain config URL, a "?hme" inside another parameter and an uppercase HME name are not decoded into a pass', () => {
+      const cases: [string, Request, string[]][] = [
+        ['plain value with escaped prose', query(`${CONFIG}%26note%3Dsee%20this`), ['hme']],
+        ['plain value with an escaped hme field', query(`${PLAIN.replace(`?hme=${HEX}`, '?a=1')}%26hme%3D${HEX}`), ['u']],
+        ['a form space in the encoded URL', query(once(CONFIG).replace('2.9.451', '2.9+451')), ['u']],
+        ['?hme inside another parameter', query(once(PLAIN.replace('?hme', '?a=b?hme'))), ['u']],
+        ['uppercase HME', query(once(CONFIG.replace('&hme=', '&HME='))), ['u']],
+      ];
+      for (const [label, r, expected] of cases) {
+        expect(r.url, label).toMatch(/[0-9a-f]{64}/);
+        expect(places(r), label).toEqual(expected);
+      }
     });
 
     test('a value encoded twice, in longer text, on another host, or under another name is still reported', () => {
@@ -2323,7 +2357,7 @@ describe('the three gaps in the build-hash rules (E151)', () => {
       ];
       for (const [label, r, hex] of cases) {
         expect(`${r.url}${r.postData ?? ''}`, label).toContain(hex);
-        expect(places(r).length, label).toBeGreaterThan(0);
+        expect(places(r), label).toEqual([label === 'a multi-line form' ? 'a' : 'u']);
       }
     });
   });
