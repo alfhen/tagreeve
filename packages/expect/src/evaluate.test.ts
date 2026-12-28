@@ -2217,7 +2217,6 @@ describe('the two gaps in the build-hash rules (E151)', () => {
   const OTHER = hashEmail('pw-other.user@example.test').hex;
   const CONFIG = `https://connect.facebook.net/signals/config/100000000000001?v=2.9.451&r=stable&hme=${HEX}`;
   const PLAIN = `https://connect.facebook.net/signals/config/100000000000001?hme=${HEX}`;
-  const FORM_TYPE = { 'content-type': 'application/x-www-form-urlencoded' };
   const post = (postData: string, headers: Record<string, string> = {}) =>
     request({ id: 'req_A', method: 'POST', url: 'http://localhost:3000/api/event/collect', resourceType: 'fetch', headers, postData });
   const places = (r: Request) => findForeignData([r], [], identity).flatMap((f) => f.places);
