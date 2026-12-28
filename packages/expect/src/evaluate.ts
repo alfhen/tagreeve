@@ -1725,6 +1725,22 @@ function withoutPersistedQueryIds(url: string, postData: string): { url: string;
   return { url: parsed.href, postData: body };
 }
 
+const PREFETCH_FILE_TYPES: [RegExp, string][] = [
+  [/\.m?js$/i, 'script'],
+  [/\.css$/i, 'stylesheet'],
+  [/\.(?:woff2?|ttf|otf)$/i, 'font'],
+];
+
+// Chromium reports a <link rel="prefetch"> as an `other` request with a `sec-purpose: prefetch` header. Only a GET of a
+// script, stylesheet or font file name is read as that load, and so reaches the file-name and folder rules of the scan, never the stable-ID reading. Any other
+// `other` request keeps its type, because the folder rule must not hide a hash in a request that sends data.
+function loadType(request: Request, pathname: string): string {
+  if (request.resourceType !== 'other' || request.method !== 'GET') return request.resourceType;
+  const key = Object.keys(request.headers).find((name) => name.toLowerCase() === 'sec-purpose');
+  if (key === undefined || !/^prefetch/i.test(request.headers[key]!.trim())) return request.resourceType;
+  return PREFETCH_FILE_TYPES.find(([ext]) => ext.test(pathname))?.[1] ?? request.resourceType;
+}
+
 // `stable` is the URL as 0.14.1 scans it, which findStableHashes reads; `scan` also masks a folder hash. Both come from one
 // parse. The mask is "_" of the same width. An "x" fill can turn a version suffix and a digest that starts with a digit into
 // an apparent email domain ("pkg@1.2.3.<digest>"). Deleting the run is no option either: a segment such as "..<digest>"
@@ -1732,13 +1748,20 @@ function withoutPersistedQueryIds(url: string, postData: string): { url: string;
 function scannedUrls(request: Request, url: string, isHit: boolean): { stable: string; scan: string } {
   try {
     const parsed = new URL(url);
-    if (!isHit) {
-      if (NAMED_HASH_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_SEGMENT, '');
-      else if (request.resourceType === 'image') parsed.pathname = parsed.pathname.replace(NAMED_HASH_NOT_GIF, '');
-    }
+    const maskNamed = (type: string): void => {
+      if (isHit) return;
+      if (NAMED_HASH_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_SEGMENT, '');
+      else if (type === 'image') parsed.pathname = parsed.pathname.replace(NAMED_HASH_NOT_GIF, '');
+    };
+    maskNamed(request.resourceType);
     if (ASSET_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
     const stable = parsed.href;
-    if (!isHit && NAMED_HASH_FOLDER_TYPES.has(request.resourceType)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
+    const type = loadType(request, parsed.pathname);
+    if (type !== request.resourceType) {
+      maskNamed(type);
+      if (ASSET_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(HASH_FILE_SEGMENT, '/');
+    }
+    if (!isHit && NAMED_HASH_FOLDER_TYPES.has(type)) parsed.pathname = parsed.pathname.replace(NAMED_HASH_IN_FOLDER, (m) => '_'.repeat(m.length));
     return { stable, scan: parsed.href };
   } catch {
     return { stable: url, scan: url };
@@ -2133,6 +2156,22 @@ function blankedConfigJson(text: string): string {
   });
 }
 
+// A body of two or more lines that each parse as JSON, such as the batch format of a logging endpoint, is blanked line by line.
+// A body that parses as one document, such as pretty-printed JSON, takes the single-document path.
+function blankedJsonLines(text: string): string | undefined {
+  const parts = text.replace(/\r?\n$/, '').split(/(\r?\n)/);
+  if (parts.length < 3) return undefined;
+  for (let i = 0; i < parts.length; i += 2) {
+    try {
+      JSON.parse(parts[i]!);
+    } catch {
+      return undefined;
+    }
+  }
+  const trailing = /\r?\n$/.exec(text)?.[0] ?? '';
+  return parts.map((part, i) => (i % 2 === 0 ? blankedConfigJson(part) : part)).join('') + trailing;
+}
+
 // A pair counts only when its name looks like a field name, so prose that holds an equals sign is not read as a form.
 function blankedConfigPairs(text: string): string {
   return text
@@ -2162,6 +2201,7 @@ function withoutMetaConfigHash(url: string, postData: string, headers: Record<st
   if (postData === '' || !/hme/i.test(postData)) return { url: nextUrl, postData };
   let nextBody = postData;
   const split = splitMultipart(postData, headers);
+  const lines = split?.parts.length ? undefined : blankedJsonLines(postData);
   if (split?.parts.length) {
     nextBody = split.chunks
       .map(({ raw, part }) => {
@@ -2171,7 +2211,8 @@ function withoutMetaConfigHash(url: string, postData: string, headers: Record<st
         return raw.slice(0, part.bodyStart) + blanked + raw.slice(part.bodyStart + part.body.length);
       })
       .join(`--${split.boundary}`);
-  } else if (CONFIG_JSON_START.test(postData)) nextBody = blankedConfigJson(postData);
+  } else if (lines !== undefined) nextBody = lines;
+  else if (CONFIG_JSON_START.test(postData)) nextBody = blankedConfigJson(postData);
   else if (isFormContentType(headers) && !/[\r\n]/.test(postData.trim())) nextBody = blankedConfigPairs(postData);
   return { url: nextUrl, postData: nextBody };
 }

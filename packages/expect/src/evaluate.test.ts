@@ -2212,6 +2212,100 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
   });
 });
 
+describe('the two gaps in the build-hash rules (E151)', () => {
+  const HEX = createHash('sha256').update('pw-gap-hash').digest('hex');
+  const OTHER = hashEmail('pw-other.user@example.test').hex;
+  const CONFIG = `https://connect.facebook.net/signals/config/100000000000001?v=2.9.451&r=stable&hme=${HEX}`;
+  const PLAIN = `https://connect.facebook.net/signals/config/100000000000001?hme=${HEX}`;
+  const post = (postData: string, headers: Record<string, string> = {}) =>
+    request({ id: 'req_A', method: 'POST', url: 'http://localhost:3000/api/event/collect', resourceType: 'fetch', headers, postData });
+  const places = (r: Request) => findForeignData([r], [], identity).flatMap((f) => f.places);
+  const folder = (hex: string, file = 'loader.js') => `https://cdn.shop.example/extensions/01a29720-a400-75e9-a032-476b8dacbf5c/test-app-426-${hex}/assets/${file}`;
+  const prefetch = (url: string, over: Partial<Request> = {}) =>
+    request({ id: 'req_A', url, resourceType: 'other', headers: { 'sec-purpose': 'prefetch' }, ...over });
+
+  describe('newline-separated JSON', () => {
+    test('is blanked line by line, and the lines keep their separators', () => {
+      const lines = [JSON.stringify({ script_url: CONFIG }), JSON.stringify({ nested: JSON.stringify({ script_url: PLAIN }) })];
+      for (const sep of ['\n', '\r\n']) {
+        const r = post(lines.join(sep) + sep);
+        expect(r.postData!.match(new RegExp(HEX, 'g'))).toHaveLength(2);
+        expect(places(r), JSON.stringify(sep)).toEqual([]);
+      }
+    });
+
+    test('a line with another hash, or a body with one line that does not parse, is still reported', () => {
+      const good = JSON.stringify({ script_url: CONFIG });
+      const cases: [string, string, string[]][] = [
+        ['another hash in a line', [good, JSON.stringify({ email_hash: OTHER })].join('\n'), ['email_hash']],
+        ['a line that does not parse', [good, '{"script_url": '].join('\n'), ['script_url']],
+        ['a blank line between', [good, '', good].join('\n'), ['script_url']],
+        ['two trailing line breaks', `${good}\n${good}\n\n`, ['script_url']],
+        ['pretty-printed with a prose line', `{\n  "script_url": "${CONFIG} was loaded"\n}`, ['script_url']],
+      ];
+      for (const [label, body, expected] of cases) {
+        expect(body, label).toMatch(/[0-9a-f]{64}/);
+        expect(places(post(body)), label).toEqual(expected);
+      }
+    });
+
+    test('a batch that starts with a scalar line is blanked too, and one terminal line break is allowed', () => {
+      const r = post(`1\n${JSON.stringify({ script_url: CONFIG })}\n`);
+      expect(r.postData!.match(new RegExp(HEX, 'g'))).toHaveLength(1);
+      expect(places(r)).toEqual([]);
+    });
+
+    test('a pretty-printed single document still takes the single-document path', () => {
+      const r = post(JSON.stringify({ script_url: CONFIG }, null, 2));
+      expect(r.postData).toContain('\n');
+      expect(places(r)).toEqual([]);
+    });
+  });
+
+  describe('a prefetch of a script, stylesheet or font', () => {
+    test('is read by file-name and folder rules only, for each listed file type', () => {
+      for (const file of ['loader.js', 'loader.mjs', 'site.css', 'a.woff', 'a.woff2', 'a.ttf', 'a.otf', 'LOADER.JS']) {
+        const r = prefetch(folder(HEX, file));
+        expect(r.url, file).toContain(HEX);
+        expect(realDataPasses(r), file).toBe(true);
+      }
+    });
+
+    test('a prefetch of another file type, a fetch of the folder, a request without sec-purpose, or a query hash is still reported', () => {
+      const cases: [string, Request, string[]][] = [
+        ['another file type', prefetch(folder(HEX, 'page.html')), ['the URL']],
+        ['no file name', prefetch(folder(HEX, '')), ['the URL']],
+        ['no sec-purpose', request({ id: 'req_A', url: folder(HEX), resourceType: 'other' }), ['the URL']],
+        ['another sec-purpose', prefetch(folder(HEX), { headers: { 'sec-purpose': 'prerender' } }), ['the URL']],
+        ['a POST', prefetch(folder(HEX), { method: 'POST' }), ['the URL']],
+        ['fetch', request({ id: 'req_A', url: folder(HEX), resourceType: 'fetch', headers: { 'sec-purpose': 'prefetch' } }), ['the URL']],
+        ['a hash in the query', prefetch(`${folder(HEX)}?uid=${OTHER}`), ['uid']],
+      ];
+      for (const [label, r, expected] of cases) {
+        expect(r.url, label).toContain(label === 'a hash in the query' ? OTHER : HEX);
+        expect(places(r), label).toEqual(expected);
+        expect(realDataPasses(r), label).toBe(false);
+      }
+    });
+
+    test('does not change which digests are stable: a prefetched file named by a digest does not hide the digest sent twice as uid', () => {
+      const named = prefetch(`https://cdn.shop.example/assets/app-${HEX}.js`);
+      const sent = (id: `req_${string}`) => request({ id, url: `https://shop.example.com/api/track?uid=${HEX}`, resourceType: 'fetch' });
+      expect(findForeignData([named, sent('req_a'), sent('req_b')], [], identity).flatMap((f) => f.places)).toEqual(['uid', 'uid']);
+    });
+
+    test('does not change which digests are stable: the folder value sent twice as uid is found twice after a prefetch', () => {
+      const sent = (id: `req_${string}`) => request({ id, url: `https://shop.example.com/api/track?uid=${HEX}`, resourceType: 'fetch' });
+      const found = findForeignData([prefetch(folder(HEX)), sent('req_a'), sent('req_b')], [], identity);
+      expect(found.flatMap((f) => f.places)).toEqual(['uid', 'uid']);
+    });
+
+    test('the header name is read in any letter case', () => {
+      expect(realDataPasses(prefetch(folder(HEX), { headers: { 'Sec-Purpose': 'prefetch;anonymous-client-ip' } }))).toBe(true);
+    });
+  });
+});
+
 describe('possibleRealData exceptions', () => {
   const today = new Date('2026-12-22T10:00:00Z');
   const foreign = Buffer.from('{"em":"someone.else@example.com"}').toString('base64');
