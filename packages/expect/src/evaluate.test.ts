@@ -2212,7 +2212,7 @@ describe('the build hash of Meta\'s config URL as a whole value', () => {
   });
 });
 
-describe('the three gaps in the build-hash rules (E151)', () => {
+describe('the two gaps in the build-hash rules (E151)', () => {
   const HEX = createHash('sha256').update('pw-gap-hash').digest('hex');
   const OTHER = hashEmail('pw-other.user@example.test').hex;
   const CONFIG = `https://connect.facebook.net/signals/config/100000000000001?v=2.9.451&r=stable&hme=${HEX}`;
