@@ -135,6 +135,40 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.15.1', () => {
+    const patch = sectionOf('0.15.1');
+    const partOf = (heading: string) => sectionPart(patch, heading);
+
+    it('has the 0.15.1 section above 0.15.0 with the final install line', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.15.1\n')).toBeLessThan(text.indexOf('## 0.15.0\n'));
+      expect(patch).toContain('`npm i -g tagreeve` installs this release.');
+    });
+
+    it('has the four parts after the opening paragraph, in order', () => {
+      const headings = [...patch.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual(['Fixes', 'Field test of 0.15.0-rc.1', 'Upgrading from 0.15.0', 'Known in 0.15.1']);
+    });
+
+    it('names exactly the shipped fixes by their issue numbers in Fixes, and not #1882', () => {
+      const fixBullets = partOf('Fixes').split('\n').filter((line) => line.startsWith('- '));
+      expect(fixBullets.flatMap((line) => line.match(/#\d+/g) ?? [])).toEqual(['#1897', '#1900', '#1901', '#1880', '#1881']);
+    });
+
+    it('says a 0.15.0 record, baseline and config read as before', () => {
+      expect(partOf('Upgrading from 0.15.0')).toContain('A 0.15.0 record, baseline and config read as before.');
+    });
+
+    it('names the open items of 0.16.0 and #1882 in Known', () => {
+      const knownBullets = partOf('Known in 0.15.1').split('\n').filter((line) => line.startsWith('- '));
+      expect(knownBullets.flatMap((line) => line.match(/#\d+/g) ?? [])).toEqual(['#1902', '#1898', '#1899', '#1882']);
+    });
+
+    it('has a package version of at least 0.15.1', () => {
+      expect(isOlder(parseVersion(versionHeading.exec(`## ${pkg.version}`)!), parseVersion(versionHeading.exec('## 0.15.1')!))).toBe(false);
+    });
+  });
+
   describe('0.15.0-rc.1', () => {
     const candidate = sectionOf('0.15.0-rc.1');
     const partOf = (heading: string) => sectionPart(candidate, heading);
