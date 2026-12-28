@@ -6,32 +6,33 @@
 
 ### Fixes
 
-- **`[*]` paths read only the items that hold the key (#1897).** The docs of `has`, `types` and `classes` say that a `[*]` path reads only the items that hold the key, so an item without it is skipped. A `types` or `classes` rule still fails when no item of the selected pushes holds the path. No rule changes.
+- **`[*]` paths read only the items that hold the key (#1897).** The docs of `has`, `types` and `classes` say that a `[*]` path reads only the items that hold the key, so an item without it is skipped. A `types` or `classes` rule fails when any selected push has no item holding the path, as before. No rule changes.
 - **The save warning hints at the hit wait (#1900).** When the differing consent tuples come from a hit that races a consent step, the warning of `baseline save` adds one sentence: a `wait: { hit }` step before the consent step keeps the tuple stable. The `--with` row of the docs says the same. No verdict or exit code changes.
 - **The docs no longer describe an `evaluate` command (#1901).** The CLI has none. The server container paragraphs of `docs/cli.md` drop the references to it, and the sentence that gave a 0.14.2 record the silent-container warning.
-- **A newline-separated JSON body is blanked line by line (#1880).** A body of two or more lines that each parse as JSON, such as a batch sent to a logging endpoint, has its build hash blanked on each line. A body with a line that does not parse keeps today's path.
-- **A prefetch of a script, stylesheet or font file is read as that load (#1881).** A `<link rel="prefetch">` reaches the scan as an `other` request with `sec-purpose: prefetch`. A GET of a `.js`, `.mjs`, `.css`, `.woff`, `.woff2`, `.ttf` or `.otf` file with that header is now read as a script, stylesheet or font load, so the folder rule applies to it. Any other `other` request keeps its type.
+- **A newline-separated JSON body is read line by line (#1880).** A body of two or more lines that each parse as JSON, such as a batch sent to a logging endpoint, has the build hash of a whole Meta config URL blanked on each line, as a single JSON document does. Other hashes in such a body stay reported. A body with a line that does not parse keeps today's path.
+- **A prefetch of a script, stylesheet or font file is read as that load (#1881).** A `<link rel="prefetch">` reaches the scan as an `other` request with `sec-purpose: prefetch`. A GET of a `.js`, `.mjs`, `.css`, `.woff`, `.woff2`, `.ttf` or `.otf` file with that header is scanned by the file-name and folder rules of that load. This changes only that scanning: hashes in its query and in every other request are scanned as before, and any other `other` request keeps its type.
 
 ### Field test of 0.15.0-rc.1
 
-The field test ran 0.15.0-rc.1 on two real stores and one development store, in `stub` mode, against the same scenarios as 0.14.2, with one product page and no cart, form, log-in, checkout or payment. The results below name the fixture's `/plain/product` page where a fixture reproduces one.
+The field test ran 0.15.0-rc.1 on two real stores, in `stub` mode, against the same scenarios as 0.14.2, with one product page and no cart, form, log-in, checkout or payment. The server container check ran against a local stand-in container, not on the stores. The results below name the fixture's `/plain/product` page where a fixture reproduces one.
 
-- **No regression.** No rule result changed against 0.14.2, and the release was judged ready to ship as 0.15.0.
-- **Hit wait (#1863).** Without the wait, 3 of 4 accept runs lost the cookieless GA4 page view. With it, none did, and the wait added 1.2 to 1.7 s. A fast consent click after the hit was fixed in 0.15.0-rc.2 (#1890).
-- **Phone numbers (#1891).** An international number such as `+4512345678` read `numeric`, so a `phone` class could not pass. Fixed in 0.15.0-rc.2.
-- **Value classes (#1866), exceptions (#1865), optional keys (#1854), `mutatePushes` (#1867) and the silent container warning (#1879).** Each worked as documented on the field test's runs.
+- **No regression.** Both stores gave the same rule results on 0.15.0-rc.1 and 0.14.2, and the release was judged ready to ship as 0.15.0.
+- **Hit wait (#1863).** On both stores the GA4 page view was recorded before consent in 20 of 20 runs, and the wait ended in 1.85 to 2.06 s.
+- **Hit wait and a fast consent click (#1890).** On the fixture, a hit wait followed at once by `consent: accept` failed the rule `page_view` before `consent` in 5 of 5 runs. Fixed in 0.15.0-rc.2 and carried in 0.15.0: 10 of 10 runs passed.
+- **Phone numbers (#1891).** A plus-sign phone value read `numeric`, so the rule `classes: { phone: phone }` could not pass. Fixed in 0.15.0-rc.2 and carried in 0.15.0.
+- **Value classes (#1866), exceptions (#1865), optional keys (#1854), `mutatePushes` (#1867) and the silent container warning (#1879).** Value classes passed in 20 of 20 unchanged runs. One exception turned 5 `possibleRealData` findings into one WARN result. Baselines from several records passed 13 of 14 later runs; the one drift was a key that none of the records had, which is drift by design. A `mutatePushes` run drifted with 4 keys removed and exited 1. With a local stand-in container, `serverContainerSilent` passed with 15 calls, and a silent stand-in warned with counts only.
 - **Not tested:** checkout, purchases, log-in, live network mode, Linux and Windows. A plain GTM setup is covered by the plain-GTM journey, `e2e/plain-gtm.e2e.test.ts`, which the e2e job of CI runs. The field test's own plain GTM case is not coverage of a real store.
 
 ### Upgrading from 0.15.0
 
-No configuration change. A 0.15.0 record, baseline and config read as before. The `[*]` and save-warning changes are wording only. The two build-hash fixes can lower the number of `possibleRealData` findings for a run, since a newline-separated JSON body and a prefetch of a script, stylesheet or font file are read as the rules describe. Nothing else changes. The Public Suffix List pin stays at `tldts` 7.6.8, the newest version at least two weeks old when this release was prepared, so the list is unchanged.
+No configuration change. A 0.15.0 record, baseline and config read as before. The `[*]` and save-warning changes are wording only. The two build-hash fixes can lower the number of `possibleRealData` findings for a run, since a newline-separated JSON body and a prefetch of a script, stylesheet or font file are read as the rules describe. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade, because the server image is tagged with the version. Nothing else changes. The Public Suffix List pin stays at `tldts` 7.6.8, the newest version at least two weeks old when this release was prepared, so the list is unchanged.
 
 ### Known in 0.15.1
 
 - A server container that loads only one of its destinations can pass `serverContainerSilent` with no warning. The cause is not proven. A study comes first, and a warning would come in 0.16.0 (#1902).
 - For `types` and `classes`, every item must hold the path from 0.16.0, not only the items that hold the key (#1898).
 - `--json` on a failed hit wait still prints nothing on stdout, and a suite cell reads `ERROR (exit 1)`. The JSON result of a failed hit wait is planned for 0.16.0 (#1899).
-- A config URL whose build hash is encoded once in a query or form value is still reported, as before (#1882 stays open).
+- A whole config URL that is percent-encoded in a query or form value is not decoded, so its build hash stays reported (#1882 stays open).
 
 ## 0.15.0
 

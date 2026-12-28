@@ -138,30 +138,36 @@ describe('CHANGELOG.md', () => {
   describe('0.15.1', () => {
     const patch = sectionOf('0.15.1');
     const partOf = (heading: string) => sectionPart(patch, heading);
+    const issuesIn = (section: string) => [...new Set(section.match(/#\d+/g) ?? [])].sort();
 
-    it('has the 0.15.1 section above 0.15.0 with the final install line', () => {
+    it('has the 0.15.1 section above 0.15.0, with the install line in its opening paragraph', () => {
       expect(patch).not.toBe('');
       expect(text.indexOf('## 0.15.1\n')).toBeLessThan(text.indexOf('## 0.15.0\n'));
-      expect(patch).toContain('`npm i -g tagreeve` installs this release.');
+      const opening = patch.slice(0, patch.indexOf('\n### '));
+      expect(opening).toContain('`npm i -g tagreeve` installs this release.');
     });
 
-    it('has the four parts after the opening paragraph, in order', () => {
+    it('has the four parts, in order, after the opening paragraph', () => {
       const headings = [...patch.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
       expect(headings).toEqual(['Fixes', 'Field test of 0.15.0-rc.1', 'Upgrading from 0.15.0', 'Known in 0.15.1']);
     });
 
-    it('names exactly the shipped fixes by their issue numbers in Fixes, and not #1882', () => {
-      const fixBullets = partOf('Fixes').split('\n').filter((line) => line.startsWith('- '));
-      expect(fixBullets.flatMap((line) => line.match(/#\d+/g) ?? [])).toEqual(['#1897', '#1900', '#1901', '#1880', '#1881']);
+    it('names the shipped fixes by issue number across Fixes, and never #1882', () => {
+      expect(issuesIn(partOf('Fixes'))).toEqual(['#1880', '#1881', '#1897', '#1900', '#1901']);
     });
 
-    it('says a 0.15.0 record, baseline and config read as before', () => {
+    it('names the two rc.2 fixes that shipped in 0.15.0-rc.2 and 0.15.0 across the field test part', () => {
+      expect(issuesIn(partOf('Field test of 0.15.0-rc.1'))).toEqual(expect.arrayContaining(['#1890', '#1891']));
+      expect(partOf('Field test of 0.15.0-rc.1')).toContain('0.15.0-rc.2');
+    });
+
+    it('says a 0.15.0 record, baseline and config read as before, and names the arm64 rebuild', () => {
       expect(partOf('Upgrading from 0.15.0')).toContain('A 0.15.0 record, baseline and config read as before.');
+      expect(partOf('Upgrading from 0.15.0')).toContain('tagreeve server-container build');
     });
 
-    it('names the open items of 0.16.0 and #1882 in Known', () => {
-      const knownBullets = partOf('Known in 0.15.1').split('\n').filter((line) => line.startsWith('- '));
-      expect(knownBullets.flatMap((line) => line.match(/#\d+/g) ?? [])).toEqual(['#1902', '#1898', '#1899', '#1882']);
+    it('names the open items of 0.16.0 and #1882 across Known', () => {
+      expect(issuesIn(partOf('Known in 0.15.1'))).toEqual(['#1882', '#1898', '#1899', '#1902']);
     });
 
     it('has a package version of at least 0.15.1', () => {
