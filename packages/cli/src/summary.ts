@@ -15,6 +15,8 @@ export interface BaselineSummary {
   changes: string[];
   /** Set when the baseline has optional keys: the ones this run lacks. A note, not drift. */
   optionalMissing?: OptionalMissing[];
+  /** Set when the run's container asked Google for fewer destinations than the baseline's records did. Not drift. */
+  serverContainer?: { destination: { run: number; baseline: number } };
 }
 
 export interface OptionalMissing {

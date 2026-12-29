@@ -1,4 +1,4 @@
-import { isServerContainerRequest, type Request, type Response } from '@tagreeve/core';
+import { isServerContainerRequest, serverHostEntryFor, type Request, type Response, type ServerContainerRecord } from '@tagreeve/core';
 
 export interface ServerContainerRejected {
   pass: boolean;
@@ -8,6 +8,23 @@ export interface ServerContainerRejected {
 
 const NO_ANSWER = 'no answer';
 const COUNTS = /^(\d+) of (\d+) requests to the server container were rejected/;
+
+/**
+ * A GTM diagnostic ping: a browser request to a `serverHosts` host whose path after the host's path prefix is `/a` and
+ * whose `id` query starts with `GTM-`. The page sends it to report the container's state, so it is not a hit.
+ */
+export function isGtmDiagnosticPing(request: Pick<Request, 'url'>, serverHosts: readonly string[]): boolean {
+  const entry = serverHostEntryFor(request.url, serverHosts);
+  if (!entry) return false;
+  let url: URL;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return false;
+  }
+  const path = entry.prefix === undefined ? url.pathname : url.pathname.slice(entry.prefix.length);
+  return path === '/a' && (url.searchParams.get('id') ?? '').startsWith('GTM-');
+}
 
 export function rejectedCounts(message: string | undefined): { rejected: number; counted: number } | null {
   const m = COUNTS.exec(message ?? '');
@@ -27,9 +44,17 @@ export function serverHostRequestCount(requests: readonly Request[], serverHosts
 
 /** The browser requests both container checks count: redirect hops are left out as well. */
 function countedRequests(requests: readonly Request[], serverHosts: readonly string[]): Request[] {
+  return browserRequests(requests, serverHosts).filter((r) => !isGtmDiagnosticPing(r, serverHosts));
+}
+
+function browserRequests(requests: readonly Request[], serverHosts: readonly string[]): Request[] {
   return requests.filter(
     (r) => !r.captured && r.outcome !== 'passed' && r.initiator !== 'unload' && r.initiator !== 'redirect' && isServerContainerRequest(r, serverHosts),
   );
+}
+
+function pingsLeftOut(requests: readonly Request[], serverHosts: readonly string[]): number {
+  return browserRequests(requests, serverHosts).length - countedRequests(requests, serverHosts).length;
 }
 
 /**
@@ -49,9 +74,11 @@ export function serverContainerRejected(
     const status = statusOf.get(r.id);
     return status === undefined || status >= 400;
   });
+  const pings = pingsLeftOut(requests, serverHosts);
+  const left = pings > 0 ? ` (${pings} GTM diagnostic ping${pings === 1 ? '' : 's'} left out)` : '';
   const warn = rejected.length >= 2 && rejected.length * 2 > counted.length;
   if (!warn) {
-    return { pass: true, evidence: [], message: `${rejected.length} of ${counted.length} requests to the server container were rejected.` };
+    return { pass: true, evidence: [], message: `${rejected.length} of ${counted.length} requests to the server container were rejected${left}.` };
   }
   const byStatus = new Map<number, number>();
   let unanswered = 0;
@@ -65,7 +92,7 @@ export function serverContainerRejected(
   return {
     pass: false,
     evidence: rejected.map((r) => r.id),
-    message: `${rejected.length} of ${counted.length} requests to the server container were rejected (${parts.join(', ')}).`,
+    message: `${rejected.length} of ${counted.length} requests to the server container were rejected (${parts.join(', ')})${left}.`,
   };
 }
 
@@ -110,4 +137,41 @@ export function serverContainerSilent(input: SilentInput): ServerContainerSilent
   if (input.rejectCell) parts.push('A reject cell may send nothing by design.');
   if (input.hasDiagnostics) parts.push('The record keeps fixed diagnostic categories and counts.');
   return { pass: false, evidence: answered.map((r) => r.id), message: parts.join(' ') };
+}
+
+export interface ServerContainerForward {
+  pass: boolean;
+  evidence: string[];
+  message: string;
+}
+
+const FORWARD_CLASSES = ['serverjs', 'config', 'destination'] as const;
+const CLASS_LABEL = { serverjs: 'server.js', config: 'config', destination: 'destination' } as const;
+
+/**
+ * Warns when a Google load the server container asked for did not succeed: the proxy counts each forward when it
+ * arrives, so a destination that failed still reads as asked for. The message holds counts only.
+ */
+export function serverContainerForward(answers: NonNullable<ServerContainerRecord['passThroughAnswers']>, hasDiagnostics: boolean): ServerContainerForward {
+  const clauses: string[] = [];
+  let total = 0;
+  for (const name of FORWARD_CLASSES) {
+    const a = answers[name];
+    const asked = a.ok + a.errorStatus + a.failed + a.unanswered;
+    total += asked;
+    const parts = [
+      a.errorStatus > 0 && `error status: ${a.errorStatus}`,
+      a.failed > 0 && `no answer: ${a.failed}`,
+      a.unanswered > 0 && `still open: ${a.unanswered}`,
+    ].filter(Boolean);
+    if (parts.length > 0) clauses.push(`${asked - a.ok} of ${asked} ${CLASS_LABEL[name]} loads the server container asked Google for did not succeed (${parts.join(', ')}).`);
+  }
+  if (clauses.length === 0) {
+    return { pass: true, evidence: [], message: total === 0 ? 'The server container asked Google for no load.' : `All ${total} Google load${total === 1 ? '' : 's'} of the server container succeeded.` };
+  }
+  const message = [...clauses];
+  const d = answers.destination;
+  if (d.errorStatus + d.failed + d.unanswered > 0) message.push('A GA4 property whose destination did not load gets no calls.');
+  if (hasDiagnostics) message.push('The record keeps fixed diagnostic categories and counts.');
+  return { pass: false, evidence: [], message: message.join(' ') };
 }

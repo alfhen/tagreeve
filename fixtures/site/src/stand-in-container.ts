@@ -12,7 +12,13 @@ export const FIXTURE_AUTH = 'pw-fixture-auth';
 export const FIXTURE_PINTEREST_TOKEN = 'pw-fixture-pinterest-token';
 const PINTEREST_URL = 'https://api.pinterest.com/v5/ad_accounts/100000000000002/events';
 const CONTAINER_URL = `https://www.googletagmanager.com/server.js?id=GTM-PWTEST1&gtm_auth=${FIXTURE_AUTH}`;
-const DESTINATION_URL = 'https://www.googletagmanager.com/s/gtag/destination?id=G-PWTEST0001';
+const DESTINATION_BASE = 'https://www.googletagmanager.com/s/gtag/destination?id=';
+const DEFAULT_DESTINATION = 'G-PWTEST0001';
+/** The config answer names the destinations to load as `destinations=G-PWTEST0001,G-PWTEST0002`. An answer that names none loads `G-PWTEST0001` alone. */
+const DESTINATIONS_IN_BODY = /destinations=([A-Za-z0-9,-]+)/;
+/** The line a container logs for a destination that did not load. The record keeps only its category. */
+export const DESTINATION_FAILURE_LINE = "TypeError: Cannot read properties of undefined (reading 'data')";
+const DESTINATION_SETTLE_MS = 1000;
 const TRIGGER_PATHS = new Set(['/g/collect', '/pixel', '/capi']);
 /** The query value that makes the stand-in run the shipped server tag reporter template: `?tagreport=server`. */
 export const OPT_IN_PARAM = 'tagreport';
@@ -87,6 +93,10 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
   let closing = false;
   let ca: string | undefined;
   let silentLogged = 0;
+  let destinations: string[] = [DEFAULT_DESTINATION];
+  // Without a named list the single default destination is called whatever its answer was, as before the list existed.
+  let named = false;
+  const loaded = new Set<string>();
 
   function track<T>(work: Promise<T>): Promise<T> {
     pending.add(work);
@@ -182,15 +192,30 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
     // These lines are what a careless container would log; the runner's scrub has to remove them.
     console.error(`Config ${FIXTURE_CONFIG}`);
     console.error(`Proxy ${env.HTTP_PROXY ?? 'none'}`);
-    for (const url of [CONTAINER_URL, DESTINATION_URL]) {
+    const fetchOne = async (url: string): Promise<Reply | undefined> => {
       console.error(`Fetching ${url}`);
       try {
         const reply = await viaProxy('GET', url);
         console.error(`Answered ${reply.status}`);
+        return reply;
       } catch (error) {
         console.error(`Fetch failed: ${error instanceof Error ? error.message : String(error)}`);
+        return undefined;
       }
+    };
+    const config = await fetchOne(CONTAINER_URL);
+    const listed = DESTINATIONS_IN_BODY.exec(config?.body ?? '')?.[1]?.split(',').filter((id) => id !== '');
+    if (listed && listed.length > 0) {
+      destinations = listed;
+      named = true;
     }
+    // A held answer must not keep the container from being ready, so the loads get a short time and later hits skip what has not loaded.
+    const loads = destinations.map(async (id) => {
+      const reply = await fetchOne(`${DESTINATION_BASE}${id}`);
+      if (reply?.status === 200 && reply.body !== '') loaded.add(id);
+    });
+    await Promise.race([Promise.allSettled(loads), new Promise<void>((resolve) => timers.add(setTimeout(resolve, DESTINATION_SETTLE_MS)))]);
+    for (const load of loads) track(load);
     ready = true;
   }
 
@@ -249,12 +274,14 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
       ],
     });
     const ga4Body = `en=${encodeURIComponent(fields.eventName)}${fields.copyGa4 ? '' : `&ep.event_id=${encodeURIComponent(fields.eventId)}`}`;
+    const callable = named ? destinations.filter((id) => loaded.has(id)) : destinations;
+    for (const id of destinations) if (!callable.includes(id)) console.error(DESTINATION_FAILURE_LINE);
     const calls: Array<[string, string, string | undefined]> = [
-      ['POST', `https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=${encodeURIComponent(fields.clientId ?? 'pw-client.1')}&en=${encodeURIComponent(fields.eventName)}`, ga4Body],
+      ...callable.map((id): [string, string, string | undefined] => ['POST', `https://www.google-analytics.com/g/collect?v=2&tid=${id}&cid=${encodeURIComponent(fields.clientId ?? 'pw-client.1')}&en=${encodeURIComponent(fields.eventName)}`, ga4Body]),
       ['GET', `https://www.googleadservices.com/pagead/conversion/000000001/?label=pw-label&oid=${encodeURIComponent(fields.eventId)}`, undefined],
       ['POST', 'https://graph.facebook.com/v21.0/100000000000001/events?access_token=pw-fixture-access-token', capi],
     ];
-    for (const [method, url, body] of fields.send === 'ga4' ? calls.slice(0, 1) : calls) {
+    for (const [method, url, body] of fields.send === 'ga4' ? calls.slice(0, callable.length) : calls) {
       console.error(`Calling ${url}`);
       await viaProxy(method, url, body).catch((error: unknown) => {
         console.error(`Vendor call failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -329,6 +356,12 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
     if (req.method === 'POST' && url.pathname === '/data' && url.searchParams.get('standin') === 'data') {
       req.resume();
       res.writeHead(202).end();
+      return;
+    }
+    // A GTM diagnostic ping, which a container with no matching client answers with a 400.
+    if (url.pathname === '/a') {
+      req.resume();
+      res.writeHead(400).end();
       return;
     }
     if (req.method !== 'POST' || !TRIGGER_PATHS.has(url.pathname)) {

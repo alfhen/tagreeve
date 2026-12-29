@@ -10,7 +10,7 @@ const SUMMARY_KEYS = [
   'runId', 'label', 'path', 'defaults', 'pass', 'ok', 'hits', 'dataLayer', 'tags', 'epochs', 'flags', 'skippedFields', 'results', 'canaries', 'testPayment', 'testServerContainer', 'serverContainer', 'baseline',
 ];
 const SUMMARY_CONTAINER_KEYS = ['calls', 'exact', 'probable', 'unlinked', 'forwarded', 'notExact', 'error', 'loaderUnwrapped'];
-const RECORD_CONTAINER_KEYS = ['image', 'startedAt', 'requests', 'passThrough', 'refused', 'unlinked', 'error', 'loaderUnwrapped'];
+const RECORD_CONTAINER_KEYS = ['image', 'startedAt', 'requests', 'passThrough', 'passThroughAnswers', 'refused', 'unlinked', 'error', 'loaderUnwrapped', 'diagnostics'];
 const REQUEST_KEYS = ['type', 'id', 'runId', 'stepId', 't', 'method', 'url', 'resourceType', 'frameUrl', 'initiator', 'headers', 'postData', 'outcome', 'failure', 'redacted', 'secretsRedacted', 'captured', 'frame'];
 
 let upstream: http.Server;

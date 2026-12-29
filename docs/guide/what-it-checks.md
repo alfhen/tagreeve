@@ -52,6 +52,8 @@ With `--server-container`, the local container can answer most browser requests 
 
 The local container can also run without error, answer at least one browser request with a status below 400 without rejecting most of them, and send no vendor call that Tagreeve decodes. Tagreeve then warns with counts, and a `mustNot` that passed reads cannot evaluate, because it passed on no evidence, unless the rule has a note of its own, is `sentBy: browser`, or is a `tag`, `dataLayer` or `cookie` rule. See [serverContainerSilent](../cli.md#servercontainersilent).
 
+A Google load of the local container can also fail: a destination that answered with an error status, no answer or no answer yet. A GA4 property whose destination did not load gets no calls, and the run can still pass because another property got some. Tagreeve then warns with counts, and a `mustNot` on `ga4`, `google-ads` or no vendor that passed reads cannot evaluate. A load that never reached Tagreeve's proxy shows only against a baseline, which keeps how many destinations the container asked for. See [serverContainerForward](../cli.md#servercontainerforward).
+
 With `canaries: true`, Tagreeve puts fake click IDs on the start URL. It then searches the requests to other hosts for them and for the run's fake email and phone, in several encodings. The `identifierRoute` check fails the run when a planted value reaches such a host while the visitor's consent forbids it. A value found only in the page URL gives a warning. A pass says only that nothing was found in the searched forms and parts: headers, including Referer and Cookie, are not searched, and the message counts the requests it skipped.
 
 ## Stub mode

@@ -199,6 +199,46 @@ describe('recording proxy', () => {
     expect(seen.map((r) => new URL(r.url).pathname)).toEqual(['/gtm.js']);
   });
 
+  // Intent: docs/plan-0.16.0.md C160-7. The four counts of a class add up to its passThrough count.
+  it('counts each forward by its answer: ok, error status, failed, and still open at the read', async () => {
+    let release: (() => void) | undefined;
+    const answers: Array<() => Promise<{ status: number }>> = [
+      async () => ({ status: 200 }),
+      async () => ({ status: 500 }),
+      async () => {
+        throw new Error('connection reset');
+      },
+      () => new Promise<{ status: number }>((resolve) => (release = () => resolve({ status: 200 }))),
+    ];
+    const p = await start({ forward: () => answers.shift()!() });
+    const dest = (id: string) => `https://www.googletagmanager.com/s/gtag/destination?id=${id}`;
+    await viaTunnel(p, dest('G-PWTEST0001'));
+    await viaTunnel(p, dest('G-PWTEST0002'));
+    await viaTunnel(p, dest('G-PWTEST0003'));
+    const held = viaTunnel(p, dest('G-PWTEST0004')).catch(() => undefined);
+    await vi.waitFor(() => expect(p.passThrough().destination).toBe(4));
+    expect(p.passThroughAnswers()).toEqual({
+      serverjs: { ok: 0, errorStatus: 0, failed: 0, unanswered: 0 },
+      config: { ok: 0, errorStatus: 0, failed: 0, unanswered: 0 },
+      destination: { ok: 1, errorStatus: 1, failed: 1, unanswered: 1 },
+    });
+    release?.();
+    await held;
+  });
+
+  it('does not count an answer that comes after close', async () => {
+    let release: (() => void) | undefined;
+    const p = await start({ forward: () => new Promise((resolve) => (release = () => resolve({ status: 200 }))) });
+    void viaTunnel(p, 'https://www.googletagmanager.com/server.js?id=GTM-PWTEST1').catch(() => undefined);
+    await vi.waitFor(() => expect(p.passThrough().config).toBe(1));
+    const before = p.passThroughAnswers();
+    await p.close();
+    release?.();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(p.passThroughAnswers()).toEqual(before);
+    expect(before.config).toEqual({ ok: 0, errorStatus: 0, failed: 0, unanswered: 1 });
+  });
+
   it('answers 502 without a message when the handler throws', async () => {
     const p = await start({
       handler: () => {

@@ -51,6 +51,20 @@ export interface RecordingProxyOptions {
 
 export type PassThroughCounts = Record<ForwardClass, number>;
 
+/** How each forward of a class was answered. The four counts add up to the class's `passThrough` count. */
+export interface ForwardAnswers {
+  /** Status below 400. */
+  ok: number;
+  /** Status 400 or more. */
+  errorStatus: number;
+  /** No answer: the forward threw, from a connection error or its time limit. */
+  failed: number;
+  /** Still open when the counts were read. */
+  unanswered: number;
+}
+
+export type PassThroughAnswers = Record<ForwardClass, ForwardAnswers>;
+
 export interface RecordingProxy {
   readonly host: string;
   readonly port: number;
@@ -58,6 +72,7 @@ export interface RecordingProxy {
   /** The per-run secret. Send it as the password of `Proxy-Authorization: Basic`. */
   readonly credential: string;
   passThrough(): PassThroughCounts;
+  passThroughAnswers(): PassThroughAnswers;
   /** Requests answered 407 for a missing or wrong credential. */
   refused(): number;
   close(): Promise<void>;
@@ -110,6 +125,13 @@ export async function createRecordingProxy(options: RecordingProxyOptions): Prom
   const idleMs = options.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   const maxBody = options.maxBodyBytes ?? MAX_BODY_BYTES;
   const counts: PassThroughCounts = { serverjs: 0, config: 0, destination: 0 };
+  const settled: Record<ForwardClass, { ok: number; errorStatus: number; failed: number }> = {
+    serverjs: { ok: 0, errorStatus: 0, failed: 0 },
+    config: { ok: 0, errorStatus: 0, failed: 0 },
+    destination: { ok: 0, errorStatus: 0, failed: 0 },
+  };
+  // A forward that ends because the proxy closed must not move a count: the answers were read before close.
+  let closed = false;
   let refusedCount = 0;
   const sockets = new Set<Duplex>();
   const tunnelTargets = new WeakMap<Duplex, Target>();
@@ -180,7 +202,13 @@ export async function createRecordingProxy(options: RecordingProxyOptions): Prom
       const forwardClass = classifyForward(request.method, url);
       if (forwardClass) {
         counts[forwardClass] += 1;
-        answer = await options.forward(request);
+        try {
+          answer = await options.forward(request);
+        } catch (error) {
+          if (!closed) settled[forwardClass].failed += 1;
+          throw error;
+        }
+        if (!closed) settled[forwardClass][answer.status < 400 ? 'ok' : 'errorStatus'] += 1;
       } else {
         answer = await options.handler(request);
       }
@@ -289,8 +317,17 @@ export async function createRecordingProxy(options: RecordingProxyOptions): Prom
     username: USERNAME,
     credential,
     passThrough: () => ({ ...counts }),
+    passThroughAnswers: () => {
+      const out = {} as PassThroughAnswers;
+      for (const forwardClass of Object.keys(counts) as ForwardClass[]) {
+        const { ok, errorStatus, failed } = settled[forwardClass];
+        out[forwardClass] = { ok, errorStatus, failed, unanswered: counts[forwardClass] - ok - errorStatus - failed };
+      }
+      return out;
+    },
     refused: () => refusedCount,
     async close() {
+      closed = true;
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
