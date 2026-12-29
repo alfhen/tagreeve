@@ -4,14 +4,17 @@
 
 ## Goals this release serves
 
-From `docs/goals.md`. C160 was checked against it before this plan entry was written.
+From `docs/goals.md`. C160 was checked against it before this plan entry was written. D160, A160, J160, I160, G160 and O160 were checked against the goals and non-goals of `docs/goals.md` when this plan was written. The release-prep entries add no product behaviour.
 
-- **Express expected behaviour as data, and report pass or fail with evidence.** A server-side `mustNot` rule passes on no evidence when one destination of the container never loaded. C160 gives the run a record of how each load was answered, and a reference to compare it against.
-- **Make it easy to change a GTM config reliably.** A person who changes a container learns that a destination stopped loading, and not only that the run passed.
-- **Be safe by default.** C160 adds counts only. No header, body, URL, container log line or value is kept.
-- **Keep the core platform-neutral.** C160 names no platform.
+- **Express expected behaviour as data, and report pass or fail with evidence.** C160 gives a run a record of how each Google load was answered. A160 makes a `[*]` rule hold for every item of an array, so one item without its key no longer passes. J160 reports a failed run as one JSON object, with its reason and step.
+- **Compare two runs, or a run against a saved baseline, per vendor and per event.** D160 diffs two suite folders cell by cell. G160 keeps one baseline folder per region, so a regional run compares with its own region.
+- **Expose all of this to agents through the CLI, with stable, structured `--json` results.** D160 and J160 add `--json` output. I160 writes its file and adds one `identityOut` field to `--json`.
+- **Be safe by default.** O160 is opt-in and blocks writes in stub mode. I160 writes its file owner-only, prints none of its values and writes nothing without the option. C160 adds counts only.
+- **Make it easy to change a GTM config reliably.** D160 shows what a change did to each cell. A failed run now names its reason and step (J160).
+- **Record what a site sends to each tracking vendor, for a scripted visitor.** G160 runs the same scenarios as a visitor in a named locale and time zone. It does not change the IP.
+- **Keep the core platform-neutral.** None of these entries adds a check that needs one platform. The Shopify cart paths in O160's docs are an example only.
 
-No entry widens the product or touches a non-goal. Checked against the non-goals of `docs/goals.md`: C160 is not a production monitor, a schema registry, a trigger explanation or a change to GTM containers. It reads what the user's own local container does on a recorded run.
+No entry widens the product or touches a non-goal. Checked against the non-goals of `docs/goals.md`: none of these entries is a production monitor, a schema registry, a trigger explanation, a change to GTM containers, a hosted service or a second interface. C160 reads what the user's own local container does on a recorded run.
 
 ## Decisions
 
@@ -243,9 +246,19 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 
 **R160C1 Release prep for 0.16.0-rc.1.** Round cap 2. Starts after every build that stays in 0.16.0 has merged.
 
-**Behaviour.** It runs `scripts/bump-version.sh 0.16.0-rc.1`; writes the `## 0.16.0-rc.1` section of `CHANGELOG.md` from the PR lines, with an upgrade section saying that some `[*]` rules can start to fail (A160) and that a 0.15.1 record, baseline, suite manifest and config read as before; writes the `docs/design.md` lines of every build except C160, the revision line and the §15 milestone line; and adds a `describe('0.16.0-rc.1')` block to `scripts/changelog-markers.test.ts`. The Public Suffix List step of `docs/release.md` applies: bump `tldts` to the newest version at least two weeks old in the root, `packages/recorder` and `packages/expect`, with the lockfile. `site/demo/` is re-recorded only if `pnpm docs:test` shows a change.
+**Behaviour.** It runs `scripts/bump-version.sh 0.16.0-rc.1`, which sets `version` in the root `package.json`, rewrites the README Status line, the current-release sentence in `docs/cli.md` and the version in line 3 of `docs/design.md`, and refuses a version that is not higher than the current one. By hand, it writes the `## 0.16.0-rc.1` section of `CHANGELOG.md` from the PR lines, with an upgrade section saying that some `[*]` rules can start to fail (A160) and that a 0.15.1 record, baseline, suite manifest and config read as before. It writes the README `In 0.16.0-rc.1` line above the `In 0.15.1` line, in the same form. It writes the `docs/design.md` lines of every build except C160, the revision line and the §15 milestone line. It adds a `describe('0.16.0-rc.1')` block to `scripts/changelog-markers.test.ts`. The Public Suffix List step of `docs/release.md` is conditional: it bumps `tldts` only when a newer version at least two weeks old exists, in the root, `packages/recorder` and `packages/expect`, with the lockfile. Otherwise the PR says none was due. `site/demo/` is re-recorded only if `pnpm docs:test` shows a change.
 
-**Merge.** Gated: the maintainer merges it, and CI publishes the candidate under `next`.
+**Touches.** `package.json` (`version`, and `tldts` only if the step is due; gated); `packages/recorder/package.json` and `packages/expect/package.json` (`tldts` only if due; gated); `pnpm-lock.yaml` (only if due; gated); `README.md` (the Status line from the script, and the `In 0.16.0-rc.1` line by hand); `docs/cli.md` (the current-release sentence from the script); `docs/design.md` (line 3 from the script, the section 15 milestone line and the build lines by hand); `CHANGELOG.md` (the `## 0.16.0-rc.1` section); `scripts/changelog-markers.test.ts` (the `describe` block); `site/demo/` (only if `pnpm docs:test` shows a change).
+
+**Acceptance.**
+
+| ID | Kind | Statement | Check |
+| --- | --- | --- | --- |
+| R160C1-1 | behaviour | `scripts/bump-version.sh 0.16.0-rc.1` sets the version in the root `package.json`, the README Status line, `docs/cli.md` and `docs/design.md` line 3, and refuses a version that is not higher than 0.15.1. | Run the script on the branch and read the printed files; run it with a lower version and see the refusal |
+| R160C1-2 | behaviour | The README `In 0.16.0-rc.1` line and the `CHANGELOG.md` section exist, and the upgrade section names A160 and the unchanged 0.15.1 record, baseline, suite manifest and config. | Read of `README.md` and `CHANGELOG.md`, and `scripts/changelog-markers.test.ts` |
+| R160C1-3 | regression | Each `tldts` version in the three package files is the newest one at least two weeks old, or the PR says none was due. | Read the lockfile and the npm publish dates of `tldts` |
+| R160C1-4 | regression | `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm docs:test` pass on the release-prep branch. | Those commands |
+| R160C1-5 | behaviour | After merge, `tagreeve@next` serves 0.16.0-rc.1 and the tag `v0.16.0-rc.1` holds this commit. | `node scripts/check-npm-dist-tag.ts 0.16.0-rc.1`, and the Git-tag install in `AGENTS.md` |
 
 ## FT160 Field test of 0.16.0-rc.1
 
@@ -253,11 +266,34 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 
 **Behaviour.** It installs the npm candidate and the Git tag in throwaway folders and checks `tagreeve --version`. On the two stores allowed for the 0.15.0-rc.1 field test, in stub mode as a visitor (no log-in, cart change, form, checkout or payment), it runs the same scenarios as a suite with 0.15.1 and with 0.16.0-rc.1, and reads the pair with D160, which is also the regression check. It checks A160 with a `classes` rule on item arrays, J160 with a hit wait that cannot match, I160 by reading the file's keys, G160 with one run per region preset, O160 by running each store's scenarios with `--read-only` and counting false blocks, and C160 with the fixture's stand-in container and two destinations on loopback. The plain GTM setup is covered by `e2e/plain-gtm.e2e.test.ts` in CI. Findings go into issues in fixture terms. A regression or a defect in a 0.16.0 feature is fixed in 0.16.0-rc.2 before R160F, as Decision 13 says.
 
+**Touches.** None in the repository. FT160 runs the candidates in throwaway folders outside the working copy, and files its findings as issues.
+
+**Acceptance.**
+
+| ID | Kind | Statement | Check |
+| --- | --- | --- | --- |
+| FT160-1 | behaviour | The npm candidate and the Git-tag install, each in a throwaway folder, print `tagreeve --version` as 0.16.0-rc.1. | The two installs in `AGENTS.md` |
+| FT160-2 | regression | The 0.15.1 and 0.16.0-rc.1 suites on the two stores, read with D160, differ only where a 0.16.0 entry says they do. | D160's `diff` of the two suite folders |
+| FT160-3 | behaviour | A160, J160, I160, G160, C160 and O160 each show the behaviour their entry's acceptance lines name, on the stores or on loopback as the Behaviour line says. | The runs the Behaviour line lists |
+| FT160-4 | privacy | Each false block by `--read-only` on a store is an issue in fixture terms before R160F. | The counts of O160's run on each store |
+
 ## R160F Release prep for 0.16.0
 
 **R160F Release prep for 0.16.0.** Round cap 2. Starts after FT160 (and any later candidate's check) passes.
 
-**Behaviour.** The same steps as R160C1 for 0.16.0, with a `Field test of 0.16.0-rc.1` block in fixture terms and a `## 0.16.0` section listing what 0.16.0 ships. The Public Suffix List step applies again. Then the crew runs `node scripts/check-npm-dist-tag.ts 0.16.0` and the Git-tag install in `AGENTS.md`.
+**Behaviour.** The same steps as R160C1 for 0.16.0: `scripts/bump-version.sh 0.16.0`, the README Status line from the script and the `In 0.16.0` line by hand, the `## 0.16.0` section of `CHANGELOG.md` listing what 0.16.0 ships, with a `Field test of 0.16.0-rc.1` block in fixture terms, the design lines and the section 15 milestone line, and the `describe('0.16.0')` block. The Public Suffix List step is conditional, as in R160C1. Then the crew runs `node scripts/check-npm-dist-tag.ts 0.16.0` and the Git-tag install in `AGENTS.md`.
+
+**Touches.** The same files as R160C1, for 0.16.0: `package.json` (gated), `packages/recorder/package.json`, `packages/expect/package.json` and `pnpm-lock.yaml` (only if the `tldts` step is due; gated), `README.md`, `docs/cli.md`, `docs/design.md`, `CHANGELOG.md`, `scripts/changelog-markers.test.ts`, and `site/demo/` only if `pnpm docs:test` shows a change.
+
+**Acceptance.**
+
+| ID | Kind | Statement | Check |
+| --- | --- | --- | --- |
+| R160F-1 | behaviour | `scripts/bump-version.sh 0.16.0` sets the version to 0.16.0 and refuses a version that is not higher than 0.16.0-rc.1. | Run the script on the branch and read the printed files |
+| R160F-2 | behaviour | The README `In 0.16.0` line, and the `## 0.16.0` section with its `Field test of 0.16.0-rc.1` block, name what 0.16.0 ships and what FT160 found. | Read of `README.md` and `CHANGELOG.md` |
+| R160F-3 | regression | Each `tldts` version is the newest one at least two weeks old, or the PR says none was due. | Read the lockfile and the npm publish dates of `tldts` |
+| R160F-4 | regression | `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm docs:test` pass on the release-prep branch. | Those commands |
+| R160F-5 | behaviour | After merge, `tagreeve@latest` serves 0.16.0 and the tag `v0.16.0` holds this commit. | `node scripts/check-npm-dist-tag.ts 0.16.0`, and the Git-tag install in `AGENTS.md` |
 
 **Merge.** Gated: the maintainer merges it, and CI publishes under `latest`.
 
@@ -303,7 +339,8 @@ Text summary: P160 starts the wave-1 builds D160, A160, J160 and I160, with C160
 
 Checked at `e412e16`, the plan's base commit on main.
 
-- `packages/cli/src/report/suite.ts` holds `resolveSuiteDir`, `loadSuite`, `SuiteCell`, `cellText` and `isManifest`. D160 and J160 use them.
+- `packages/cli/src/report/suite.ts` holds `resolveSuiteDir` (line 237) and `loadSuite` (line 252), which D160 reads with, and the private `isManifest` (line 206), which J160 may change.
+- `packages/cli/src/suite.ts` holds `SuiteCell` (line 20) and `cellText` (line 144). J160 changes both.
 - `packages/cli/src/diff.ts` holds `diffCommand` at line 235. D160 changes its folder dispatch.
 - `packages/recorder/src/steps.ts` holds `HitWaitTimeout` at line 98 and `StepError` at line 100. J160 changes both.
 - `packages/recorder/src/recorder.ts` holds `Recorder.close` at line 1259, `handleRoute` and `routeWithRedirectCheck`. O160 changes them, and C160 and G160 touch `close` and `newContext`.
