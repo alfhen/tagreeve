@@ -155,6 +155,12 @@ describe('GTM diagnostic pings (C160-6)', () => {
       evidence: [],
       message: '0 of 10 requests to the server container were rejected (13 GTM diagnostic pings left out).',
     });
+    const only = [ping(), ping()];
+    expect(serverContainerRejected(only, only.map((r) => res(r, 400)), [HOST])).toEqual({
+      pass: true,
+      evidence: [],
+      message: 'No requests to the server container to check (2 GTM diagnostic pings left out).',
+    });
     expect(serverContainerRejected([...hits, ping()], [...hits.map((r) => res(r, 200)), res(requests[10]!, 400)], [HOST]).message).toContain('(1 GTM diagnostic ping left out)');
   });
 });

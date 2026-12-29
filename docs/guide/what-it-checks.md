@@ -48,7 +48,7 @@ Google tags also send the Consent Mode signals they were set up with. Tagreeve w
 
 Tracking also needs the same visitor ID in every part of the site. Google Analytics keeps a client ID and a session ID. A checkout on another host or in a frame can start with new ones, and the visit then looks like two visitors. Tagreeve warns when the IDs do not carry over. The warning names the measurement ID and the two places, and never prints an ID. See [idHandover](../cli.md#idhandover).
 
-With `--server-container`, the local container can answer most browser requests with an error while the run still looks fine. Tagreeve warns when more than half of the requests to the container, and at least 2, were rejected. The warning gives counts and status codes only. See [serverContainerRejected](../cli.md#servercontainerrejected).
+With `--server-container`, the local container can answer most browser requests with an error while the run still looks fine. Tagreeve warns when more than half of the requests to the container, and at least 2, were rejected. GTM diagnostic pings are left out of that count, and the message says how many. The warning gives counts and status codes only. See [serverContainerRejected](../cli.md#servercontainerrejected).
 
 The local container can also run without error, answer at least one browser request with a status below 400 without rejecting most of them, and send no vendor call that Tagreeve decodes. Tagreeve then warns with counts, and a `mustNot` that passed reads cannot evaluate, because it passed on no evidence, unless the rule has a note of its own, is `sentBy: browser`, or is a `tag`, `dataLayer` or `cookie` rule. See [serverContainerSilent](../cli.md#servercontainersilent).
 

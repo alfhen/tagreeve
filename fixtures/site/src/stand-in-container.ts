@@ -93,6 +93,7 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
   let closing = false;
   let ca: string | undefined;
   let silentLogged = 0;
+  let failureTextLogged = 0;
   let destinations: string[] = [DEFAULT_DESTINATION];
   // Without a named list the single default destination is called whatever its answer was, as before the list existed.
   let named = false;
@@ -275,7 +276,15 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
     });
     const ga4Body = `en=${encodeURIComponent(fields.eventName)}${fields.copyGa4 ? '' : `&ep.event_id=${encodeURIComponent(fields.eventId)}`}`;
     const callable = named ? destinations.filter((id) => loaded.has(id)) : destinations;
-    for (const id of destinations) if (!callable.includes(id)) console.error(DESTINATION_FAILURE_LINE);
+    for (const id of destinations) {
+      if (callable.includes(id)) continue;
+      console.error(DESTINATION_FAILURE_LINE);
+      // Two hits log free text and a plain proxy credential beside the failure line, so the record and the reports have something to leak.
+      if (failureTextLogged < SILENT_LOGGED_HITS) {
+        failureTextLogged += 1;
+        console.error(`${SILENT_FREE_TEXT} config=${FIXTURE_CONFIG} credential=${SILENT_CREDENTIAL_MARKER}`);
+      }
+    }
     const calls: Array<[string, string, string | undefined]> = [
       ...callable.map((id): [string, string, string | undefined] => ['POST', `https://www.google-analytics.com/g/collect?v=2&tid=${id}&cid=${encodeURIComponent(fields.clientId ?? 'pw-client.1')}&en=${encodeURIComponent(fields.eventName)}`, ga4Body]),
       ['GET', `https://www.googleadservices.com/pagead/conversion/000000001/?label=pw-label&oid=${encodeURIComponent(fields.eventId)}`, undefined],

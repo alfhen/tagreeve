@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { standInContainerPath } from '../fixtures/site/src/index.ts';
-import { FIXTURE_AUTH, FIXTURE_CONFIG, FIXTURE_PINTEREST_TOKEN, DESTINATION_FAILURE_LINE } from '../fixtures/site/src/stand-in-container.ts';
+import { DESTINATION_FAILURE_LINE, FIXTURE_AUTH, FIXTURE_CONFIG, FIXTURE_PINTEREST_TOKEN, SILENT_CREDENTIAL_MARKER, SILENT_FREE_TEXT, SILENT_LOGGED_HITS } from '../fixtures/site/src/stand-in-container.ts';
 import { outDir, runCli, site, type CliRun } from './cli-helpers.ts';
 
 // Intent: docs/plan-0.16.0.md C160 (issue #1902, from the 0.15.0-rc.1 field test): a server container whose Google
@@ -15,6 +15,7 @@ const REJECTED = 'builtin: serverContainerRejected';
 const NOTE_MESSAGE = 'cannot evaluate: a Google load of the server container failed';
 const SECOND_PROPERTY_RULE = /^mustNot: .*"tid":"G-PWTEST0002"/;
 const BOTH = 'G-PWTEST0001,G-PWTEST0002';
+const HITS = 3;
 const OPTIONS = 'options: { seed: 1, network: server, serverHosts: [127.0.0.1], allowUnknownDestination: true, builtins: { possibleRealData: warn } }';
 const scenarioFor = (start: string) =>
   `start: ${start}\nsteps:\n  - wait: "body[data-hits-done]"\nexpect:\n  must: []\n  mustNot:\n    - { vendor: ga4, sentBy: server, params: { tid: G-PWTEST0002 } }\n${OPTIONS}\n`;
@@ -92,7 +93,7 @@ beforeAll(async () => {
   linkPath = join(outDir, 'server-container-forward.yml');
   pingsPath = join(outDir, 'server-container-pings.yml');
   // after=1 makes the stand-in answer each hit once its calls are done, and the page sets data-hits-done after the last answer.
-  await writeFile(linkPath, scenarioFor('/server-container-link?n=3&after=1'));
+  await writeFile(linkPath, scenarioFor(`/server-container-link?n=${HITS}&after=1`));
   await writeFile(pingsPath, scenarioFor('/server-container-link?n=10&pings=13&after=1'));
 }, 60_000);
 
@@ -104,10 +105,13 @@ afterAll(async () => {
 describe('a destination answered with an error status (C160-1, C160-5)', () => {
   let json: CliRun;
   let text: CliRun;
+  let control: CliRun;
   let html = '';
   let recordText = '';
 
   beforeAll(async () => {
+    setUpstream('G-PWTEST0001');
+    control = await runFile(linkPath, ['--json']);
     setUpstream(BOTH, { 'G-PWTEST0002': '500' });
     json = await runFile(linkPath, ['--json']);
     const asked500 = [...asked];
@@ -122,6 +126,13 @@ describe('a destination answered with an error status (C160-1, C160-5)', () => {
 
   test('the record counts one destination ok and one error status, and the counts add up to passThrough', () => {
     const container = json.records!.run.serverContainer!;
+    // Counts only: three classes of four integers, and nothing a Google forward carried.
+    expect(Object.keys(container.passThroughAnswers!).sort()).toEqual(['config', 'destination', 'serverjs']);
+    for (const a of Object.values(container.passThroughAnswers!)) {
+      expect(Object.keys(a).sort()).toEqual(['errorStatus', 'failed', 'ok', 'unanswered']);
+      for (const n of Object.values(a)) expect(Number.isInteger(n)).toBe(true);
+    }
+    expect(JSON.stringify(container.passThroughAnswers)).not.toMatch(/G-PWTEST|googletagmanager|http/);
     expect(container.passThrough.destination).toBe(2);
     expect(container.passThroughAnswers!.destination).toEqual({ ok: 1, errorStatus: 1, failed: 0, unanswered: 0 });
     for (const [name, a] of Object.entries(container.passThroughAnswers!)) {
@@ -166,13 +177,15 @@ describe('a destination answered with an error status (C160-1, C160-5)', () => {
 
   test('C160-5: the record keeps diagnostics as fixed categories, the failure category is there, and no secret or free text reaches any output', () => {
     const diagnostics = json.records!.run.serverContainer!.diagnostics!;
-    expect(diagnostics.unrecognized, 'the stand-in logs its failure line, which no category pattern reads').toBeGreaterThanOrEqual(1);
+    // The control names one destination, so it differs by the second destination's start-up fetch (2 lines) and, for each hit, the failure line; the first SILENT_LOGGED_HITS hits add one free-text line. Each hit makes the same vendor calls in both runs.
+    const extra = diagnostics.unrecognized! - control.records!.run.serverContainer!.diagnostics!.unrecognized!;
+    expect(extra, 'the failure line and the free-text line count in the unrecognized category').toBe(2 + HITS + SILENT_LOGGED_HITS);
     for (const [category, count] of Object.entries(diagnostics)) {
       expect(['unclaimedRequest', 'tlsError', 'connectionError', 'proxyRefused', 'tagFailure', 'unrecognized']).toContain(category);
       expect(Number.isInteger(count)).toBe(true);
     }
     expect(sent(json)).toContain('G-PWTEST0001');
-    const markers = [FIXTURE_CONFIG, FIXTURE_AUTH, FIXTURE_PINTEREST_TOKEN, 'pw-fixture-access-token', DESTINATION_FAILURE_LINE, 'Cannot read properties', "reading 'data'"];
+    const markers = [FIXTURE_CONFIG, FIXTURE_AUTH, FIXTURE_PINTEREST_TOKEN, 'pw-fixture-access-token', DESTINATION_FAILURE_LINE, 'Cannot read properties', "reading 'data'", SILENT_CREDENTIAL_MARKER, 'pw-fixture-proxy-cred', SILENT_FREE_TEXT, 'pw-free-text-marker', '/private/pw-path'];
     const proxyCredential = /tagreeve:[A-Za-z0-9_-]{32}@/;
     for (const out of [recordText, json.stdout, json.stderr, text.stdout, text.stderr, html]) {
       for (const marker of markers) expect(out).not.toContain(marker);

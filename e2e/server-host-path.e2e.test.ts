@@ -68,7 +68,9 @@ describe('serverHosts with a path prefix', () => {
     expect(summary.serverContainer).toBeDefined();
     for (const key of Object.keys(summary)) expect(SUMMARY_KEYS).toContain(key);
     for (const key of Object.keys(summary.serverContainer!)) expect(SUMMARY_CONTAINER_KEYS).toContain(key);
-    for (const key of Object.keys(json.records!.run.serverContainer!)) expect(RECORD_CONTAINER_KEYS).toContain(key);
+    const recordKeys = Object.keys(json.records!.run.serverContainer!).sort();
+    for (const key of recordKeys) expect(RECORD_CONTAINER_KEYS).toContain(key);
+    expect(recordKeys).toEqual(['diagnostics', 'image', 'passThrough', 'passThroughAnswers', 'refused', 'requests', 'startedAt', 'unlinked']);
     const under = requestsOf().find((r) => pathOf(r.url) === '/pwsgtm/g/collect')!;
     for (const key of Object.keys(under)) expect(REQUEST_KEYS).toContain(key);
   });

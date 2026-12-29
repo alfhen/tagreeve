@@ -69,13 +69,13 @@ export function serverContainerRejected(
 ): ServerContainerRejected {
   const statusOf = new Map(responses.map((r) => [r.requestId, r.status]));
   const counted = countedRequests(requests, serverHosts);
-  if (counted.length === 0) return { pass: true, evidence: [], message: 'No requests to the server container to check.' };
+  const pings = pingsLeftOut(requests, serverHosts);
+  const left = pings > 0 ? ` (${pings} GTM diagnostic ping${pings === 1 ? '' : 's'} left out)` : '';
+  if (counted.length === 0) return { pass: true, evidence: [], message: `No requests to the server container to check${left}.` };
   const rejected = counted.filter((r) => {
     const status = statusOf.get(r.id);
     return status === undefined || status >= 400;
   });
-  const pings = pingsLeftOut(requests, serverHosts);
-  const left = pings > 0 ? ` (${pings} GTM diagnostic ping${pings === 1 ? '' : 's'} left out)` : '';
   const warn = rejected.length >= 2 && rejected.length * 2 > counted.length;
   if (!warn) {
     return { pass: true, evidence: [], message: `${rejected.length} of ${counted.length} requests to the server container were rejected${left}.` };
