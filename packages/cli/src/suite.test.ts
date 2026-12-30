@@ -355,8 +355,28 @@ test('cell text: a check-only failure, a warn with a check, an unfinished run an
   expect(cellText({ status: 'fail', exitCode: 1, failed: { rules: 0, checks: ['sandboxPageUrl'] } })).toBe('FAIL: sandboxPageUrl');
   expect(cellText({ status: 'warn', exitCode: 0, failed: { rules: 2, checks: ['unloadGap'] } })).toBe('WARN: 2 rules, unloadGap');
   expect(cellText({ status: 'error', exitCode: 2 })).toBe('ERROR (exit 2)');
+  expect(cellText({ status: 'error', exitCode: 1, error: { reason: 'hitWaitTimeout', step: 'wait-2' } })).toBe('ERROR (exit 1, hitWaitTimeout at wait-2)');
   expect(cellText({ status: 'fail', exitCode: 1 })).toBe('FAIL');
   expect(cellText({ status: 'pass', exitCode: 0 })).toBe('PASS');
+});
+
+test('J160: an error cell carries the failure in suite.json and --json, and the text names the reason and step', async () => {
+  const wait = { vendor: ['ga4'], event: ['purchase'], timeoutMs: 1000 };
+  const timedOut: RunOutcome = { code: 1, error: 'Run failed: step "wait-2": no hit\n', failure: { reason: 'hitWaitTimeout', step: 'wait-2', wait } };
+  const noStep: RunOutcome = { code: 2, error: 'Run failed: Server container: x\n', failure: { reason: 'serverContainer' } };
+  const early: RunOutcome = { code: 2, error: 'start: variable x\n' };
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID, 'c.yml': VALID });
+  const c = capture();
+  const code = await suiteCommand(args(dir, out, { json: true }), c.io, recorder((s) => (s.scenarioName === 'a' ? timedOut : s.scenarioName === 'b' ? noStep : early)));
+  expect(code).toBe(2);
+  const manifest = JSON.parse(c.out()) as SuiteManifest;
+  expect(manifest.cells.map((x) => x.error)).toEqual([{ reason: 'hitWaitTimeout', step: 'wait-2', wait }, { reason: 'serverContainer' }, undefined]);
+  expect(JSON.parse(await readFile(join(manifest.cells[0]!.record ? out : out, manifest.id, 'suite.json'), 'utf8')).cells[0].error).toEqual(manifest.cells[0]!.error);
+  const text = capture();
+  await suiteCommand(args(dir, out), text.io, recorder((s) => (s.scenarioName === 'a' ? timedOut : s.scenarioName === 'b' ? noStep : early)));
+  expect(text.out()).toMatch(/a\s+ERROR \(exit 1, hitWaitTimeout at wait-2\)\n/);
+  expect(text.out()).toMatch(/b\s+ERROR \(exit 2, serverContainer\)\n/);
+  expect(text.out()).toMatch(/c\s+ERROR \(exit 2\)\n/);
 });
 
 const DECLARED = 'start: /\nvars:\n  product: tee\n  size: m\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n';

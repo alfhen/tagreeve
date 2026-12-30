@@ -1,0 +1,4 @@
+start: /products/fake-tee
+steps:
+  - click: "#no-such-button"
+options: { seed: 1, allowUnknownDestination: true }

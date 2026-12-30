@@ -25,6 +25,7 @@ import {
   loopbackIsHostedForTests,
   type ConfigSource,
   type GtmOverrideInput,
+  type HitWaitFailure,
   type TestPayment,
 } from '@tagreeve/recorder';
 import { BaselineError, baselineFileName, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
@@ -117,6 +118,26 @@ export interface RunSpec {
   variant?: { name: string; fileStem: string };
 }
 
+/** Why a run that started did not finish. A fixed code, never an error message, since a message can hold a URL or a value. */
+export type FailureReason = 'hitWaitTimeout' | 'stepFailed' | 'gtmOverride' | 'serverContainer' | 'browserMissing' | 'runFailed';
+
+export interface RunFailure {
+  reason: FailureReason;
+  /** The step label, which the scenario parser limits to letters, digits, dots, dashes and underscores. */
+  step?: string;
+  /** The hit wait that timed out: its lists as written and the limit in ms it ran under. */
+  wait?: HitWaitFailure;
+}
+
+function failureOf(error: unknown): RunFailure {
+  if (error instanceof StepError) {
+    return error.wait ? { reason: 'hitWaitTimeout', step: error.label, wait: error.wait } : { reason: 'stepFailed', step: error.label };
+  }
+  if (error instanceof GtmOverrideFailure) return { reason: 'gtmOverride' };
+  if (error instanceof ServerContainerFailure) return { reason: 'serverContainer' };
+  return { reason: 'runFailed' };
+}
+
 export interface RunOutcome {
   /** 0 pass, 1 an expectation or built-in check failed or a `wait: { hit }` step timed out, 2 the run did not finish. */
   code: 0 | 1 | 2;
@@ -126,6 +147,8 @@ export interface RunOutcome {
   error?: string;
   /** Set when the run had a server container with no error and no request reached it. Already free of URLs. */
   serverContainerWarning?: string;
+  /** Set when a run that started failed, with `error`. Not set for a usage error before the run. */
+  failure?: RunFailure;
 }
 
 /** The warning for a run whose server container got no request, or undefined. It names the `serverHosts` patterns only. */
@@ -414,7 +437,7 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
     path = result.path;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (MISSING_BROWSER.test(message)) return failed('Chromium is not installed. Run `tagreeve install-browser`.\n');
+    if (MISSING_BROWSER.test(message)) return { ...failed('Chromium is not installed. Run `tagreeve install-browser`.\n'), failure: { reason: 'browserMissing' } };
     const prefix = error instanceof GtmOverrideFailure ? 'GTM override: ' : error instanceof ServerContainerFailure ? 'Server container: ' : '';
     let text = `Run failed: ${prefix}${message}\n`;
     const declareHint = spec.testPayment && markerNotDetected(message) && declarationHint(spec, error instanceof StepError ? error.label : undefined);
@@ -424,9 +447,9 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
       const kept = await labelRecord(written, { ...spec, canaries });
       if (canaries) await scrubStepErrors(kept, canaries);
       text += `Record: ${kept}\n`;
-      return { ...failed(text, error instanceof StepError && error.hitWaitTimeout ? 1 : 2), path: kept };
+      return { ...failed(text, error instanceof StepError && error.hitWaitTimeout ? 1 : 2), path: kept, failure: failureOf(error) };
     }
-    return failed(text, error instanceof StepError && error.hitWaitTimeout ? 1 : 2);
+    return { ...failed(text, error instanceof StepError && error.hitWaitTimeout ? 1 : 2), failure: failureOf(error) };
   }
 
   path = await labelRecord(path, { ...spec, canaries });
@@ -585,7 +608,13 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
       return 2;
     }
   }
-  if (!outcome.summary) return outcome.code;
+  if (!outcome.summary) {
+    if (args.json && outcome.failure) {
+      const output = `${JSON.stringify({ error: outcome.failure, ...(outcome.path && { record: outcome.path }) }, null, 2)}\n`;
+      io.stdout(gtmOverride ? new Scrubber(gtmOverride.gtmAuth).text(output) : output);
+    }
+    return outcome.code;
+  }
   const listed = [...(loaded?.defaultUsed ? [loaded.defaultUsed] : []), ...defaults];
   if (listed.length) outcome.summary.defaults = listed;
   let code: 0 | 1 = outcome.code === 1 ? 1 : 0;

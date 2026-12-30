@@ -94,8 +94,18 @@ export interface PlayOptions {
   testPayment?: TestPayment;
 }
 
+/** The hit wait of a timed-out `wait: { hit }` step, with the limit it ran under in ms. Lists as written in the scenario. */
+export type HitWaitFailure = HitWait & { timeoutMs: number };
+
 /** Thrown by a `wait: { hit }` step that ran out of time, so the run can tell it from every other step failure. */
-class HitWaitTimeout extends Error {}
+class HitWaitTimeout extends Error {
+  constructor(
+    message: string,
+    readonly wait: HitWaitFailure,
+  ) {
+    super(message);
+  }
+}
 
 export class StepError extends Error {
   /** Set by `recordScenario`: the run written up to the failure. */
@@ -103,10 +113,14 @@ export class StepError extends Error {
   constructor(
     readonly label: string,
     message: string,
-    readonly hitWaitTimeout = false,
+    /** Set when the step was a hit wait that ran out of time. */
+    readonly wait?: HitWaitFailure,
   ) {
     super(`step "${label}": ${message}`);
     this.name = 'StepError';
+  }
+  get hitWaitTimeout(): boolean {
+    return this.wait !== undefined;
   }
 }
 
@@ -448,7 +462,7 @@ async function waitForHit(recorder: Recorder, wait: HitWait, since: number, time
       }
       return;
     }
-    if (Date.now() >= deadline) throw new HitWaitTimeout(`no hit ${describeHitWait(wait)} within ${formatDuration(timeout)}`);
+    if (Date.now() >= deadline) throw new HitWaitTimeout(`no hit ${describeHitWait(wait)} within ${formatDuration(timeout)}`, { ...wait, timeoutMs: timeout });
     await recorder.wait(100);
   }
 }
@@ -632,7 +646,7 @@ export async function playScenario(recorder: Recorder, scenario: Scenario, optio
     } catch (error) {
       const message = error instanceof Error ? error.message.split('\n')[0]! : String(error);
       recorder.endStep(record, message);
-      throw new StepError(step.label, message, error instanceof HitWaitTimeout);
+      throw new StepError(step.label, message, error instanceof HitWaitTimeout ? error.wait : undefined);
     }
     recorder.endStep(record);
   }

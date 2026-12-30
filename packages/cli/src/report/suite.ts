@@ -19,6 +19,7 @@ export interface SuiteCellView {
   status: string;
   exitCode: number;
   failed?: { rules: number; checks: string[] };
+  error?: SuiteCell['error'];
   /** Set when the suite ran with `--baseline`. */
   baseline?: CellBaseline;
   /** Undefined when the manifest names no record or the record could not be read. */
@@ -125,6 +126,7 @@ export function buildSuiteModel(manifest: SuiteManifest, records: SuiteRecords):
               status: cell.status,
               exitCode: cell.exitCode,
               ...(cell.failed && { failed: cell.failed }),
+              ...(cell.error && { error: cell.error }),
               ...(cell.rulesSkipped !== undefined && { rulesSkipped: cell.rulesSkipped }),
               ...(cell.baseline && { baseline: cell.baseline }),
               model: loaded && buildReportModel(loaded),
@@ -169,6 +171,13 @@ function isFailedField(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
   const f = value as Record<string, unknown>;
   return typeof f.rules === 'number' && Number.isFinite(f.rules) && f.rules >= 0 && Array.isArray(f.checks) && f.checks.every((x) => typeof x === 'string');
+}
+
+function isErrorField(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (typeof value !== 'object' || value === null) return false;
+  const e = value as Record<string, unknown>;
+  return typeof e.reason === 'string' && (e.step === undefined || typeof e.step === 'string');
 }
 
 function isStoreList(value: unknown): boolean {
@@ -221,7 +230,7 @@ function isManifest(value: unknown): value is SuiteManifest {
     Array.isArray(m.cells) &&
     m.cells.every((c: unknown) => {
       const cell = c as Record<string, unknown> | null;
-      return typeof cell === 'object' && cell !== null && typeof cell.scenario === 'string' && typeof cell.variant === 'string' && typeof cell.status === 'string' && typeof cell.exitCode === 'number' && isFailedField(cell.failed) && isLabels(cell.labels) && isBaselineField(cell.baseline) && (cell.rulesSkipped === undefined || (Number.isInteger(cell.rulesSkipped) && (cell.rulesSkipped as number) >= 0));
+      return typeof cell === 'object' && cell !== null && typeof cell.scenario === 'string' && typeof cell.variant === 'string' && typeof cell.status === 'string' && typeof cell.exitCode === 'number' && isFailedField(cell.failed) && isErrorField(cell.error) && isLabels(cell.labels) && isBaselineField(cell.baseline) && (cell.rulesSkipped === undefined || (Number.isInteger(cell.rulesSkipped) && (cell.rulesSkipped as number) >= 0));
     })
   );
 }
@@ -315,7 +324,7 @@ function overview(model: SuiteReportModel): string {
       (stores.length ? stores : [undefined]).map((store) => {
         const cells = model.header.variants.map((v) => {
           const cell = s.cells.find((c) => c.store === store && c.variant === v);
-          return `<td>${cell ? escapeHtml(cellText({ status: cell.status as SuiteCell['status'], exitCode: cell.exitCode as SuiteCell['exitCode'], failed: cell.failed, baseline: cell.baseline })) : ''}</td>`;
+          return `<td>${cell ? escapeHtml(cellText({ status: cell.status as SuiteCell['status'], exitCode: cell.exitCode as SuiteCell['exitCode'], failed: cell.failed, error: cell.error, baseline: cell.baseline })) : ''}</td>`;
         });
         return `<tr><th scope="row">${escapeHtml(s.name)}</th>${store === undefined ? '' : `<td>${escapeHtml(store)}</td>`}${cells.join('')}</tr>`;
       }),

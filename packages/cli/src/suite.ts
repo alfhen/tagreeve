@@ -13,7 +13,7 @@ import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
 import { checkTestPaymentGates } from './test-payment-hosts.ts';
-import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunOutcome, type RunSpec } from './run.ts';
+import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunFailure, type RunOutcome, type RunSpec } from './run.ts';
 
 export type CellStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
@@ -25,6 +25,8 @@ export interface SuiteCell {
   exitCode: 0 | 1 | 2;
   /** Set on a `fail` or `warn` cell: how many rules failed and which built-in checks. Names and counts only. */
   failed?: { rules: number; checks: string[] };
+  /** Set on an `error` cell whose run started and then failed: a fixed reason, never a message. Absent in a 0.15 `suite.json`. */
+  error?: RunFailure;
   /** File name inside the suite directory. Absent when the run wrote none. */
   record?: string;
   /** Set on a `--consent` cell that ran without the scenario's rules: how many it left out. */
@@ -141,8 +143,8 @@ function failedOf(outcome: RunOutcome, status: CellStatus): SuiteCell['failed'] 
 }
 
 /** The text of a cell in the terminal table and in the report. Never a rule's text or a message. */
-export function cellText(cell: Pick<SuiteCell, 'status' | 'exitCode' | 'failed'> & { baseline?: Pick<CellBaseline, 'drift'> }): string {
-  if (cell.status === 'error') return `ERROR (exit ${cell.exitCode})`;
+export function cellText(cell: Pick<SuiteCell, 'status' | 'exitCode' | 'failed' | 'error'> & { baseline?: Pick<CellBaseline, 'drift'> }): string {
+  if (cell.status === 'error') return `ERROR (exit ${cell.exitCode}${cell.error ? `, ${cell.error.reason}${cell.error.step === undefined ? '' : ` at ${cell.error.step}`}` : ''})`;
   const label = cell.status.toUpperCase();
   const { rules = 0, checks = [] } = cell.failed ?? {};
   const drift = cell.baseline?.drift === true;
@@ -599,7 +601,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
             if (exitCode === 0) exitCode = 1;
           }
         }
-        const done: SuiteCell = { ...cell, status, exitCode, ...(skippedRules > 0 && { rulesSkipped: skippedRules }), ...(failed && { failed }), ...(outcome.path && { record: basename(outcome.path) }), ...(compared && { baseline: compared }) };
+        const done: SuiteCell = { ...cell, status, exitCode, ...(skippedRules > 0 && { rulesSkipped: skippedRules }), ...(failed && { failed }), ...(status === 'error' && outcome.failure && { error: outcome.failure }), ...(outcome.path && { record: basename(outcome.path) }), ...(compared && { baseline: compared }) };
         if (expected && status === 'error') notCompared.add(done);
         const vendors = blockedVendorsOf(outcome.summary?.flags ?? []);
         if (vendors.size > 0) blockedVendors.set(done, vendors);

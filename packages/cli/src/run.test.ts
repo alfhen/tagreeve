@@ -8,7 +8,7 @@ import { useTempDirs } from './temp-dir.test-helper.ts';
 
 const tempDir = useTempDirs();
 
-const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, hitWait: false, noRun: false }));
+const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, hitWait: undefined as { vendor: string[]; event?: string[]; host?: string[]; timeoutMs: number } | undefined, noRun: false }));
 
 vi.mock('@tagreeve/recorder', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tagreeve/recorder')>();
@@ -475,7 +475,7 @@ test('only a wait: { hit } timeout exits 1, with or without the written record, 
   expect(other.code).toBe(2);
   expect(other.err).toContain('Record: ');
   try {
-    failStart.hitWait = true;
+    failStart.hitWait = { vendor: ['ga4'], event: ['purchase'], timeoutMs: 5000 };
     const written = await warnRun(head, WAIT);
     expect(written.code).toBe(1);
     expect(written.err).toContain('Record: ');
@@ -484,9 +484,49 @@ test('only a wait: { hit } timeout exits 1, with or without the written record, 
     expect(unwritten.code).toBe(1);
     expect(unwritten.err).not.toContain('Record: ');
   } finally {
-    failStart.hitWait = false;
+    failStart.hitWait = undefined;
     failStart.noRun = false;
   }
+});
+
+test('J160: --json prints one error object with a fixed reason, and no text run prints it', async () => {
+  const head = 'start: /\n';
+  const stepFailed = await warnRun(head, WAIT, { json: true });
+  expect(stepFailed.code).toBe(2);
+  expect(JSON.parse(stepFailed.out)).toEqual({ error: { reason: 'stepFailed', step: 'start' }, record: expect.any(String) });
+  expect(stepFailed.err).toContain('Run failed: step "start": navigation to');
+  expect((await warnRun(head, WAIT)).out).toBe('');
+  try {
+    failStart.hitWait = { vendor: ['ga4'], event: ['purchase'], timeoutMs: 5000 };
+    const timedOut = await warnRun(head, WAIT, { json: true });
+    expect(timedOut.code).toBe(1);
+    expect(JSON.parse(timedOut.out)).toEqual({ error: { reason: 'hitWaitTimeout', step: 'start', wait: { vendor: ['ga4'], event: ['purchase'], timeoutMs: 5000 } }, record: expect.any(String) });
+    failStart.noRun = true;
+    expect(JSON.parse((await warnRun(head, WAIT, { json: true })).out)).not.toHaveProperty('record');
+  } finally {
+    failStart.hitWait = undefined;
+    failStart.noRun = false;
+  }
+  try {
+    failStart.containerFail = true;
+    const container = await warnRun(head, WAIT, { json: true });
+    expect(container.code).toBe(2);
+    expect(JSON.parse(container.out)).toEqual({ error: { reason: 'serverContainer' }, record: expect.any(String) });
+  } finally {
+    failStart.containerFail = false;
+  }
+  failStart.message = "Executable doesn't exist at /x/chromium";
+  try {
+    expect(JSON.parse((await warnRun(head, WAIT, { json: true })).out)).toEqual({ error: { reason: 'browserMissing' } });
+  } finally {
+    failStart.message = undefined;
+  }
+});
+
+test('J160: a usage error before the run prints nothing on stdout with --json', async () => {
+  const r = await warnRun('start: /\nvars:\n  p: "{nope}"\n', WAIT, { json: true });
+  expect(r.code).toBe(2);
+  expect(r.out).toBe('');
 });
 
 test('an undeclared {name} in a variable value exits 2 before the recorder starts', async () => {

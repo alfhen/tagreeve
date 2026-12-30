@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { readRun } from '../packages/core/src/index.ts';
 import { expect, test } from 'vitest';
 import { ga4, run, scenario } from './cli-helpers.ts';
 
@@ -35,3 +36,32 @@ test('a wait that times out for another reason still exits 2', async () => {
   const r = await run('wait-url-timeout');
   expect(r.code).toBe(2);
 }, 90_000);
+
+const failureOf = (stdout: string) => JSON.parse(stdout) as { error: { reason: string; step?: string; wait?: unknown }; record?: string };
+
+test('J160-1: --json prints the reason, step, wait and record of a hit wait that never fires', async () => {
+  const r = await run('wait-hit-purchase-timeout');
+  expect(r.code).toBe(1);
+  expect(failureOf(r.stdout)).toEqual({
+    error: { reason: 'hitWaitTimeout', step: 'wait-1', wait: { vendor: ['ga4'], event: ['purchase'], host: ['www.google-analytics.com'], timeoutMs: 1000 } },
+    record: expect.stringMatching(/\.jsonl$/),
+  });
+  expect(r.stderr).toContain('step "wait-1": no hit ga4 purchase www.google-analytics.com within 1s');
+}, 90_000);
+
+test('J160-3: the stdout of a failed hit wait and of a failed click holds no URL, page path or identity value', async () => {
+  const waited = await run('wait-hit-purchase-timeout');
+  const clicked = await run('click-missing');
+  expect(clicked.code).toBe(2);
+  expect(failureOf(clicked.stdout).error).toEqual({ reason: 'stepFailed', step: 'click-1' });
+  const written = failureOf(waited.stdout).record!;
+  const record = await readRun(written);
+  const email = record.run.identity?.email;
+  expect(email, 'the record holds a fake identity to look for').toBeTruthy();
+  for (const stdout of [waited.stdout, clicked.stdout]) {
+    expect(stdout).not.toContain('http');
+    expect(stdout).not.toContain('delayed-hit');
+    expect(stdout).not.toContain('fake-tee');
+    expect(stdout).not.toContain(email!);
+  }
+}, 120_000);
