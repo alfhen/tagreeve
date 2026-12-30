@@ -3,6 +3,6 @@ packages:
   - fixtures/*
 
 minimumReleaseAge: 20160
-# node-forge 1.4.5 was published on 2026-12-14, inside the two-week minimumReleaseAge until 2026-12-28. This one-package exception lets 0.14.1 ship it; see the 0.14.1 section of CHANGELOG.md.
+# node-forge 1.5.0 was published on 2026-12-27, inside the two-week minimumReleaseAge until 2027-01-10. This one-package exception lets 0.15.2 ship it, because 1.4.5 has advisories and 1.5.0 has none; see the 0.15.2 section of CHANGELOG.md. The exception ends on 2027-01-10.
 minimumReleaseAgeExclude:
-  - node-forge@1.4.5
+  - node-forge@1.5.0

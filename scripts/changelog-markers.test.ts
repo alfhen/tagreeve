@@ -135,6 +135,43 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.15.2', () => {
+    const patch = sectionOf('0.15.2');
+    const partOf = (heading: string) => sectionPart(patch, heading);
+    const issuesIn = (section: string) => [...new Set(section.match(/#\d+/g) ?? [])].sort();
+
+    it('has the 0.15.2 section above 0.15.1, with the install line in its opening paragraph', () => {
+      expect(patch).not.toBe('');
+      expect(text.indexOf('## 0.15.2\n')).toBeLessThan(text.indexOf('## 0.15.1\n'));
+      const opening = patch.slice(0, patch.indexOf('\n### '));
+      expect(opening).toContain('`npm i -g tagreeve` installs this release.');
+    });
+
+    it('has the four parts, in order', () => {
+      const headings = [...patch.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual(['Fixes', 'Field test of 0.15.1', 'Upgrading from 0.15.1', 'Known in 0.15.2']);
+    });
+
+    it('names the pinned versions in Fixes', () => {
+      expect(partOf('Fixes')).toContain('`node-forge` 1.5.0');
+      expect(partOf('Fixes')).toContain('`tldts` 7.6.9');
+    });
+
+    it('names the confirmed fixes of the field test by issue number, and no other', () => {
+      expect(issuesIn(partOf('Field test of 0.15.1'))).toEqual(['#1880', '#1881', '#1897', '#1900', '#1901']);
+    });
+
+    it('names the open items across Known, the two planned warnings among them', () => {
+      expect(issuesIn(partOf('Known in 0.15.2'))).toEqual(['#1882', '#1898', '#1899', '#1902']);
+      expect(partOf('Known in 0.15.2')).toContain('V160');
+      expect(partOf('Known in 0.15.2')).toContain('L160');
+    });
+
+    it('says a 0.15.1 record, baseline and config read as before', () => {
+      expect(partOf('Upgrading from 0.15.1')).toContain('A 0.15.1 record, baseline and config read as before.');
+    });
+  });
+
   describe('0.15.1', () => {
     const patch = sectionOf('0.15.1');
     const partOf = (heading: string) => sectionPart(patch, heading);
