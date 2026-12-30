@@ -140,7 +140,7 @@ Tagreeve is built so that a coding agent, a CI job or a person can answer these 
 4. **Reports tag firing.** An optional GTM template reports which tags fired or failed for each event in the web container. Agents get this without a Google sign-in, and `tagreeve template web --json` gives them the setup steps. Given the container's tag list, Tagreeve also reports which expected tags did not fire. A second template does the same for a server container run with `--server-container`, and `tagreeve template server --json` gives its steps. It lists only the server tags that ran, not the ones that did not.
 5. **Checks expectations.** Each scenario lists what must and must not happen, for example "no Meta request before consent" or "GA4 hits after a reject carry no user ID". Tagreeve reports pass or fail, with the evidence. A scenario that names a vendor Tagreeve does not know is rejected when it is parsed.
 6. **Checks hashing.** Because Tagreeve knows the fake identity it typed, it can check that the hashed email and phone sent to Google and Meta are correct.
-7. **Compares runs.** `tagreeve diff` shows what changed per vendor and per event between two runs, for example before and after a GTM change. `tagreeve suite` does this for a folder of scenarios.
+7. **Compares runs.** `tagreeve diff` shows what changed per vendor and per event between two runs, or between two suite folders cell by cell, for example before and after a GTM change. `tagreeve suite` runs a folder of scenarios.
 8. **Reports.** `tagreeve report` turns a run or a suite into one HTML file for people who do not read JSONL.
 
 ## A scenario

@@ -128,7 +128,7 @@ export type HelpTopic = (typeof COMMANDS)[number];
 
 export const USAGE = `Usage:
   tagreeve run <scenario.yml> [--site <url>] [options]
-  tagreeve diff <a.jsonl> <b.jsonl> [--by-page] [--across-frames] [--event-map <file>] [--all-flags] [--json]
+  tagreeve diff <a.jsonl | suite-dir> <b.jsonl | suite-dir> [--by-page] [--across-frames] [--event-map <file>] [--all-flags] [--json]
   tagreeve baseline save <run.jsonl> [<baseline.json>] [--with <run.jsonl>]... [--by-page]
   tagreeve report <run.jsonl | suite-dir> --html <out.html>
   tagreeve suite [<dir>] [--site <url> | --stores <stores.json>] [--variant published] [--variant name=override.json] [options]
@@ -218,9 +218,9 @@ ${USAGE.slice(USAGE.indexOf('  --site <url>               The site to test. With
   -h, --help                 Show this help
 `;
 
-const DIFF_USAGE = `Usage: tagreeve diff <a.jsonl> <b.jsonl> [options]
+const DIFF_USAGE = `Usage: tagreeve diff <a.jsonl | suite-dir> <b.jsonl | suite-dir> [options]
 
-Compares the hits and the dataLayer push shapes of two run records. It exits 0 whether or not they differ.
+Compares the hits and the dataLayer push shapes of two run records, or two suite folders cell by cell. It exits 0 whether or not they differ.
 
 Options:
   --by-page                  Add the page path to each key
@@ -477,7 +477,7 @@ function parseCommand(argv: string[]): Command {
     return { command: 'server-container', action: 'build' };
   }
   if (command === 'diff') {
-    if (rest.length !== 2) throw new UsageError('diff takes two JSONL files');
+    if (rest.length !== 2) throw new UsageError('diff takes two JSONL files or two suite folders');
     return { command: 'diff', a: rest[0]!, b: rest[1]!, byPage: values['by-page'] ?? false, acrossFrames: values['across-frames'] ?? false, ...(values['event-map'] !== undefined && { eventMap: values['event-map'] }), allFlags: values['all-flags'] ?? false, json: values.json ?? false };
   }
   if (command === 'baseline') {

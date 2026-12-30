@@ -1,8 +1,9 @@
 import { readRun, type RunRecords } from '@tagreeve/core';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { diffRuns, parseEventMap, shownPage, type ChangedHit, type DiffKey, type DiffResult, type PushDiff } from '@tagreeve/expect';
-import type { DiffArgs } from './args.ts';
+import { UsageError, type DiffArgs } from './args.ts';
 import type { Io } from './run.ts';
+import { suiteDiffCommand } from './suite-diff.ts';
 
 type Tree = Map<string, Map<string, Map<string, string[]>>>;
 
@@ -233,8 +234,11 @@ async function readMap(path: string): Promise<string> {
 
 /** Returns 0 once both files read. An unreadable or invalid file throws, and main turns that into exit 2. */
 export async function diffCommand(args: DiffArgs, io: Io): Promise<number> {
-  const [a, b] = await Promise.all([load(args.a), load(args.b)]);
+  const folders = await Promise.all([args.a, args.b].map(async (path) => (await stat(path).catch(() => undefined))?.isDirectory() ?? false));
   const eventMap = args.eventMap === undefined ? undefined : parseEventMap(await readMap(args.eventMap), args.eventMap);
+  if (folders[0] !== folders[1]) throw new UsageError('diff takes two JSONL files or two suite folders, not one of each', 'diff');
+  if (folders[0]) return suiteDiffCommand({ ...args, eventMap }, io);
+  const [a, b] = await Promise.all([load(args.a), load(args.b)]);
   const result = diffRuns(a, b, { byPage: args.byPage, acrossFrames: args.acrossFrames, eventMap });
   for (const [path, run] of [[args.a, a], [args.b, b]] as const) {
     if (run.truncatedAtLine) result.warnings.push(`${path}: truncated at line ${run.truncatedAtLine}; later records are missing from the diff`);
