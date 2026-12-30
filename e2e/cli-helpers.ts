@@ -42,11 +42,11 @@ export function runCli(args: string[], env: Record<string, string> = {}, cwd: st
       let records: RunRecords | undefined;
       let failed: string[] = [];
       try {
-        const summary = JSON.parse(stdout) as { path: string; results: { expectation: string; pass: boolean }[] };
-        failed = summary.results.filter((r) => !r.pass).map((r) => r.expectation);
-        records = await readRun(resolvePath(cwd, summary.path));
+        const summary = JSON.parse(stdout) as { path?: string; record?: string; results?: { expectation: string; pass: boolean }[] };
+        failed = (summary.results ?? []).filter((r) => !r.pass).map((r) => r.expectation);
+        records = await readRun(resolvePath(cwd, summary.path ?? summary.record!));
       } catch {
-        // Not a JSON summary: a usage or run error.
+        // Not a JSON summary or a failure object with a record: a usage error.
       }
       resolve({ code, stdout, stderr, records, failed });
     });

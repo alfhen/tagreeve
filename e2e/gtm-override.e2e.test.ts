@@ -49,7 +49,8 @@ function runCli(name: string, extra: string[], env: Record<string, string>): Pro
       const code = error ? ((error as { code?: number }).code ?? 1) : 0;
       let path: string | undefined;
       try {
-        path = (JSON.parse(stdout) as { path: string }).path;
+        const parsed = JSON.parse(stdout) as { path?: string; record?: string };
+        path = parsed.path ?? parsed.record;
       } catch {
         path = /^Record: (.+)$/m.exec(stderr)?.[1];
       }
