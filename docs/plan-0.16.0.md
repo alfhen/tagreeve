@@ -1,12 +1,12 @@
 # Plan for 0.16.0
 
-> **Status, 2026-12-29:** 0.15.1 is released, tag `v0.15.1`. This plan is the current plan for 0.16.0. It holds C160 (#1902) and nine more entries: D160 (#1868), A160 (#1898), J160 (#1899), I160 (#1871), G160 (#1870, run only), O160 (#1869), R160C1 (the rc.1 prep), FT160 (the field test) and R160F (the final prep). This plan file and the pointer in `AGENTS.md` ship in the plan PR, which the maintainer merges.
+> **Status, 2026-12-30:** 0.15.1 is released, tag `v0.15.1`. This plan is the current plan for 0.16.0. It holds C160 (#1902) and eleven more entries: D160 (#1868), A160 (#1898), J160 (#1899), I160 (#1871), G160 (#1870, run only), V160 (#1911), L160 (#1912), O160 (#1869), R160C1 (the rc.1 prep), FT160 (the field test) and R160F (the final prep). This plan file and the pointer in `AGENTS.md` ship in the plan PR, which the maintainer merges.
 
 ## Goals this release serves
 
-From `docs/goals.md`. C160 was checked against it before this plan entry was written. D160, A160, J160, I160, G160 and O160 were checked against the goals and non-goals of `docs/goals.md` when this plan was written. The release-prep entries add no product behaviour.
+From `docs/goals.md`. C160 was checked against it before this plan entry was written. D160, A160, J160, I160, G160 and O160 were checked against the goals and non-goals of `docs/goals.md` when this plan was written. V160 and L160 were checked the same way when this plan PR was written. The release-prep entries add no product behaviour.
 
-- **Express expected behaviour as data, and report pass or fail with evidence.** C160 gives a run a record of how each Google load was answered. A160 makes a `[*]` rule hold for every item of an array, so one item without its key no longer passes. J160 reports a failed run as one JSON object, with its reason and step.
+- **Express expected behaviour as data, and report pass or fail with evidence.** C160 gives a run a record of how each Google load was answered. A160 makes a `[*]` rule hold for every item of an array, so one item without its key no longer passes. J160 reports a failed run as one JSON object, with its reason and step. V160 warns when a script the page loads answers an error status (#1911), and L160 counts the server container calls the recording missed (#1912).
 - **Compare two runs, or a run against a saved baseline, per vendor and per event.** D160 diffs two suite folders cell by cell. G160 keeps one baseline folder per region, so a regional run compares with its own region.
 - **Expose all of this to agents through the CLI, with stable, structured `--json` results.** D160 and J160 add `--json` output. I160 writes its file and adds one `identityOut` field to `--json`.
 - **Be safe by default.** O160 is opt-in and blocks writes in stub mode. I160 writes its file owner-only, prints none of its values and writes nothing without the option. C160 adds counts only.
@@ -14,7 +14,7 @@ From `docs/goals.md`. C160 was checked against it before this plan entry was wri
 - **Record what a site sends to each tracking vendor, for a scripted visitor.** G160 runs the same scenarios as a visitor in a named locale and time zone. It does not change the IP.
 - **Keep the core platform-neutral.** None of these entries adds a check that needs one platform. The Shopify cart paths in O160's docs are an example only.
 
-No entry widens the product or touches a non-goal. Checked against the non-goals of `docs/goals.md`: none of these entries is a production monitor, a schema registry, a trigger explanation, a change to GTM containers, a hosted service or a second interface. C160 reads what the user's own local container does on a recorded run.
+No entry widens the product or touches a non-goal. Checked against the non-goals of `docs/goals.md`: none of these entries is a production monitor, a schema registry, a trigger explanation, a change to GTM containers, a hosted service or a second interface. C160 reads what the user's own local container does on a recorded run. V160 reports the status the record already holds. It does not say why a tag did not fire, so it does not touch that non-goal. L160 counts calls the recording missed and recovers none of them.
 
 ## Decisions
 
@@ -38,6 +38,18 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 13. **Candidate.** 0.16.0 is a minor release, so it gets 0.16.0-rc.1 and a field test first. A defect the field test finds is fixed in 0.16.0-rc.2 before the final release, as 0.15.0 did. The first mate files those without a card, and the maintainer merges the rc.2 prep.
 14. **Config URL encoded once.** #1882 loses its `build-0.15.1` label and stays open with no release, under Decision 19 of `docs/plan-0.15.0.md`.
 15. **Careful review.** O160 and I160 get a careful review, and no other 0.16.0 entry does. O160 is a safety guard on live stores, and I160 writes a file of identity values.
+
+16. **V160 reads the record (#1911).** V160 is a built-in check, not a flag. The record already holds each script's status, so no recorder or record change is needed, and a scenario can raise it to fail.
+
+17. **V160's hosts.** V160 counts `serverHosts` hosts and the built-in vendor catalog only, so a site's own scripts add no noise. Hosts from `--tracker-list` are not counted, because the record does not keep the list.
+
+18. **L160 counts, it does not recover (#1912).** A late call stays out of the record, because the cause of the missing Meta call is unproven. FT160's counts decide whether a later version records late calls or waits longer.
+
+19. **Waves.** V160 and L160 start on C160's approved code in wave 2. Neither edits `Recorder.close`, so O160 does not wait for them. R160C1 waits for both.
+
+20. **node-forge.** The 0.15.2 release (R152, in its own PR) ships node-forge 1.5.0 under a one-package exception, before any 0.16.0 code merges. R160F removes the `node-forge@1.5.0` exclude if 1.5.0 is two weeks old by then. If 0.16.0 code merges first, R152 drops its version bump and release text and ships the pin alone for 0.16.0; the first mate decides that without a card, and builds start as planned either way.
+
+21. **Careful review for V160 and L160.** R152 gets one, and V160 and L160 do not: one is a warn check, the other a count.
 
 ## C160 Load answers, a warning and a baseline destination count
 
@@ -210,6 +222,61 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 
 **Reuse.** From `a8f0d79`: the locale and time zone checks and preset parsing of `expect/src/region.ts` (drop the inline form and the separate proxy refusal); the `project-config.ts` regions block; the `--region` part of `args.ts`; the four `recorder.ts` lines; `Run.region`; the report header lines; the region field and `cellOf` in `baseline.ts`; `region.html` and its route; the G150-1 e2e test; most of `region.test.ts` and `run-region.test.ts`. Drop everything in `suite.ts`, `report/suite.ts`, `suite-region.test.ts` and `report/region.test.ts`, plus `findFileCollision`, the region rename in `labelRecord`, `regionInline`, the inline, proxy and suite fixtures, and `region-consent.html`. A test merge conflicts only in `docs/cli.md`.
 
+## V160 Warn when a tag script load answers an error status (#1911)
+
+**V160 Warn when a tag script load answers an error status (#1911).** Round cap 2. Wave 2, on C160's code, because `builtInChecks`, `DEFAULT_SEVERITY` and `BUILTIN_NAMES` are shared. Adds a check, so a minor-release item. Closes #1911. Careful review: none (Decision 21).
+
+**Behaviour.**
+
+- New built-in check `tagScriptFailed`, warn by default. `options.builtins.tagScriptFailed: fail` raises it.
+- Counted: a browser request (not captured) of type `script` to a `serverHosts` host (`isServerHostUrl`) or a host of the built-in vendor catalog (`vendorsOfHost` with the built-in list), whose recorded response status is 400 or more. Chromium aborts such a load, so its outcome is `failed` with `net::ERR_ABORTED` beside the status. A script the local container answered counts too.
+- Not counted: a request with no response (`vendorHostBlocked` covers those), any other type (a prefetch is `other`), a server container call, and the site's own host unless it is a `serverHosts` entry. Hosts from `--tracker-list` are not counted, because the record does not keep the list.
+- Judged only when the run loaded at least one script from such a host. Otherwise there is no result, so result lists of runs without vendor scripts do not change. One recorded error status from such a host is enough to warn: a 200 from another script does not clear it.
+- Message: one clause per host, a masked path, the status and a count, for example `2 tag script loads answered an error: sgtm.shop.example/(other).js 404 x2.` A tag whose script did not load sends nothing. A file name is masked as a whole: if `isValueSegment` reads the name, or its stem, as a value, the name shows as `(other)`. Only a plain extension of up to five lowercase letters, such as `.js`, is kept after the mask; any other suffix is masked with the name. Other path segments that `isValueSegment` reads as values show as `(other)`. No query or fragment. Pass: `All 12 tag script loads from vendor and server hosts answered.`
+- No recorder, record, baseline or diff change. Exit code unchanged at warn.
+
+**Touches.** A new `packages/expect/src/tag-script-failed.ts` and its test; `evaluate.ts` (`builtInChecks`, `DEFAULT_SEVERITY`); `scenario.ts` (`BUILTIN_NAMES`); a fixture page and route that load scripts with a chosen status from a `*.localhost` host of the fixture, and the fixtures README; a new `e2e/tag-script-failed.e2e.test.ts`; the built-in checks part of `docs/cli.md`, the check pages of `docs/guide` and `site/`, and the README check list. Design line into R160C1.
+
+**Acceptance.**
+
+| ID | Kind | Statement | Check |
+| --- | --- | --- | --- |
+| V160-1 | behaviour | In stub mode, two scripts from a `serverHosts` loopback host answer 404 and one answers 200. The check warns, naming the host, the masked path, 404 and 2. Result: pass with 1 warning, exit 0. | `e2e/tag-script-failed.e2e.test.ts`. It fails on `v0.15.1`. |
+| V160-2 | behaviour | The same 404 script on the site's own host gives no result. | The same file |
+| V160-3 | behaviour | With `tagScriptFailed: fail`, exit 1. | The same file |
+| V160-4 | unit | Grouping, path masking, and each exclusion in Behaviour. | `tag-script-failed.test.ts` |
+| V160-5 | privacy | The message holds no query value, no value-like path segment, and no file name or suffix that is value-like, such as a 32-character hex name ending in `.js`. The test first finds each value in the record's URL. | The same file |
+| V160-6 | regression | Every existing test passes. | `pnpm test` and `pnpm e2e` |
+| V160-7 | behaviour | Error only: the only script loaded from a `serverHosts` loopback host answers 404. The check warns, naming the host, the masked path, 404 and 1. Result: pass with 1 warning, exit 0. | `e2e/tag-script-failed.e2e.test.ts`. It fails on `v0.15.1`. |
+
+## L160 Count server container calls the recording missed (#1912)
+
+**L160 Count server container calls the recording missed (#1912).** Round cap 2. Wave 2, on C160's code (the same session, record and dispatch). Adds an optional field, so a minor-release item. Closes #1912. Careful review: none (Decision 21).
+
+**Behaviour.**
+
+- `run.serverContainer.unrecorded: { late, incomplete }`, counts only, present on every container run. An optional field in record schema 5.
+- `late`: vendor calls the proxy answered after the recording stopped, counted until the container stops. The run's close stops recording once 1 s passes with no call, at most 5 s, as today.
+- `incomplete`: vendor-call requests whose connection closed before the proxy read them, so no handler saw them. Requests the session's own stop cuts off are not counted.
+- Both counters use the branch test that `dispatch` already applies to the method and URL (`isServerReportUrl`, then `classifyForward`), evaluated before the body is read. A request that test sends to the vendor-call handler counts, and nothing else does: a GET or HEAD to a forward URL is a forward and does not count, while a POST to the same URL is not a forward, so it reaches the handler and counts. Server tag reports never count.
+- `recordServerContainer` reads the counts after the session stopped. `Recorder.close` is not touched, so O160 does not wait for L160.
+- The text `Server container:` line adds `; 1 call after the recording stopped, not recorded` or `; 1 call cut off before it was read` only when a count is above 0. The `--json` summary carries the field.
+- No check, result or exit code changes. A late call stays out of the record (Decision 18).
+
+**Touches.** `proxy.ts` (`dispatch`, the `RecordingProxy` interface); `capture.ts` (`createSessionTaps`, `SessionTaps`, `ServerContainerSession`, the session `startServerContainerSession` returns); `recorder.ts` (`recordServerContainer`); `records.ts` (`ServerContainerRecord`, the schema comment); `summary.ts` (`ServerContainerSummary`, `serverContainerOf`, `serverContainerLines`); tests beside each; the exact key lists in `e2e/server-container-rejected.e2e.test.ts` and `e2e/server-host-path.e2e.test.ts`; the `--server-container` row of `docs/cli.md` and `docs/guide/server-container.md`. Design line into R160C1.
+
+**Acceptance.**
+
+| ID | Kind | Statement | Check |
+| --- | --- | --- | --- |
+| L160-1 | unit | A call after `stopRecording()` is answered, records nothing and counts `late: 1`. It fails on `v0.15.1`. | `proxy.test.ts` |
+| L160-2 | unit | A request whose socket closes mid-body counts `incomplete: 1` and reaches no handler; one cut by the session's stop counts nothing. | `capture.test.ts` and `proxy.test.ts` |
+| L160-3 | unit | The summary part appears only with a count above 0. | `summary.test.ts` |
+| L160-4 | behaviour | A stand-in container run on loopback reads `{ late: 0, incomplete: 0 }`, and the exact key lists include the field. | `e2e/server-container-rejected.e2e.test.ts` and `e2e/server-host-path.e2e.test.ts` |
+| L160-5 | privacy | The field holds counts only, no URL. | The same files |
+| L160-6 | regression | Every existing test passes. | `pnpm test` and `pnpm e2e` |
+| L160-7 | behaviour | A run with one vendor call after the recording stopped, and one Google forward after it, saves `late: 1` in the record, prints it in the summary and in `--json`, and the forward adds no count. L160-1 to L160-4 alone would pass with a constant zero, so this case is required. | `e2e/server-container-unrecorded.e2e.test.ts`. It fails on `v0.15.1`. |
+
 ## O160 Read-only mode that blocks writes (#1869)
 
 **O160 Read-only mode that blocks writes (#1869).** Round cap 2. Wave 3, after C160 (`Recorder.close`) and G160 (option table, `Run`). Careful review. Needs the AGENTS.md exception that P160 adds. Its design text goes into R160C1, so it touches no gated path. Closes #1869.
@@ -246,7 +313,7 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 
 **R160C1 Release prep for 0.16.0-rc.1.** Round cap 2. Starts after every build that stays in 0.16.0 has merged.
 
-**Behaviour.** It runs `scripts/bump-version.sh 0.16.0-rc.1`, which sets `version` in the root `package.json`, rewrites the README Status line, the current-release sentence in `docs/cli.md` and the version in line 3 of `docs/design.md`, and refuses a version that is not higher than the current one. By hand, it writes the `## 0.16.0-rc.1` section of `CHANGELOG.md` from the PR lines, with an upgrade section saying that some `[*]` rules can start to fail (A160) and that a 0.15.1 record, baseline, suite manifest and config read as before. It writes the README `In 0.16.0-rc.1` line above the `In 0.15.1` line, in the same form. It writes the `docs/design.md` lines of every build except C160, the revision line and the §15 milestone line. It adds a `describe('0.16.0-rc.1')` block to `scripts/changelog-markers.test.ts`. The Public Suffix List step of `docs/release.md` is conditional: it bumps `tldts` only when a newer version at least two weeks old exists, in the root, `packages/recorder` and `packages/expect`, with the lockfile. Otherwise the PR says none was due. `site/demo/` is re-recorded only if `pnpm docs:test` shows a change.
+**Behaviour.** It runs `scripts/bump-version.sh 0.16.0-rc.1`, which sets `version` in the root `package.json`, rewrites the README Status line, the current-release sentence in `docs/cli.md` and the version in line 3 of `docs/design.md`, and refuses a version that is not higher than the current one. By hand, it writes the `## 0.16.0-rc.1` section of `CHANGELOG.md` from the PR lines, with an upgrade section saying that some `[*]` rules can start to fail (A160), that the new warn check `tagScriptFailed` (V160) warns on a run that loads a broken script and passes with that warning unless `options.builtins.tagScriptFailed` is `fail`, and that a 0.15.1 record, baseline, suite manifest and config read as before. It writes the README `In 0.16.0-rc.1` line above the `In 0.15.1` line, in the same form. It writes the `docs/design.md` lines of every build except C160, which keeps its own, including the design lines of V160 and L160, the revision line and the §15 milestone line. It adds a `describe('0.16.0-rc.1')` block to `scripts/changelog-markers.test.ts`. The Public Suffix List step of `docs/release.md` is conditional: it bumps `tldts` only when a newer version at least two weeks old exists, in the root, `packages/recorder` and `packages/expect`, with the lockfile. Otherwise the PR says none was due. `site/demo/` is re-recorded only if `pnpm docs:test` shows a change.
 
 **Touches.** `package.json` (`version`, and `tldts` only if the step is due; gated); `packages/recorder/package.json` and `packages/expect/package.json` (`tldts` only if due; gated); `pnpm-lock.yaml` (only if due; gated); `README.md` (the Status line from the script, and the `In 0.16.0-rc.1` line by hand); `docs/cli.md` (the current-release sentence from the script); `docs/design.md` (line 3 from the script, the section 15 milestone line and the build lines by hand); `CHANGELOG.md` (the `## 0.16.0-rc.1` section); `scripts/changelog-markers.test.ts` (the `describe` block); `site/demo/` (only if `pnpm docs:test` shows a change).
 
@@ -255,7 +322,7 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 | ID | Kind | Statement | Check |
 | --- | --- | --- | --- |
 | R160C1-1 | behaviour | `scripts/bump-version.sh 0.16.0-rc.1` sets the version in the root `package.json`, the README Status line, `docs/cli.md` and `docs/design.md` line 3, and refuses a version that is not higher than 0.15.1. | Run the script on the branch and read the printed files; run it with a lower version and see the refusal |
-| R160C1-2 | behaviour | The README `In 0.16.0-rc.1` line and the `CHANGELOG.md` section exist, and the upgrade section names A160 and the unchanged 0.15.1 record, baseline, suite manifest and config. | Read of `README.md` and `CHANGELOG.md`, and `scripts/changelog-markers.test.ts` |
+| R160C1-2 | behaviour | The README `In 0.16.0-rc.1` line and the `CHANGELOG.md` section exist, and the upgrade section names A160, the `tagScriptFailed` check (V160) and the unchanged 0.15.1 record, baseline, suite manifest and config. | Read of `README.md` and `CHANGELOG.md`, and `scripts/changelog-markers.test.ts` |
 | R160C1-3 | regression | Each `tldts` version in the three package files is the newest one at least two weeks old, or the PR says none was due. | Read the lockfile and the npm publish dates of `tldts` |
 | R160C1-4 | regression | `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm docs:test` pass on the release-prep branch. | Those commands |
 | R160C1-5 | behaviour | After merge, `tagreeve@next` serves 0.16.0-rc.1 and the tag `v0.16.0-rc.1` holds this commit. | `node scripts/check-npm-dist-tag.ts 0.16.0-rc.1`, and the Git-tag install in `AGENTS.md` |
@@ -264,7 +331,7 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 
 **FT160 Field test of 0.16.0-rc.1.** Starts when the tag `v0.16.0-rc.1` holds R160C1 and `node scripts/check-npm-dist-tag.ts 0.16.0-rc.1` exits 0. Read-only; ships nothing.
 
-**Behaviour.** It installs the npm candidate and the Git tag in throwaway folders and checks `tagreeve --version`. On the two stores allowed for the 0.15.0-rc.1 field test, in stub mode as a visitor (no log-in, cart change, form, checkout or payment), it runs the same scenarios as a suite with 0.15.1 and with 0.16.0-rc.1, and reads the pair with D160, which is also the regression check. It checks A160 with a `classes` rule on item arrays, J160 with a hit wait that cannot match, I160 by reading the file's keys, G160 with one run per region preset, O160 by running each store's scenarios with `--read-only` and counting false blocks, and C160 with the fixture's stand-in container and two destinations on loopback. The plain GTM setup is covered by `e2e/plain-gtm.e2e.test.ts` in CI. Findings go into issues in fixture terms. A regression or a defect in a 0.16.0 feature is fixed in 0.16.0-rc.2 before R160F, as Decision 13 says.
+**Behaviour.** It installs the npm candidate and the Git tag in throwaway folders and checks `tagreeve --version`. On the two stores allowed for the 0.15.0-rc.1 field test, in stub mode as a visitor (no log-in, cart change, form, checkout or payment), it runs the same scenarios as a suite with 0.15.1 and with 0.16.0-rc.1, and reads the pair with D160, which is also the regression check. It checks A160 with a `classes` rule on item arrays, J160 with a hit wait that cannot match, I160 by reading the file's keys, G160 with one run per region preset, O160 by running each store's scenarios with `--read-only` and counting false blocks, V160 by counting `tagScriptFailed` warnings on each store, L160 by reading `run.serverContainer.unrecorded` on each loopback container run, and C160 with the fixture's stand-in container and two destinations on loopback. The plain GTM setup is covered by `e2e/plain-gtm.e2e.test.ts` in CI. Findings go into issues in fixture terms. A regression or a defect in a 0.16.0 feature is fixed in 0.16.0-rc.2 before R160F, as Decision 13 says.
 
 **Touches.** None in the repository. FT160 runs the candidates in throwaway folders outside the working copy, and files its findings as issues.
 
@@ -276,14 +343,16 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 | FT160-2 | regression | The 0.15.1 and 0.16.0-rc.1 suites on the two stores, read with D160, differ only where a 0.16.0 entry says they do. | D160's `diff` of the two suite folders |
 | FT160-3 | behaviour | A160, J160, I160, G160, C160 and O160 each show the behaviour their entry's acceptance lines name, on the stores or on loopback as the Behaviour line says. | The runs the Behaviour line lists |
 | FT160-4 | privacy | Each false block by `--read-only` on a store is an issue in fixture terms before R160F. | The counts of O160's run on each store |
+| FT160-5 | behaviour | Each `tagScriptFailed` warning on each store is counted, and each false one is an issue in fixture terms before R160F. | The count of V160's warnings on each store, and the issues filed |
+| FT160-6 | behaviour | `run.serverContainer.unrecorded` is read on each loopback container run, and each count above 0 is a finding for the field test. | The loopback container runs of FT160 |
 
 ## R160F Release prep for 0.16.0
 
 **R160F Release prep for 0.16.0.** Round cap 2. Starts after FT160 (and any later candidate's check) passes.
 
-**Behaviour.** The same steps as R160C1 for 0.16.0: `scripts/bump-version.sh 0.16.0`, the README Status line from the script and the `In 0.16.0` line by hand, the `## 0.16.0` section of `CHANGELOG.md` listing what 0.16.0 ships, with a `Field test of 0.16.0-rc.1` block in fixture terms, the design lines and the section 15 milestone line, and the `describe('0.16.0')` block. The Public Suffix List step is conditional, as in R160C1. Then the crew runs `node scripts/check-npm-dist-tag.ts 0.16.0` and the Git-tag install in `AGENTS.md`.
+**Behaviour.** The same steps as R160C1 for 0.16.0: `scripts/bump-version.sh 0.16.0`, the README Status line from the script and the `In 0.16.0` line by hand, the `## 0.16.0` section of `CHANGELOG.md` listing what 0.16.0 ships, with a `Field test of 0.16.0-rc.1` block in fixture terms, the design lines and the section 15 milestone line, and the `describe('0.16.0')` block. The Public Suffix List step is conditional, as in R160C1. It also removes the `node-forge@1.5.0` exclude from `pnpm-workspace.yaml` when 1.5.0 is two weeks old by then; the 0.15.2 PR's comment names that date. Then the crew runs `node scripts/check-npm-dist-tag.ts 0.16.0` and the Git-tag install in `AGENTS.md`.
 
-**Touches.** The same files as R160C1, for 0.16.0: `package.json` (gated), `packages/recorder/package.json`, `packages/expect/package.json` and `pnpm-lock.yaml` (only if the `tldts` step is due; gated), `README.md`, `docs/cli.md`, `docs/design.md`, `CHANGELOG.md`, `scripts/changelog-markers.test.ts`, and `site/demo/` only if `pnpm docs:test` shows a change.
+**Touches.** The same files as R160C1, for 0.16.0: `package.json` (gated), `packages/recorder/package.json`, `packages/expect/package.json` and `pnpm-lock.yaml` (only if the `tldts` step is due; gated), `README.md`, `docs/cli.md`, `docs/design.md`, `CHANGELOG.md`, `scripts/changelog-markers.test.ts`, `pnpm-workspace.yaml` (the `node-forge@1.5.0` exclude, only if two weeks old; gated), and `site/demo/` only if `pnpm docs:test` shows a change.
 
 **Acceptance.**
 
@@ -294,12 +363,13 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 | R160F-3 | regression | Each `tldts` version is the newest one at least two weeks old, or the PR says none was due. | Read the lockfile and the npm publish dates of `tldts` |
 | R160F-4 | regression | `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm docs:test` pass on the release-prep branch. | Those commands |
 | R160F-5 | behaviour | After merge, `tagreeve@latest` serves 0.16.0 and the tag `v0.16.0` holds this commit. | `node scripts/check-npm-dist-tag.ts 0.16.0`, and the Git-tag install in `AGENTS.md` |
+| R160F-6 | regression | The `node-forge@1.5.0` exclude is gone from `pnpm-workspace.yaml` when 1.5.0 is two weeks old, or the PR says it was not due. | Read `pnpm-workspace.yaml` and the npm publish date of `node-forge` 1.5.0 |
 
 **Merge.** Gated: the maintainer merges it, and CI publishes under `latest`.
 
 ## Order
 
-Build C160 now. After the plan PR merges, build D160, A160, J160 and I160 in wave 1. G160 follows in wave 2, and O160 in wave 3. Then R160C1 prepares the rc.1 candidate, FT160 tests it, and R160F prepares the final release.
+Build C160 now. After the plan PR merges, build D160, A160, J160 and I160 in wave 1. G160, V160 and L160 follow in wave 2, and O160 in wave 3. V160 and L160 build on C160's code. The 0.15.2 PR (R152) merges before any 0.16.0 code reaches main, or drops its bump under Decision 20. Then R160C1 prepares the rc.1 candidate, FT160 tests it, and R160F prepares the final release.
 
 ```mermaid
 flowchart LR
@@ -310,9 +380,15 @@ flowchart LR
   P160 --> O160
   C160 --> G160
   I160 --> G160
+  P160 --> V160
+  P160 --> L160
+  C160 --> V160
+  C160 --> L160
   C160 --> O160
   G160 --> O160
   C160 --> R160C1
+  V160 --> R160C1
+  L160 --> R160C1
   D160 --> R160C1
   A160 --> R160C1
   J160 --> R160C1
@@ -323,7 +399,7 @@ flowchart LR
   FT160 --> R160F
 ```
 
-Text summary: P160 starts the wave-1 builds D160, A160, J160 and I160, with C160 already started. G160 waits for C160 and I160, and O160 waits for C160, G160 and the AGENTS.md exception. R160C1 starts after every build in 0.16.0 has merged, then FT160 and R160F follow in order.
+Text summary: P160 starts the wave-1 builds D160, A160, J160 and I160, with C160 already started. G160, V160 and L160 are wave 2: G160 waits for C160 and I160, and V160 and L160 wait for C160 and P160. O160 waits for C160, G160 and the AGENTS.md exception, and not for V160 or L160. R160C1 starts after every build in 0.16.0 has merged, which includes V160 and L160, then FT160 and R160F follow in order.
 
 ## Rules for every PR
 
@@ -331,13 +407,13 @@ Text summary: P160 starts the wave-1 builds D160, A160, J160 and I160, with C160
 - Each PR body puts each `Closes #N` on its own line. The plan PR has none. Each PR body ends with `CHANGELOG: <one line>` (Decision 14 of `docs/plan-0.15.0.md`).
 - Each PR runs `pnpm lint`, `pnpm typecheck`, `pnpm test` and the e2e tests it touches, as `AGENTS.md` requires.
 - A PR that touches a gated path is merged by the maintainer. `node scripts/gated-paths.ts origin/main` prints the paths.
-- Design text for D160, A160, J160, I160, G160 and O160 goes into R160C1, not into their own PRs (Decision 10). C160 keeps its own design edit.
+- Design text for D160, A160, J160, I160, G160, O160, V160 and L160 goes into R160C1, not into their own PRs (Decision 10, and Decisions 16 to 19 for V160 and L160). C160 keeps its own design edit.
 - A build that has not cleared review after its round cap of 2 leaves 0.16.0 (Decision 12).
 - A new test is seen to fail with its behaviour broken before its PR is offered.
 
 ## Code facts checked at main
 
-Checked at `e412e16`, the plan's base commit on main.
+Checked at `6641f14`, main when this plan PR was edited. Since `e412e16` only `AGENTS.md` and this plan have changed, so the lines below still hold.
 
 - `packages/cli/src/report/suite.ts` holds `resolveSuiteDir` (line 237) and `loadSuite` (line 252), which D160 reads with, and the private `isManifest` (line 206), which J160 may change.
 - `packages/cli/src/suite.ts` holds `SuiteCell` (line 20) and `cellText` (line 144). J160 changes both.
@@ -348,9 +424,15 @@ Checked at `e412e16`, the plan's base commit on main.
 - `packages/expect/src/scenario.ts` holds `BUILTIN_NAMES` and `OPTION_KEYS`. `packages/expect/src/project-config.ts` holds `CONFIG_KEYS` and `REFUSED_KEYS`. G160 and O160 change them.
 - `packages/decoders/src/ga4.ts` holds `ga4HitIds`, which `double-send.ts` and `id-handover.ts` use. I160 changes it.
 - `fixtures/site/src/stand-in-container.ts` and `fixtures/site/public/server-container-link.html` exist. C160 changes them.
-- Not on main yet, added by these entries: `passThroughAnswers`, `packages/expect/src/region.ts`, `packages/recorder/src/read-only.ts`, `packages/decoders/src/export-ids.ts`, `packages/cli/src/identity-out.ts` and `packages/cli/src/suite-diff.ts`.
+- Not on main yet, added by these entries: `passThroughAnswers`, `packages/expect/src/region.ts`, `packages/recorder/src/read-only.ts`, `packages/decoders/src/export-ids.ts`, `packages/cli/src/identity-out.ts`, `packages/cli/src/suite-diff.ts`, `packages/expect/src/tag-script-failed.ts` (V160) and the `unrecorded` field of `ServerContainerRecord` (L160).
 - Playwright is pinned at `1.64.1` in the root `package.json` and in `packages/recorder/package.json`.
 - Branch `fe7cbb6` merges cleanly with main (`git merge-tree`), so I160 reuses it as source. `ac381a4` and `a8f0d79` conflict with main, as expected: O160 and G160 take only the parts the Reuse paragraphs name.
+- `packages/expect/src/evaluate.ts` holds `DEFAULT_SEVERITY` (line 1220) and `builtInChecks` (line 1222), which V160 changes. `packages/expect/src/scenario.ts` holds `BUILTIN_NAMES` (line 247), which V160 changes too.
+- `packages/recorder/src/flags.ts` holds `BLOCKED_CODES` (line 156), the four network codes that `vendorHostBlocked` reads. V160 does not change it.
+- `isServerHostUrl` is in `packages/core/src/server-hosts.ts` (line 66), `vendorsOfHost` in `packages/decoders/src/vendor-hosts.ts` (line 32) and `isValueSegment` in `packages/decoders/src/fields.ts` (line 33). V160 uses all three.
+- `packages/core/src/records.ts` holds `ServerContainerRecord` (line 65) and its schema comment (line 40), which L160 changes. `packages/recorder/src/recorder.ts` holds `recordServerContainer` (line 887), called from `Recorder.close` (line 1322). L160 reads its counts after the session stops and does not touch `close`.
+- `packages/recorder/src/server-container/proxy.ts` holds `RecordingProxy` (line 54) and `dispatch` (line 156), which L160 changes. `packages/recorder/src/server-container/capture.ts` holds `ServerContainerSession` (line 153), `SessionTaps` (line 174), `createSessionTaps` (line 183) and `startServerContainerSession` (line 213).
+- `packages/cli/src/summary.ts` holds `ServerContainerSummary` (line 28), `serverContainerOf` (line 132) and `serverContainerLines` (line 307), which L160 changes.
 
 ## Out of scope
 
@@ -362,3 +444,7 @@ Checked at `e412e16`, the plan's base commit on main.
 | #1882, a config URL encoded once | Drops from 0.15.1 under Decision 19 of `docs/plan-0.15.0.md`. Decision 14 removes its `build-0.15.1` label. |
 | Masking scenario text in rule labels | It would change a stable `--json` field for every run. |
 | ALFH-128 (`fetchLater` in stub mode) and ALFH-129 (case-only scenario names) | Their own tasks. Neither blocks 0.16.0. |
+| Recording late calls, or a longer quiet wait | The cause of the missing call is unproven. L160's counts decide first, in FT160. If late calls show up, a later version files the fix. |
+| Tag script loads from `--tracker-list` hosts | The record does not keep the list, so V160 cannot tell those hosts apart. Its hosts are `serverHosts` and the built-in vendor catalog only. |
+| node-forge 1.6.0 | Also clean, but 1.5.0 is the oldest clean version, so the exception covers the least new code. |
+| Waiting for node-forge 1.5.0 to be two weeks old | Users on latest would keep a failing audit for eleven more days, and 0.16.0 would need the same exception anyway. |
