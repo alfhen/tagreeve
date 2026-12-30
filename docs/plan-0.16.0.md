@@ -47,7 +47,7 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 
 19. **Waves.** V160 and L160 start on C160's approved code in wave 2. Neither edits `Recorder.close`, so O160 does not wait for them. R160C1 waits for both.
 
-20. **node-forge.** The 0.15.2 release (R152, in its own PR) ships node-forge 1.5.0 under a one-package exception, before any 0.16.0 code merges. R160F removes the `node-forge@1.5.0` exclude if 1.5.0 is two weeks old by then.
+20. **node-forge.** The 0.15.2 release (R152, in its own PR) ships node-forge 1.5.0 under a one-package exception, before any 0.16.0 code merges. R160F removes the `node-forge@1.5.0` exclude if 1.5.0 is two weeks old by then. If 0.16.0 code merges first, R152 drops its version bump and release text and ships the pin alone for 0.16.0; the first mate decides that without a card, and builds start as planned either way.
 
 21. **Careful review for V160 and L160.** R152 gets one, and V160 and L160 do not: one is a warn check, the other a count.
 
@@ -231,8 +231,8 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 - New built-in check `tagScriptFailed`, warn by default. `options.builtins.tagScriptFailed: fail` raises it.
 - Counted: a browser request (not captured) of type `script` to a `serverHosts` host (`isServerHostUrl`) or a host of the built-in vendor catalog (`vendorsOfHost` with the built-in list), whose recorded response status is 400 or more. Chromium aborts such a load, so its outcome is `failed` with `net::ERR_ABORTED` beside the status. A script the local container answered counts too.
 - Not counted: a request with no response (`vendorHostBlocked` covers those), any other type (a prefetch is `other`), a server container call, and the site's own host unless it is a `serverHosts` entry. Hosts from `--tracker-list` are not counted, because the record does not keep the list.
-- Judged only when the run loaded at least one script from such a host. Otherwise there is no result, so result lists of runs without vendor scripts do not change.
-- Message: one clause per host, a masked path, the status and a count, for example `2 tag script loads answered an error: sgtm.shop.example/(other).js 404 x2.` A tag whose script did not load sends nothing. Path segments that `isValueSegment` reads as values show as `(other)`. No query or fragment. Pass: `All 12 tag script loads from vendor and server hosts answered.`
+- Judged only when the run loaded at least one script from such a host. Otherwise there is no result, so result lists of runs without vendor scripts do not change. One recorded error status from such a host is enough to warn: a 200 from another script does not clear it.
+- Message: one clause per host, a masked path, the status and a count, for example `2 tag script loads answered an error: sgtm.shop.example/(other).js 404 x2.` A tag whose script did not load sends nothing. Each file name is masked on its stem, before the extension: a stem that `isValueSegment` reads as a value shows as `(other)`, and the extension stays. Other path segments that `isValueSegment` reads as values show as `(other)`. No query or fragment. Pass: `All 12 tag script loads from vendor and server hosts answered.`
 - No recorder, record, baseline or diff change. Exit code unchanged at warn.
 
 **Touches.** A new `packages/expect/src/tag-script-failed.ts` and its test; `evaluate.ts` (`builtInChecks`, `DEFAULT_SEVERITY`); `scenario.ts` (`BUILTIN_NAMES`); a fixture page and route that load scripts with a chosen status from a `*.localhost` host of the fixture, and the fixtures README; a new `e2e/tag-script-failed.e2e.test.ts`; the built-in checks part of `docs/cli.md`, the check pages of `docs/guide` and `site/`, and the README check list. Design line into R160C1.
@@ -245,8 +245,9 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 | V160-2 | behaviour | The same 404 script on the site's own host gives no result. | The same file |
 | V160-3 | behaviour | With `tagScriptFailed: fail`, exit 1. | The same file |
 | V160-4 | unit | Grouping, path masking, and each exclusion in Behaviour. | `tag-script-failed.test.ts` |
-| V160-5 | privacy | The message holds no query value and no value-like path segment; the test first finds the value in the record's URL. | The same file |
+| V160-5 | privacy | The message holds no query value, no value-like path segment and no value-like stem before a file extension, such as a 32-character hex stem. The test first finds each value in the record's URL. | The same file |
 | V160-6 | regression | Every existing test passes. | `pnpm test` and `pnpm e2e` |
+| V160-7 | behaviour | Error only: the only script loaded from a `serverHosts` loopback host answers 404. The check warns, naming the host, the masked path, 404 and 1. Result: pass with 1 warning, exit 0. | `e2e/tag-script-failed.e2e.test.ts`. It fails on `v0.15.1`. |
 
 ## L160 Count server container calls the recording missed (#1912)
 
@@ -255,8 +256,9 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 **Behaviour.**
 
 - `run.serverContainer.unrecorded: { late, incomplete }`, counts only, present on every container run. An optional field in record schema 5.
-- `late`: calls the proxy answered after the recording stopped, counted until the container stops. The run's close stops recording once 1 s passes with no call, at most 5 s, as today.
-- `incomplete`: requests whose connection closed before the proxy read them, so no handler saw them. Requests the session's own stop cuts off are not counted.
+- `late`: vendor calls the proxy answered after the recording stopped, counted until the container stops. The run's close stops recording once 1 s passes with no call, at most 5 s, as today.
+- `incomplete`: vendor-call requests whose connection closed before the proxy read them, so no handler saw them. Requests the session's own stop cuts off are not counted.
+- Both counters count only requests that `dispatch` would send to the vendor-call handler. `dispatch` reads the body before it picks a branch, so the URL is classified first, as `dispatch` does; Google forwards and server tag reports never count.
 - `recordServerContainer` reads the counts after the session stopped. `Recorder.close` is not touched, so O160 does not wait for L160.
 - The text `Server container:` line adds `; 1 call after the recording stopped, not recorded` or `; 1 call cut off before it was read` only when a count is above 0. The `--json` summary carries the field.
 - No check, result or exit code changes. A late call stays out of the record (Decision 18).
@@ -273,6 +275,7 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 | L160-4 | behaviour | A stand-in container run on loopback reads `{ late: 0, incomplete: 0 }`, and the exact key lists include the field. | `e2e/server-container-rejected.e2e.test.ts` and `e2e/server-host-path.e2e.test.ts` |
 | L160-5 | privacy | The field holds counts only, no URL. | The same files |
 | L160-6 | regression | Every existing test passes. | `pnpm test` and `pnpm e2e` |
+| L160-7 | behaviour | A run with one vendor call after the recording stopped, and one Google forward after it, saves `late: 1` in the record, prints it in the summary and in `--json`, and the forward adds no count. L160-1 to L160-4 alone would pass with a constant zero, so this case is required. | `e2e/server-container-unrecorded.e2e.test.ts`. It fails on `v0.15.1`. |
 
 ## O160 Read-only mode that blocks writes (#1869)
 
@@ -338,7 +341,7 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 | --- | --- | --- | --- |
 | FT160-1 | behaviour | The npm candidate and the Git-tag install, each in a throwaway folder, print `tagreeve --version` as 0.16.0-rc.1. | The two installs in `AGENTS.md` |
 | FT160-2 | regression | The 0.15.1 and 0.16.0-rc.1 suites on the two stores, read with D160, differ only where a 0.16.0 entry says they do. | D160's `diff` of the two suite folders |
-| FT160-3 | behaviour | A160, J160, I160, G160, V160, L160, C160 and O160 each show the behaviour their entry's acceptance lines name, on the stores or on loopback as the Behaviour line says. | The runs the Behaviour line lists |
+| FT160-3 | behaviour | A160, J160, I160, G160, C160 and O160 each show the behaviour their entry's acceptance lines name, on the stores or on loopback as the Behaviour line says. | The runs the Behaviour line lists |
 | FT160-4 | privacy | Each false block by `--read-only` on a store is an issue in fixture terms before R160F. | The counts of O160's run on each store |
 | FT160-5 | behaviour | Each `tagScriptFailed` warning on each store is counted, and each false one is an issue in fixture terms before R160F. | The count of V160's warnings on each store, and the issues filed |
 | FT160-6 | behaviour | `run.serverContainer.unrecorded` is read on each loopback container run, and each count above 0 is a finding for the field test. | The loopback container runs of FT160 |
@@ -366,7 +369,7 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 
 ## Order
 
-Build C160 now. After the plan PR merges, build D160, A160, J160 and I160 in wave 1. G160, V160 and L160 follow in wave 2, and O160 in wave 3. V160 and L160 build on C160's code. Then R160C1 prepares the rc.1 candidate, FT160 tests it, and R160F prepares the final release.
+Build C160 now. After the plan PR merges, build D160, A160, J160 and I160 in wave 1. G160, V160 and L160 follow in wave 2, and O160 in wave 3. V160 and L160 build on C160's code. The 0.15.2 PR (R152) merges before any 0.16.0 code reaches main, or drops its bump under Decision 20. Then R160C1 prepares the rc.1 candidate, FT160 tests it, and R160F prepares the final release.
 
 ```mermaid
 flowchart LR
