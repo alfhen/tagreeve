@@ -1,9 +1,8 @@
 import { newId, RunWriter, type ConsentState, type Hit, type Result, type RunRecords, type TagreeveRecord } from '@tagreeve/core';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { main } from './main.ts';
-import { recordKey } from './report/suite.ts';
 import type { SuiteCell, SuiteManifest } from './suite.ts';
 import { cellId, diffSuites, formatSuiteDiff, loadSuiteForDiff, type LoadedSuite, type SuiteDiffOptions } from './suite-diff.ts';
 import { useTempDirs } from './temp-dir.test-helper.ts';
@@ -75,7 +74,7 @@ const cell = (scenario: string, labels: Record<string, string>, status: SuiteCel
 
 function suite(dir: string, cells: [SuiteCell, RunRecords | undefined][]): LoadedSuite {
   const manifest = { suiteSchemaVersion: 3, id: 's', startedAt: 1_800_000_000_000, site: 'https://shop.example.com', stores: [], variants: ['published'], cells: cells.map(([c]) => c), diffs: [], exitCode: 0 } as SuiteManifest;
-  return { dir, manifest, records: new Map(cells.map(([c, r]) => [recordKey(c.scenario, c.variant, c.labels.store, c.labels.consent), r])) };
+  return { dir, manifest, records: new Map(cells.map(([c, r]) => [c, r])) };
 }
 
 test('cells pair by store and consent labels, whatever order the manifests list them', () => {
@@ -92,6 +91,7 @@ test('cells pair by store and consent labels, whatever order the manifests list 
     [{ ...us, record: 'y.jsonl' }, records('checkout', 'published', ['page_view'])],
     [{ ...eu, record: 'z.jsonl' }, records('checkout', 'published', ['page_view'])],
   ]);
+  a.records.get(us)!.hits.push(...records('checkout', 'published', ['add_to_cart']).hits);
   const result = diffSuites(a, b, options);
   expect(result.cells.map((c) => c.labels)).toEqual([
     { consent: 'accept', store: 'eu' },
@@ -99,7 +99,8 @@ test('cells pair by store and consent labels, whatever order the manifests list 
     { consent: 'reject', store: 'eu' },
   ]);
   const removed = result.cells.map((c) => c.diff!.removed.length);
-  expect(removed).toEqual([1, 0, 0]);
+  expect(removed).toEqual([1, 1, 0]);
+  expect(result.cells.map((c) => c.diff!.removed.map((h) => h.key.event))).toEqual([['purchase'], ['add_to_cart'], []]);
   expect(cellId(eu)).not.toBe(cellId(us));
   expect(cellId(eu)).toBe(cellId({ ...eu, labels: { consent: 'accept', store: 'eu' } }));
 });
@@ -213,4 +214,55 @@ test('two suites of one folder print the changed cell and exit 0', async () => {
   expect(text).toContain('must: ga4 add_to_cart: pass -> fail');
   expect(text).toContain('removed');
   expect(text.trimEnd().split('\n').at(-1)).toBe('1 cell changed, 0 not changed, 0 on one side only');
+});
+
+test('two cells that differ only in a label other than store and consent keep their own records', () => {
+  const north = cell('c', { region: 'north' }, 'pass', 'n.jsonl');
+  const south = cell('c', { region: 'south' }, 'pass', 's.jsonl');
+  const a = suite('a', [[north, records('c', 'published', ['page_view', 'north_only'])], [south, records('c', 'published', ['page_view'])]]);
+  const b = suite('b', [[{ ...north, record: 'n2.jsonl' }, records('c', 'published', ['page_view'])], [{ ...south, record: 's2.jsonl' }, records('c', 'published', ['page_view'])]]);
+  const result = diffSuites(a, b, options);
+  expect(result.cells.map((c) => [c.labels.region, c.diff!.removed.map((h) => h.key.event)])).toEqual([['north', ['north_only']], ['south', []]]);
+});
+
+test('an expectation name a record holds twice keeps each outcome', () => {
+  const a = suite('a', [[cell('c', {}, 'pass', 'a.jsonl'), records('c', 'published', [], [['must: x', true], ['must: x', true]])]]);
+  const b = suite('b', [[cell('c', {}, 'fail', 'b.jsonl'), records('c', 'published', [], [['must: x', true], ['must: x', false]])]]);
+  expect(diffSuites(a, b, options).cells[0]!.results).toEqual([{ expectation: 'must: x (2)', a: 'pass', b: 'fail' }]);
+});
+
+test('a cell whose only difference is a warning is printed, not counted as unchanged', () => {
+  const a = suite('a', [[cell('c', {}, 'pass', 'a.jsonl'), records('c', 'published', ['page_view'])]]);
+  const rb = records('c', 'published', ['page_view']);
+  rb.run.recordSchemaVersion = 4;
+  const b = suite('b', [[cell('c', {}, 'pass', 'b.jsonl'), rb]]);
+  const text = formatSuiteDiff(diffSuites(a, b, options), false);
+  expect(text).toContain('Warning: The runs have different record schema versions (5 and 4)');
+  expect(text.trimEnd().split('\n').at(-1)).toBe('1 cell changed, 0 not changed, 0 on one side only');
+});
+
+test('a cell listed twice in one manifest is an error, not a silent pick', () => {
+  const c = cell('c', {}, 'pass', 'a.jsonl');
+  const a = suite('a', [[c, records('c', 'published', [])], [{ ...c, record: 'a2.jsonl' }, records('c', 'published', [])]]);
+  expect(() => diffSuites(a, suite('b', []), options)).toThrow('twice');
+});
+
+test('a record that is a link to a file outside the suite folder is refused', async () => {
+  const root = await tempDir('pw-suite-diff-');
+  const c = cell('c', {}, 'pass', 'c.jsonl');
+  await writeSuite(join(root, 'outside'), [[c, records('c', 'published', ['page_view'])]]);
+  await writeSuite(join(root, 'b'), [[c, records('c', 'published', ['page_view'])]]);
+  await rm(join(root, 'b', 'c.jsonl'));
+  await symlink(join(root, 'outside', 'c.jsonl'), join(root, 'b', 'c.jsonl'));
+  expect((await readFile(join(root, 'b', 'c.jsonl'))).length).toBeGreaterThan(0);
+  await expect(loadSuiteForDiff(join(root, 'b'), { stdout: () => {}, stderr: () => {} })).rejects.toThrow('outside its folder');
+});
+
+test('a mixed folder and file is a usage error before an event map is read', async () => {
+  const root = await tempDir('pw-suite-diff-');
+  const c = cell('c', {}, 'pass', 'c.jsonl');
+  await writeSuite(join(root, 'a'), [[c, records('c', 'published', [])]]);
+  const err: string[] = [];
+  expect(await main(['diff', join(root, 'a'), join(root, 'a', 'c.jsonl'), '--event-map', join(root, 'missing.json')], { stdout: () => {}, stderr: (t) => void err.push(t) })).toBe(2);
+  expect(err.join('')).toContain('not one of each');
 });

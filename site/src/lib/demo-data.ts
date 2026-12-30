@@ -294,7 +294,7 @@ export async function loadDemo(dir: string): Promise<DemoData> {
   const command = (text: string): Line => ({ text: `$ ${text}`, tone: 'dim' });
   const commands: DemoCommand[] = [
     { key: 'run', name: 'tagreeve run', desc: 'Play one scenario. Exit 0, 1 or 2.', lines: [command(runCommand('reject.yml')), ...toLines(linesOf(reject.stdout))] },
-    { key: 'diff', name: 'tagreeve diff', desc: 'Compare two records, e.g. published vs. workspace.', lines: [command(`tagreeve diff ${a} ${b}`), ...diffLines(diff)] },
+    { key: 'diff', name: 'tagreeve diff', desc: 'Compare two records or two suite folders, e.g. published vs. workspace.', lines: [command(`tagreeve diff ${a} ${b}`), ...diffLines(diff)] },
     { key: 'suite', name: 'tagreeve suite', desc: 'A folder of scenarios × several GTM builds, for CI.', lines: [command(`tagreeve suite tagreeve/ ${site}`), ...toLines(linesOf(read(dir, 'suite.txt')))] },
     { key: 'json', name: '--json', desc: 'Stable JSON with evidence IDs, for agents and scripts.', lines: [command(`tagreeve run tagreeve/reject.yml --site … --json | jq '.results[0]'`), ...jsonLines(read(dir, 'reject.json'), reject.records, 'site/demo/reject.json')] },
   ];

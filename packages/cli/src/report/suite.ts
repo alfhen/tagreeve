@@ -248,8 +248,8 @@ export async function resolveSuiteDir(dir: string, note: (text: string) => void)
   return child;
 }
 
-/** Throws when `dir` holds no readable suite manifest. A record that cannot be read is left out, and the model warns about it. */
-export async function loadSuite(dir: string): Promise<{ manifest: SuiteManifest; records: SuiteRecords }> {
+/** Throws when `dir` holds no readable suite manifest. */
+export async function loadManifest(dir: string): Promise<SuiteManifest> {
   let manifest: unknown;
   try {
     manifest = JSON.parse(await readFile(join(dir, 'suite.json'), 'utf8'));
@@ -259,6 +259,12 @@ export async function loadSuite(dir: string): Promise<{ manifest: SuiteManifest;
   if (!isManifest(manifest)) throw new Error(`${join(dir, 'suite.json')} is not a suite manifest`);
   manifest.stores ??= [];
   for (const cell of manifest.cells) cell.labels ??= {};
+  return manifest;
+}
+
+/** Throws when `dir` holds no readable suite manifest. A record that cannot be read is left out, and the model warns about it. */
+export async function loadSuite(dir: string): Promise<{ manifest: SuiteManifest; records: SuiteRecords }> {
+  const manifest = await loadManifest(dir);
   const records = new Map<string, RunRecords | undefined>();
   for (const cell of manifest.cells) {
     const name = cell.record;

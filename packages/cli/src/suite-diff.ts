@@ -1,9 +1,11 @@
 import type { RunRecords } from '@tagreeve/core';
 import { diffRuns, type DiffResult, type EventMap } from '@tagreeve/expect';
-import { basename, join } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { basename, join, sep } from 'node:path';
 import { describePushDiff, formatDiff } from './diff.ts';
 import type { Io } from './run.ts';
-import { loadSuite, recordKey, resolveSuiteDir, type SuiteRecords } from './report/suite.ts';
+import { readRun } from '@tagreeve/core';
+import { loadManifest, resolveSuiteDir } from './report/suite.ts';
 import type { SuiteCell, SuiteManifest } from './suite.ts';
 
 export type Outcome = 'pass' | 'fail' | 'warn' | 'absent';
@@ -44,7 +46,8 @@ export interface SuiteDiffOptions {
 
 export interface LoadedSuite {
   manifest: SuiteManifest;
-  records: SuiteRecords;
+  /** By cell, never by a store and consent key: two cells that differ in another label hold two records. */
+  records: ReadonlyMap<SuiteCell, RunRecords | undefined>;
   dir: string;
 }
 
@@ -55,18 +58,14 @@ export const cellId = (cell: CellKey): string => JSON.stringify([cell.scenario, 
 
 const keyOf = (cell: SuiteCell): CellKey => ({ scenario: cell.scenario, variant: cell.variant, labels: sortedLabels(cell.labels) });
 
-function recordOf(suite: LoadedSuite, cell: SuiteCell): RunRecords | undefined {
-  return suite.records.get(recordKey(cell.scenario, cell.variant, cell.labels.store, cell.labels.consent));
-}
-
-/** The worst outcome per expectation name. A failed result of severity `warn` reads `warn`. */
+/** A failed result of severity `warn` reads `warn`. A name that a record holds twice gets ` (2)`, ` (3)` in record order, so no outcome hides behind another. */
 function outcomes(records: RunRecords): Map<string, Outcome> {
-  const rank: Record<Outcome, number> = { absent: -1, pass: 0, warn: 1, fail: 2 };
   const out = new Map<string, Outcome>();
+  const seen = new Map<string, number>();
   for (const r of records.results) {
-    const outcome: Outcome = r.pass ? 'pass' : r.severity === 'warn' ? 'warn' : 'fail';
-    const before = out.get(r.expectation);
-    if (before === undefined || rank[outcome] > rank[before]) out.set(r.expectation, outcome);
+    const n = (seen.get(r.expectation) ?? 0) + 1;
+    seen.set(r.expectation, n);
+    out.set(n === 1 ? r.expectation : `${r.expectation} (${n})`, r.pass ? 'pass' : r.severity === 'warn' ? 'warn' : 'fail');
   }
   return out;
 }
@@ -87,11 +86,18 @@ export function diffDiffers(result: DiffResult, allFlags: boolean): boolean {
 }
 
 export function cellChanged(cell: SuiteDiffCell, allFlags: boolean): boolean {
-  return cell.status.a !== cell.status.b || cell.results.length > 0 || (cell.diff !== null && diffDiffers(cell.diff, allFlags));
+  return cell.status.a !== cell.status.b || cell.results.length > 0 || (cell.diff !== null && (cell.diff.warnings.length > 0 || diffDiffers(cell.diff, allFlags)));
 }
 
 export function diffSuites(a: LoadedSuite, b: LoadedSuite, options: SuiteDiffOptions, names: { a: string; b: string } = { a: a.dir, b: b.dir }): SuiteDiffResult {
   const inB = new Map(b.manifest.cells.map((c) => [cellId(c), c]));
+  for (const [suite, ids] of [[a, new Set<string>()], [b, new Set<string>()]] as const) {
+    for (const c of suite.manifest.cells) {
+      const id = cellId(c);
+      if (ids.has(id)) throw new Error(`${join(suite.dir, 'suite.json')} lists the cell ${cellHeading(c)} twice`);
+      ids.add(id);
+    }
+  }
   const seen = new Set<string>();
   const cells: SuiteDiffCell[] = [];
   const onlyA: CellKey[] = [];
@@ -103,8 +109,8 @@ export function diffSuites(a: LoadedSuite, b: LoadedSuite, options: SuiteDiffOpt
       continue;
     }
     seen.add(id);
-    const recA = recordOf(a, left);
-    const recB = recordOf(b, right);
+    const recA = a.records.get(left);
+    const recB = b.records.get(right);
     let diff: DiffResult | null = null;
     if (recA && recB) {
       diff = diffRuns(recA, recB, { byPage: options.byPage, acrossFrames: options.acrossFrames, eventMap: options.eventMap });
@@ -133,11 +139,9 @@ export function formatSuiteDiff(result: SuiteDiffResult, allFlags: boolean): str
     out.push(cell.status.a === cell.status.b ? `  status: ${cell.status.a}` : `  status: ${cell.status.a} -> ${cell.status.b}`);
     if (cell.diff === null) out.push('  no record on one side, so only the status is compared');
     for (const r of cell.results) out.push(`  ${r.expectation}: ${r.a} -> ${r.b}`);
-    if (cell.diff !== null && diffDiffers(cell.diff, allFlags)) {
+    if (cell.diff !== null) {
       const [, ...body] = formatDiff(cell.diff, result.a, result.b, { allFlags }).trimEnd().split('\n');
       for (const line of body) out.push(line === '' ? '' : `  ${line}`);
-    } else if (cell.diff !== null) {
-      for (const w of cell.diff.warnings) out.push(`  Warning: ${w}`);
     }
   }
   for (const [label, cells] of [['Only in a', result.onlyA], ['Only in b', result.onlyB]] as const) {
@@ -150,25 +154,34 @@ export function formatSuiteDiff(result: SuiteDiffResult, allFlags: boolean): str
   return `${out.join('\n')}\n`;
 }
 
-/** Unlike `report`, a record that is named but cannot be read, or whose name leaves the folder, is an error. */
+/** Unlike `report`, a record that is named but cannot be read, or that is not a file inside the suite folder, is an error. */
 export async function loadSuiteForDiff(path: string, io: Io): Promise<LoadedSuite> {
   const dir = await resolveSuiteDir(path, io.stderr);
-  const { manifest, records } = await loadSuite(dir);
+  const manifest = await loadManifest(dir);
+  const root = await realpath(dir);
+  const records = new Map<SuiteCell, RunRecords | undefined>();
   for (const cell of manifest.cells) {
-    if (cell.record === undefined) continue;
-    if (typeof cell.record !== 'string' || cell.record !== basename(cell.record) || cell.record === '' || cell.record === '..') {
-      throw new Error(`${join(dir, 'suite.json')} names a record outside its folder: ${JSON.stringify(cell.record)}`);
+    if (cell.record === undefined) {
+      records.set(cell, undefined);
+      continue;
     }
-    if (!records.get(recordKey(cell.scenario, cell.variant, cell.labels.store, cell.labels.consent))) {
-      throw new Error(`Cannot read the record ${join(dir, cell.record)}`);
-    }
+    const outside = () => new Error(`${join(dir, 'suite.json')} names a record outside its folder: ${JSON.stringify(cell.record)}`);
+    if (typeof cell.record !== 'string' || cell.record === '' || cell.record === '.' || cell.record !== basename(cell.record) || cell.record === '..') throw outside();
+    const file = join(dir, cell.record);
+    const real = await realpath(file).catch(() => undefined);
+    if (real === undefined) throw new Error(`Cannot read the record ${file}`);
+    if (!real.startsWith(`${root}${sep}`)) throw outside();
+    records.set(cell, await readRun(file).catch((error: unknown) => {
+      throw new Error(`Cannot read the record ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    }));
   }
   return { manifest, records, dir };
 }
 
-export async function suiteDiffCommand(args: { a: string; b: string; json: boolean; allFlags: boolean } & Omit<SuiteDiffOptions, 'allFlags'>, io: Io): Promise<number> {
-  const [a, b] = [await loadSuiteForDiff(args.a, io), await loadSuiteForDiff(args.b, io)];
-  const result = diffSuites(a, b, args, { a: args.a, b: args.b });
+export async function suiteDiffCommand(args: { a: string; b: string; json: boolean; allFlags: boolean; byPage: boolean; acrossFrames: boolean }, eventMap: () => Promise<EventMap | undefined>, io: Io): Promise<number> {
+  const a = await loadSuiteForDiff(args.a, io);
+  const b = await loadSuiteForDiff(args.b, io);
+  const result = diffSuites(a, b, { ...args, eventMap: await eventMap() }, { a: args.a, b: args.b });
   io.stdout(args.json ? `${JSON.stringify(result, null, 2)}\n` : formatSuiteDiff(result, args.allFlags));
   return 0;
 }

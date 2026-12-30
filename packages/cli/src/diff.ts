@@ -235,10 +235,12 @@ async function readMap(path: string): Promise<string> {
 /** Returns 0 once both files read. An unreadable or invalid file throws, and main turns that into exit 2. */
 export async function diffCommand(args: DiffArgs, io: Io): Promise<number> {
   const folders = await Promise.all([args.a, args.b].map(async (path) => (await stat(path).catch(() => undefined))?.isDirectory() ?? false));
-  const eventMap = args.eventMap === undefined ? undefined : parseEventMap(await readMap(args.eventMap), args.eventMap);
   if (folders[0] !== folders[1]) throw new UsageError('diff takes two JSONL files or two suite folders, not one of each', 'diff');
-  if (folders[0]) return suiteDiffCommand({ ...args, eventMap }, io);
+  const mapFile = args.eventMap;
+  const readEventMap = async () => (mapFile === undefined ? undefined : parseEventMap(await readMap(mapFile), mapFile));
+  if (folders[0]) return suiteDiffCommand(args, readEventMap, io);
   const [a, b] = await Promise.all([load(args.a), load(args.b)]);
+  const eventMap = await readEventMap();
   const result = diffRuns(a, b, { byPage: args.byPage, acrossFrames: args.acrossFrames, eventMap });
   for (const [path, run] of [[args.a, a], [args.b, b]] as const) {
     if (run.truncatedAtLine) result.warnings.push(`${path}: truncated at line ${run.truncatedAtLine}; later records are missing from the diff`);
