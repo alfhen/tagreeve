@@ -6,7 +6,6 @@ import { metaCapiClickIds } from './meta-capi.ts';
 import { metaGatewayClickIds } from './meta-gateway.ts';
 import { metaSgtmClickIds } from './meta-sgtm.ts';
 import { sgtmDataClientHitIds } from './sgtm-data-client.ts';
-import { unwrapStapeLoader } from './stape-custom-loader.ts';
 
 /** The IDs `run --identity-out` writes for each vendor, and nothing else. Hashed user data is not listed: the file's identity block holds the hashes. */
 export const EXPORT_IDS: Readonly<Record<string, readonly string[]>> = {
@@ -35,33 +34,24 @@ const EVENT_ID_PARAM: Readonly<Record<string, string>> = {
 
 type Values = object;
 
-/** Runs `read` on the request, then on the real request behind a Stape loader, as `clickIdsOf` does. */
-function readOwn(req: Request, read: (r: Request) => Values[]): Values[] {
-  const direct = read(req);
-  if (direct.length > 0) return direct;
-  const real = unwrapStapeLoader(req);
-  return real ? read(real) : [];
-}
-
 function readers(vendor: string, req: Request): Values[] {
   switch (vendor) {
-    case 'ga4':
-      return readOwn(req, (r) => {
-        const own = ga4HitIds(r);
-        return ga4ClickIds(r).map((click, i) => ({ client_id: own[i]?.cid, user_id: own[i]?.uid, gclid: click.gclid }));
-      });
+    case 'ga4': {
+      const own = ga4HitIds(req);
+      return ga4ClickIds(req).map((click, i) => ({ client_id: own[i]?.cid, user_id: own[i]?.uid, gclid: click.gclid }));
+    }
     case 'sgtm':
       return sgtmDataClientHitIds(req);
     case 'google-ads':
       return googleAdsHitIds(req);
     case 'meta':
-      return readOwn(req, metaClickIds);
+      return metaClickIds(req);
     case 'meta-capi':
-      return readOwn(req, metaCapiClickIds);
+      return metaCapiClickIds(req);
     case 'meta-gateway':
-      return readOwn(req, metaGatewayClickIds);
+      return metaGatewayClickIds(req);
     case 'meta-sgtm':
-      return readOwn(req, metaSgtmClickIds);
+      return metaSgtmClickIds(req);
     default:
       return [];
   }
