@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { readRun } from '../packages/core/src/index.ts';
 import { expect, test } from 'vitest';
-import { ga4, run, scenario } from './cli-helpers.ts';
+import { ga4, outDir, root, run, runCli, scenario, site } from './cli-helpers.ts';
 
 test('wait: { hit } holds the next step until the delayed GA4 page_view is recorded', async () => {
   const r = await run('wait-hit');
@@ -64,4 +65,17 @@ test('J160-3: the stdout of a failed hit wait and of a failed click holds no URL
     expect(stdout).not.toContain('fake-tee');
     expect(stdout).not.toContain(email!);
   }
+}, 120_000);
+
+test('J160-2: a suite cell for the timed-out hit wait carries the same error, and the text names the reason and step', async () => {
+  const suiteArgs = ['suite', join(root, 'e2e/suites/hit-timeout'), '--site', site.url, '--out', join(outDir, 'suite-runs')];
+  const json = await runCli([...suiteArgs, '--json']);
+  expect(json.code).toBe(1);
+  const manifest = JSON.parse(json.stdout) as { id: string; cells: { status: string; exitCode: number; error?: unknown }[] };
+  const error = { reason: 'hitWaitTimeout', step: 'wait-1', wait: { vendor: ['ga4'], event: ['purchase'], host: ['www.google-analytics.com'], timeoutMs: 1000 } };
+  expect(manifest.cells).toMatchObject([{ status: 'error', exitCode: 1, error }]);
+  const onDisk = JSON.parse(readFileSync(join(outDir, 'suite-runs', manifest.id, 'suite.json'), 'utf8')) as typeof manifest;
+  expect(onDisk.cells[0]!.error).toEqual(error);
+  const text = await runCli(suiteArgs);
+  expect(text.stdout).toContain('ERROR (exit 1, hitWaitTimeout at wait-1)');
 }, 120_000);

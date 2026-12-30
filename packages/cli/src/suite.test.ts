@@ -371,7 +371,7 @@ test('J160: an error cell carries the failure in suite.json and --json, and the 
   expect(code).toBe(2);
   const manifest = JSON.parse(c.out()) as SuiteManifest;
   expect(manifest.cells.map((x) => x.error)).toEqual([{ reason: 'hitWaitTimeout', step: 'wait-2', wait }, { reason: 'serverContainer' }, undefined]);
-  expect(JSON.parse(await readFile(join(manifest.cells[0]!.record ? out : out, manifest.id, 'suite.json'), 'utf8')).cells[0].error).toEqual(manifest.cells[0]!.error);
+  expect(JSON.parse(await readFile(join(out, manifest.id, 'suite.json'), 'utf8')).cells[0].error).toEqual(manifest.cells[0]!.error);
   const text = capture();
   await suiteCommand(args(dir, out), text.io, recorder((s) => (s.scenarioName === 'a' ? timedOut : s.scenarioName === 'b' ? noStep : early)));
   expect(text.out()).toMatch(/a\s+ERROR \(exit 1, hitWaitTimeout at wait-2\)\n/);
