@@ -524,7 +524,7 @@ test('J160: --json prints one error object with a fixed reason, and no text run 
 });
 
 test('J160: a usage error before the run prints nothing on stdout with --json', async () => {
-  const r = await warnRun('start: /\nvars:\n  p: "{nope}"\n', WAIT, { json: true });
+  const r = await warnRun('start: "{path}"\nvars:\n  path: /c/{nope}\n', WAIT, { json: true });
   expect(r.code).toBe(2);
   expect(r.out).toBe('');
 });

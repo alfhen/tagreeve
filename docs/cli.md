@@ -56,6 +56,8 @@ Plays the scenario in Chromium, records every request, decodes the hits, checks 
 
 `tagreeve run --help` prints this command's own help.
 
+A failed run with `--json`: when a run fails after it starts, `--json` prints one object on stdout, `{ "error": { "reason", "step", "wait" }, "record" }`. Exit codes and stderr do not change, and a run that finishes prints its summary as before. `reason` is one of `hitWaitTimeout` (a `wait: { hit }` step ran out of time, exit 1), `stepFailed` (any other step failed), `gtmOverride` (the GTM override did not take effect), `serverContainer` (the server container did not start or ended during the run), `browserMissing` (Chromium is not installed) and `runFailed` (any other failure). The object never holds an error message, because a message can hold a URL or a value. `step` is the label of the failed step, when a step failed. `wait` is set for `hitWaitTimeout`: the `vendor`, `event` and `host` lists as written in the scenario and `timeoutMs`, the limit in milliseconds that the wait ran under (the step timeout when the wait has no `timeout`). `record` is the path of the record the run kept, when it wrote one. A usage or scenario error before the run starts, such as a missing option or an invalid scenario, prints on stderr only and leaves stdout empty. The text output is unchanged.
+
 #### The identity file
 
 `--identity-out <file>` is for a check that looks the run up somewhere else, such as a consent or analytics system that Tagreeve does not query. The file is JSON with exactly these keys, and nothing else from the run:
@@ -460,7 +462,7 @@ consent-reject  PASS        PASS        no change
 checkout-pay    SKIPPED     SKIPPED
 ```
 
-A difference between variants is not a failure. Your rules decide. A run that exits 2 (for example, the banner was not shown) shows `ERROR (exit 2)` and does not stop the suite. A failed or warned cell says what failed: `FAIL: 5 rules, deniedIdentifiers` counts the failed rules and names the failed built-in checks, and `WARN: 1 rule` does the same for warnings. It never prints a rule or a message. The report uses the same text. The suite's exit code is the worst cell, in this order: 2, then 1, then 0. With `--json`, stdout is the manifest instead of the table.
+A difference between variants is not a failure. Your rules decide. A run that exits 2 (for example, the banner was not shown) shows `ERROR (exit 2)` and does not stop the suite. When the run started and then failed, the cell also names the reason and the step, as in `ERROR (exit 1, hitWaitTimeout at wait-2)`, and its `suite.json` cell and `--json` hold the same `error` object that `run --json` prints, `{ reason, step?, wait? }`, with the reasons listed under `tagreeve run`. The `error` field is optional, so the suite schema version stays 3 and a 0.15 `suite.json` still reads. A cell that failed before the run started has no `error`. A failed or warned cell says what failed: `FAIL: 5 rules, deniedIdentifiers` counts the failed rules and names the failed built-in checks, and `WARN: 1 rule` does the same for warnings. It never prints a rule or a message. The report uses the same text. The suite's exit code is the worst cell, in this order: 2, then 1, then 0. With `--json`, stdout is the manifest instead of the table.
 
 #### Consent matrix
 
