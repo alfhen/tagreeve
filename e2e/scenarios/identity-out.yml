@@ -1,0 +1,12 @@
+start: /identifiers?state=denied&control=1
+steps:
+  - consent: reject
+  - wait: 3s
+  - visit: /loader-prefix
+  - wait: 2s
+  - visit: /meta-gateway
+  - wait: 2s
+expect:
+  must: []
+  mustNot: []
+options: { seed: 1, network: stub, serverHosts: [127.0.0.1], allowUnknownDestination: true, builtins: { possibleRealData: warn } }

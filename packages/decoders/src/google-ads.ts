@@ -52,6 +52,21 @@ export function googleAdsClickIds(req: Request): ClickIds[] {
   return ping ? [{ gclid: pingParams(req, ping.url).get('gclid') || undefined }] : [];
 }
 
+export interface GoogleAdsHitIds {
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  user_id?: string;
+}
+
+/** The click IDs and user ID of the one hit `decode` returns for `req`, read as `decode` reads them. */
+export function googleAdsHitIds(req: Request): GoogleAdsHitIds[] {
+  const ping = pingPath(req);
+  if (!ping) return [];
+  const p = pingParams(req, ping.url);
+  return [{ gclid: p.get('gclid') || undefined, gbraid: p.get('gbraid') || undefined, wbraid: p.get('wbraid') || undefined, user_id: (p.get('userId') ?? p.get('uid')) || undefined }];
+}
+
 const isAdsPing = (req: Request): boolean => pingPath(req) !== undefined;
 
 function isGtmBeacon(req: Request): boolean {

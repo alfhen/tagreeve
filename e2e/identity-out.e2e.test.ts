@@ -1,0 +1,127 @@
+import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import { hashEmail, hashPhone } from '../packages/core/src/index.ts';
+import { outDir, root, runCli, scenario, site } from './cli-helpers.ts';
+
+const cli = join(root, 'dist/cli.js');
+
+interface IdentityFile {
+  host: string;
+  window: { startedAt: number; endedAt: number };
+  identity: { email: string; emailSha256: string; phone: string; phoneSha256: string };
+  hits: { vendor: string; event: string | null; ids: Record<string, string> }[];
+}
+
+// The fixture's own constants: /identifiers?control=1, /loader-prefix and /meta-gateway.
+const CID = '1111111111.2222222222';
+const FBP_CONTROL = 'fb.1.1700000000000.1234567890';
+const GATEWAY = { fbp: 'fb.1.1700000000.TEST-FBP-AAAA', fbc: 'fb.1.1700000000.TEST-FBC-AAAA', event_id: 'evt-12345678' };
+
+function report(input: string, html: string): Promise<number> {
+  return new Promise((resolve) => {
+    execFile(process.execPath, [cli, 'report', input, '--html', html], { cwd: root }, (error) => resolve(error ? ((error as { code?: number }).code ?? 1) : 0));
+  });
+}
+
+const forms = (text: string) => {
+  const digest = createHash('sha256').update(text, 'utf8').digest();
+  return [digest.toString('hex'), digest.toString('base64'), digest.toString('base64url')];
+};
+
+async function folder(name: string): Promise<string> {
+  const dir = join(outDir, name);
+  await mkdir(dir, { recursive: true });
+  return dir;
+}
+
+const args = (out: string, extra: string[]) => ['run', scenario('identity-out'), '--site', site.url, '--out', out, '--seed', '1', ...extra];
+
+test('I160-1: --identity-out writes an owner-only file with the host, window, identity and the table IDs of the fixture hits', async () => {
+  const dir = await folder('i1');
+  const file = join(dir, 'identity.json');
+  const r = await runCli(args(dir, ['--json', '--identity-out', file]));
+  expect(r.code, r.stderr).toBe(0);
+  expect((await stat(file)).mode & 0o777).toBe(0o600);
+
+  const data = JSON.parse(await readFile(file, 'utf8')) as IdentityFile;
+  const { run } = r.records!;
+  expect(Object.keys(data)).toEqual(['host', 'window', 'identity', 'hits']);
+  expect(data.host).toBe(new URL(site.url).hostname);
+  expect(data.window.startedAt).toBe(run.startedAt);
+  expect(data.window.endedAt).toBeGreaterThan(data.window.startedAt);
+  expect(data.identity).toEqual({ email: run.identity!.email, emailSha256: hashEmail(run.identity!.email).hex, phone: run.identity!.phone, phoneSha256: hashPhone(run.identity!.phone).hex });
+  expect(data.hits).toEqual(
+    expect.arrayContaining([
+      { vendor: 'ga4', event: 'page_view', ids: { client_id: CID } },
+      { vendor: 'meta', event: 'PageView', ids: { fbp: FBP_CONTROL } },
+      { vendor: 'ga4', event: 'page_view', ids: { client_id: CID, event_id: 'pw-eid-prefix-1' } },
+      { vendor: 'sgtm', event: 'purchase', ids: { client_id: CID } },
+      { vendor: 'meta-gateway', event: 'PageView', ids: GATEWAY },
+    ]),
+  );
+  for (const hit of data.hits) expect(Object.keys(hit)).toEqual(['vendor', 'event', 'ids']);
+});
+
+test('I160-2: stdout, stderr and the HTML report hold none of the file values, in --json and in text mode', async () => {
+  for (const mode of ['json', 'text']) {
+    const dir = await folder(`i2-${mode}`);
+    const file = join(dir, 'identity.json');
+    const r = await runCli(args(dir, [...(mode === 'json' ? ['--json'] : []), '--identity-out', file]));
+    expect(r.code, r.stderr).toBe(0);
+    const data = JSON.parse(await readFile(file, 'utf8')) as IdentityFile;
+    const record = (await readdir(dir)).find((f) => f.endsWith('.jsonl'))!;
+    const html = join(dir, 'report.html');
+    expect(await report(join(dir, record), html)).toBe(0);
+    const text = await readFile(html, 'utf8');
+    const protectedValues = [
+      data.identity.email, data.identity.phone, ...forms(data.identity.email.trim().toLowerCase()), ...forms('+' + data.identity.phone.replace(/\D/g, '')),
+      CID, FBP_CONTROL, 'pw-eid-prefix-1', ...Object.values(GATEWAY),
+    ];
+    // Controls: the IDs are in the record the report reads and in the file, so an absence below means something.
+    expect(await readFile(join(dir, record), 'utf8')).toContain(GATEWAY.event_id);
+    expect(data.hits.flatMap((h) => Object.values(h.ids))).toEqual(expect.arrayContaining([CID, FBP_CONTROL, ...Object.values(GATEWAY)]));
+    for (const [name, body] of Object.entries({ stdout: r.stdout, stderr: r.stderr, html: text })) for (const value of protectedValues) expect(body.includes(value), `${mode} ${name} holds a protected value`).toBe(false);
+    if (mode === 'json') expect((JSON.parse(r.stdout) as { identityOut: string }).identityOut).toBe(file);
+    else expect(r.stdout).toContain(`Identity file: ${file}`);
+    expect(text).toContain('Site host');
+    expect(text).toContain(new URL(site.url).host);
+    expect(text).toContain('Started');
+  }
+});
+
+test('I160-2: the --json results and hit counts match a run without the option, and the run writes no file without it', async () => {
+  const withDir = await folder('opt-on');
+  const withoutDir = await folder('opt-off');
+  const on = await runCli(args(withDir, ['--json', '--identity-out', join(withDir, 'identity.json')]));
+  const off = await runCli(args(withoutDir, ['--json']));
+  expect(off.code, off.stderr).toBe(0);
+  const parse = (stdout: string) => JSON.parse(stdout) as Record<string, unknown>;
+  const { identityOut, ...onRest } = parse(on.stdout);
+  expect(identityOut).toBeTypeOf('string');
+  const offSummary = parse(off.stdout);
+  expect(Object.keys(onRest).sort()).toEqual(Object.keys(offSummary).sort());
+  expect(onRest.results).toEqual(offSummary.results);
+  expect(onRest.hits).toEqual(offSummary.hits);
+  expect(on.records!.hits.length).toBe(off.records!.hits.length);
+  expect(await readdir(withoutDir)).toEqual([expect.stringMatching(/\.jsonl$/)]);
+});
+
+test('I160-4: a missing folder, a folder, a link and an empty path exit 2 with no record, and suite refuses the option', async () => {
+  const dir = await folder('i4');
+  await writeFile(join(dir, 'real.json'), 'keep');
+  await symlink(join(dir, 'real.json'), join(dir, 'link.json'));
+  for (const [name, target] of [['missing', join(dir, 'nope', 'f.json')], ['folder', dir], ['link', join(dir, 'link.json')], ['empty', '']] as const) {
+    const out = join(outDir, `never-${name}`);
+    const r = await runCli(args(out, ['--identity-out', target]));
+    expect(r.code, name).toBe(2);
+    expect(r.stderr).toContain('--identity-out');
+    await expect(stat(out), name).rejects.toMatchObject({ code: 'ENOENT' });
+  }
+  expect(await readFile(join(dir, 'real.json'), 'utf8')).toBe('keep');
+  const suite = await runCli(['suite', outDir, '--site', site.url, '--identity-out', join(dir, 'f.json')]);
+  expect(suite.code).toBe(2);
+  expect(suite.stderr).toContain('--identity-out is only for run');
+});

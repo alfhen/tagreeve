@@ -134,13 +134,14 @@ function eventParams(p: URLSearchParams): Record<string, string> {
 export interface Ga4HitIds {
   cid?: string;
   sid?: string;
+  uid?: string;
 }
 
-/** The `cid` and `sid` of each hit `decode` returns for `req`, in the same order. Empty when `req` is not GA4, directly or behind the Stape custom loader. */
+/** The `cid`, `sid` and `uid` of each hit `decode` returns for `req`, in the same order. Empty when `req` is not GA4, directly or behind the Stape custom loader. */
 export function ga4HitIds(req: Request): Ga4HitIds[] {
   const real = isGa4Collect(req) ? req : unwrapStapeLoader(req);
   if (!real || !isGa4Collect(real)) return [];
-  return eventLines(real).map((p) => ({ cid: p.get('cid') || undefined, sid: p.get('sid') || undefined }));
+  return eventLines(real).map((p) => ({ cid: p.get('cid') || undefined, sid: p.get('sid') || undefined, uid: p.get('uid') || undefined }));
 }
 
 /** Whether each hit `decode` returns for `req` carries `gcu=1`, in the same order. gtag sends `gcu=1` on the resend that follows a consent update. */
