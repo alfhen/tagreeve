@@ -104,7 +104,10 @@ test('I160-2: the --json results and hit counts match a run without the option, 
   expect(identityOut).toBeTypeOf('string');
   const offSummary = parse(off.stdout);
   expect(Object.keys(onRest).sort()).toEqual(Object.keys(offSummary).sort());
-  expect(onRest.results).toEqual(offSummary.results);
+  // Evidence IDs are random for each run, so a result is compared by everything else and its evidence count.
+  const comparable = (results: unknown) => (results as { evidence?: string[] }[]).map(({ evidence, ...rest }) => ({ ...rest, evidenceCount: evidence?.length ?? 0 }));
+  expect(comparable(onRest.results)).toEqual(comparable(offSummary.results));
+  expect((onRest.results as unknown[]).length).toBeGreaterThan(0);
   expect(onRest.hits).toEqual(offSummary.hits);
   expect(on.records!.hits.length).toBe(off.records!.hits.length);
   expect(await readdir(withoutDir)).toEqual([expect.stringMatching(/\.jsonl$/)]);
