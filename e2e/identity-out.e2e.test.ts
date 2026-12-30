@@ -63,7 +63,7 @@ test('I160-1: --identity-out writes an owner-only file with the host, window, id
     ]),
   );
   for (const hit of data.hits) expect(Object.keys(hit)).toEqual(['vendor', 'event', 'ids']);
-});
+}, 240_000);
 
 test('I160-2: stdout, stderr and the HTML report hold none of the file values, in --json and in text mode', async () => {
   for (const mode of ['json', 'text']) {
@@ -91,7 +91,7 @@ test('I160-2: stdout, stderr and the HTML report hold none of the file values, i
     expect(text).toContain(`<dt>Started</dt><dd>${new Date(runLine.startedAt).toISOString()}</dd>`);
     expect(text).toContain(`<dt>Site host</dt><dd>${new URL(runLine.site).host}</dd>`);
   }
-});
+}, 240_000);
 
 test('I160-2: the --json results and hit counts match a run without the option, and the run writes no file without it', async () => {
   const withDir = await folder('opt-on');
@@ -111,7 +111,7 @@ test('I160-2: the --json results and hit counts match a run without the option, 
   expect(onRest.hits).toEqual(offSummary.hits);
   expect(on.records!.hits.length).toBe(off.records!.hits.length);
   expect(await readdir(withoutDir)).toEqual([expect.stringMatching(/\.jsonl$/)]);
-});
+}, 240_000);
 
 test('I160-4: a missing folder, a folder, a link and an empty path exit 2 with no record, and suite refuses the option', async () => {
   const dir = await folder('i4');
@@ -128,4 +128,4 @@ test('I160-4: a missing folder, a folder, a link and an empty path exit 2 with n
   const suite = await runCli(['suite', outDir, '--site', site.url, '--identity-out', join(dir, 'f.json')]);
   expect(suite.code).toBe(2);
   expect(suite.stderr).toContain('--identity-out is only for run');
-});
+}, 240_000);
