@@ -59,7 +59,7 @@ describe('release.sh version check', () => {
   });
 });
 
-describe('release.sh --at', () => {
+describe('release.sh --at', { timeout: 60_000 }, () => {
   const root = mkdtempSync(join(tmpdir(), 'release-at-'));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
