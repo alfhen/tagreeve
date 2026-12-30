@@ -119,7 +119,8 @@ export interface RunSpec {
 }
 
 /** Why a run that started did not finish. A fixed code, never an error message, since a message can hold a URL or a value. */
-export type FailureReason = 'hitWaitTimeout' | 'stepFailed' | 'gtmOverride' | 'serverContainer' | 'browserMissing' | 'runFailed';
+export const FAILURE_REASONS = ['hitWaitTimeout', 'stepFailed', 'gtmOverride', 'serverContainer', 'browserMissing', 'runFailed'] as const;
+export type FailureReason = (typeof FAILURE_REASONS)[number];
 
 export interface RunFailure {
   reason: FailureReason;
@@ -437,19 +438,27 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
     path = result.path;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (MISSING_BROWSER.test(message)) return { ...failed('Chromium is not installed. Run `tagreeve install-browser`.\n'), failure: { reason: 'browserMissing' } };
+    // A step's own message can say anything, so only an error from the launch itself means a missing browser.
+    const ranScenario = error instanceof StepError || error instanceof GtmOverrideFailure || error instanceof ServerContainerFailure;
+    if (!ranScenario && MISSING_BROWSER.test(message)) return { ...failed('Chromium is not installed. Run `tagreeve install-browser`.\n'), failure: { reason: 'browserMissing' } };
     const prefix = error instanceof GtmOverrideFailure ? 'GTM override: ' : error instanceof ServerContainerFailure ? 'Server container: ' : '';
     let text = `Run failed: ${prefix}${message}\n`;
     const declareHint = spec.testPayment && markerNotDetected(message) && declarationHint(spec, error instanceof StepError ? error.label : undefined);
     if (declareHint) text += `${declareHint}\n`;
-    const written = (error instanceof StepError || error instanceof GtmOverrideFailure || error instanceof ServerContainerFailure) && error.run ? error.run.path : undefined;
+    const code = error instanceof StepError && error.hitWaitTimeout ? 1 : 2;
+    const failure = scrubber ? scrubber.deep(failureOf(error)) : failureOf(error);
+    const written = ranScenario && error.run ? error.run.path : undefined;
     if (written) {
-      const kept = await labelRecord(written, { ...spec, canaries });
-      if (canaries) await scrubStepErrors(kept, canaries);
-      text += `Record: ${kept}\n`;
-      return { ...failed(text, error instanceof StepError && error.hitWaitTimeout ? 1 : 2), path: kept, failure: failureOf(error) };
+      try {
+        const kept = await labelRecord(written, { ...spec, canaries });
+        if (canaries) await scrubStepErrors(kept, canaries);
+        text += `Record: ${kept}\n`;
+        return { ...failed(text, code), path: kept, failure };
+      } catch {
+        // The run failed already; a record that cannot be renamed or scrubbed must not turn the result into a crash.
+      }
     }
-    return { ...failed(text, error instanceof StepError && error.hitWaitTimeout ? 1 : 2), failure: failureOf(error) };
+    return { ...failed(text, code), failure };
   }
 
   path = await labelRecord(path, { ...spec, canaries });
@@ -610,8 +619,9 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
   }
   if (!outcome.summary) {
     if (args.json && outcome.failure) {
-      const output = `${JSON.stringify({ error: outcome.failure, ...(outcome.path && { record: outcome.path }) }, null, 2)}\n`;
-      io.stdout(gtmOverride ? new Scrubber(gtmOverride.gtmAuth).text(output) : output);
+      const failure = { error: outcome.failure, ...(outcome.path && { record: outcome.path }) };
+      // Scrub the values, not the printed text, so a hit changes no quote and the output stays JSON.
+      io.stdout(`${JSON.stringify(gtmOverride ? new Scrubber(gtmOverride.gtmAuth).deep(failure) : failure, null, 2)}\n`);
     }
     return outcome.code;
   }

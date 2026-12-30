@@ -8,7 +8,7 @@ import { useTempDirs } from './temp-dir.test-helper.ts';
 
 const tempDir = useTempDirs();
 
-const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, hitWait: undefined as { vendor: string[]; event?: string[]; host?: string[]; timeoutMs: number } | undefined, noRun: false }));
+const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, ghost: false, launchFail: undefined as string | undefined, hitWait: undefined as { vendor: string[]; event?: string[]; host?: string[]; timeoutMs: number } | undefined, noRun: false }));
 
 vi.mock('@tagreeve/recorder', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tagreeve/recorder')>();
@@ -18,13 +18,14 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
       failStart.seen = { start: opts.parsed.start, vars: opts.parsed.vars };
       failStart.calls++;
       failStart.atRecord?.();
+      if (failStart.launchFail) throw new Error(failStart.launchFail);
       if (failStart.containerFail) throw new actual.ServerContainerFailure('container did not start', { path: join(opts.outDir!, 'x.jsonl') } as never);
       if (!failStart.on) return actual.recordScenario(opts);
       const path = join(opts.outDir!, 'failed-start.jsonl');
       const step = JSON.stringify({ type: 'step', index: 0, label: 'start', error: `navigation to ${opts.parsed.start} failed` });
       await writeFile(path, `{"type":"run"}\n${step}\n`);
       const error = new actual.StepError('start', failStart.message ?? `navigation to ${opts.parsed.start} failed`, failStart.hitWait);
-      if (!failStart.noRun) error.run = { path } as never;
+      if (!failStart.noRun) error.run = { path: failStart.ghost ? join(opts.outDir!, 'ghost.jsonl') : path } as never;
       throw error;
     },
   };
@@ -515,11 +516,41 @@ test('J160: --json prints one error object with a fixed reason, and no text run 
   } finally {
     failStart.containerFail = false;
   }
-  failStart.message = "Executable doesn't exist at /x/chromium";
+  failStart.launchFail = "Executable doesn't exist at /x/chromium";
   try {
     expect(JSON.parse((await warnRun(head, WAIT, { json: true })).out)).toEqual({ error: { reason: 'browserMissing' } });
   } finally {
+    failStart.launchFail = undefined;
+  }
+});
+
+test('J160: a step message that mentions the browser install is still stepFailed, and a record that cannot be kept still gives the error', async () => {
+  const head = 'start: /\n';
+  failStart.message = 'run playwright install to fix it';
+  try {
+    expect(JSON.parse((await warnRun(head, WAIT, { json: true })).out).error).toEqual({ reason: 'stepFailed', step: 'start' });
     failStart.message = undefined;
+    failStart.ghost = true;
+    const lost = await warnRun(head, WAIT, { json: true, label: 'ghost-label' });
+    expect(lost.code).toBe(2);
+    expect(JSON.parse(lost.out)).toEqual({ error: { reason: 'stepFailed', step: 'start' } });
+  } finally {
+    failStart.message = undefined;
+    failStart.ghost = false;
+  }
+});
+
+test('J160: the GTM auth in a hit wait list is redacted from the JSON error and the output stays valid JSON', async () => {
+  const dir = await tempDir('pw-run-');
+  const file = join(dir, 'override.json');
+  await writeFile(file, JSON.stringify({ container: 'GTM-PWTEST1', gtmAuth: 'pw-fake-auth-value-0001', gtmPreview: 'env-99' }));
+  try {
+    failStart.hitWait = { vendor: ['ga4'], host: ['a"pw-fake-auth-value-0001'], timeoutMs: 1000 };
+    const r = await warnRun('start: /\n', WAIT, { json: true, gtmOverride: file });
+    expect(r.out).not.toContain('pw-fake-auth-value-0001');
+    expect(JSON.parse(r.out).error.reason).toBe('hitWaitTimeout');
+  } finally {
+    failStart.hitWait = undefined;
   }
 });
 

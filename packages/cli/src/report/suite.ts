@@ -3,6 +3,7 @@ import { diffRuns } from '@tagreeve/expect';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { countChangeText, flagChangeLabel } from '../diff.ts';
+import { FAILURE_REASONS } from '../run.ts';
 import { cellText, type CellBaseline, type ConsentMatrixEntry, type SuiteCell, type SuiteManifest } from '../suite.ts';
 import { buildReportModel, type ReportModel } from './model.ts';
 import { addFindings, emptyFindings, findingsSentence } from './verdict.ts';
@@ -177,7 +178,12 @@ function isErrorField(value: unknown): boolean {
   if (value === undefined) return true;
   if (typeof value !== 'object' || value === null) return false;
   const e = value as Record<string, unknown>;
-  return typeof e.reason === 'string' && (e.step === undefined || typeof e.step === 'string');
+  return (
+    typeof e.reason === 'string' &&
+    (FAILURE_REASONS as readonly string[]).includes(e.reason) &&
+    (e.step === undefined || (typeof e.step === 'string' && /^[A-Za-z0-9._-]+$/.test(e.step))) &&
+    (e.wait === undefined || (typeof e.wait === 'object' && e.wait !== null && !Array.isArray(e.wait)))
+  );
 }
 
 function isStoreList(value: unknown): boolean {

@@ -44,7 +44,8 @@ export function runCli(args: string[], env: Record<string, string> = {}, cwd: st
       try {
         const summary = JSON.parse(stdout) as { path?: string; record?: string; results?: { expectation: string; pass: boolean }[] };
         failed = (summary.results ?? []).filter((r) => !r.pass).map((r) => r.expectation);
-        records = await readRun(resolvePath(cwd, summary.path ?? summary.record!));
+        const written = summary.path ?? summary.record;
+        if (written !== undefined) records = await readRun(resolvePath(cwd, written));
       } catch {
         // Not a JSON summary or a failure object with a record: a usage error.
       }
