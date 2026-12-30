@@ -11,7 +11,7 @@
 
 ### Field test of 0.15.1
 
-The field test compared 0.15.1 with 0.15.0 on fixture pages. The stores used in the field test are not named here.
+The field test compared 0.15.1 with 0.15.0 on local pages, a server container and stores. The stores are not named here.
 
 - **No regression.** The rule results and the consent matrix checks of the field test match 0.15.0, and no regression was found.
 - **Newline-separated JSON (#1880).** A body of two or more lines that each parse as JSON, sent with `fetch` or `sendBeacon`, gave 4 false `possibleRealData` failures on 0.15.0 and none on 0.15.1. A hash on a line, a line that does not parse and a blank line are still reported.
