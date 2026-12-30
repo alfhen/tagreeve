@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { createIdentity, newId, type Request, type Run, type RunRecords, type Step } from '@tagreeve/core';
+import { createIdentity, newId, type Hit, type Request, type Run, type RunRecords, type Step } from '@tagreeve/core';
 import { decodeRequest } from '@tagreeve/decoders';
 import { parseCli } from './args.ts';
 import { buildIdentityOut, checkIdentityOutPath, writeIdentityOut } from './identity-out.ts';
@@ -120,7 +120,7 @@ test('I160-4: --identity-out is a run option and every other command, suite incl
 });
 
 test('a very long run gives its window, and a file name at the 255-byte limit is written', async () => {
-  const many = Array.from({ length: 200_000 }, (_, i) => ({ ...hits[0]!, requestId: 'missing', t: 1_700_000_000_000 + i }));
+  const many = Array.from({ length: 200_000 }, (_, i) => ({ ...hits[0]!, requestId: 'req_missing' as Hit['requestId'], t: 1_700_000_000_000 + i }));
   expect(buildIdentityOut({ run, steps: [], requests: [], hits: many }).window.endedAt).toBe(1_700_000_000_000 + 199_999);
   const dir = await tempDir('identity-out-');
   const path = join(dir, `${'a'.repeat(250)}.json`);
