@@ -11,7 +11,7 @@
 
 ### Field test of 0.15.1
 
-The field test compared 0.15.1 with 0.15.0 on fixture pages and a local stand-in container. The stores used in the field test are not named here.
+The field test compared 0.15.1 with 0.15.0 on fixture pages. The stores used in the field test are not named here.
 
 - **No regression.** The rule results and the consent matrix checks of the field test match 0.15.0, and no regression was found.
 - **Newline-separated JSON (#1880).** A body of two or more lines that each parse as JSON, sent with `fetch` or `sendBeacon`, gave 4 false `possibleRealData` failures on 0.15.0 and none on 0.15.1. A hash on a line, a line that does not parse and a blank line are still reported.
@@ -27,7 +27,7 @@ No configuration change. A 0.15.1 record, baseline and config read as before. Th
 ### Known in 0.15.2
 
 - On the fixture, a page that sends one GA4 page view and loads two scripts that answer 404 gives `Flags: none` and `Result: pass`, with exit 0. A warning for such a script is planned as V160 for 0.16.0.
-- In 1 of 6 accept runs of the field test, the record holds no request for the container's Meta AddToCart call, which the other 5 runs had. The cause is not known. A count of such calls is planned as L160 for 0.16.0.
+- In 1 of 6 accept runs of the field test, the record holds no request for the container's Meta AddToCart call, which the other 5 runs had. The cause is not known. L160 for 0.16.0 is planned to count late or incomplete requests, and it will not count every absent call.
 - A whole config URL that is percent-encoded in a query or form value is not decoded, so its build hash stays reported (#1882).
 - For `types` and `classes`, every item must hold the path from 0.16.0, not only the items that hold the key (#1898).
 - `--json` on a failed hit wait still prints nothing on stdout (#1899).
