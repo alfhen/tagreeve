@@ -153,8 +153,8 @@ describe('CHANGELOG.md', () => {
     });
 
     it('names the pinned versions in Fixes', () => {
-      expect(partOf('Fixes')).toContain('`node-forge` 1.5.0');
-      expect(partOf('Fixes')).toContain('`tldts` 7.6.9');
+      expect(partOf('Fixes')).toContain('**`node-forge` 1.5.0.**');
+      expect(partOf('Fixes')).toContain('**`tldts` 7.6.9.**');
     });
 
     it('names the confirmed fixes of the field test by issue number, and no other', () => {

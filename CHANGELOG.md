@@ -11,13 +11,13 @@
 
 ### Field test of 0.15.1
 
-The checks ran 0.15.1 against 0.15.0 on fixture pages and a local stand-in container, with the stores of the field test not named here. Each result names the fixture where it reproduces.
+The field test compared 0.15.1 with 0.15.0 on fixture pages and a local stand-in container. The stores used in the field test are not named here.
 
 - **No regression.** The rule results and the consent matrix of the fixture match 0.15.0, and no regression was found.
-- **Newline-separated JSON (#1880).** A body of two or more JSON lines, sent as `\n` or `\r\n` separated text, fetch or `sendBeacon`, gave 4 false `possibleRealData` failures on 0.15.0 and none on 0.15.1. A hash on a line, a broken line and a blank line are still reported.
+- **Newline-separated JSON (#1880).** A body of two or more lines that each parse as JSON, sent with `fetch` or `sendBeacon`, gave 4 false `possibleRealData` failures on 0.15.0 and none on 0.15.1. A hash on a line, a line that does not parse and a blank line are still reported.
 - **Prefetch of a file (#1881).** A `<link rel="prefetch">` of a `.js`, `.css` or `.woff2` file gave 5 false failures on 0.15.0 and none on 0.15.1, with and without `as`. A prefetch of an `.html` file and a hash in the query are still reported.
 - **Save warning (#1900).** The sentence about the hit wait appears for a record that lost a consent race, and not for a record made with the hit wait. The saved baseline is the same as 0.15.0's.
-- **Docs (#1897, #1901).** The `[*]` text is clear, and the `evaluate` command is gone from the docs.
+- **Docs (#1897, #1901).** The docs of `[*]` paths are clearer, and the `evaluate` command is gone from the docs.
 - **Not tested:** checkout, purchases, log-in, live network mode, Linux and Windows.
 
 ### Upgrading from 0.15.1
