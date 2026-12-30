@@ -1,6 +1,6 @@
 # Plan for 0.15.2
 
-> **Status, 2026-12-30:** 0.15.1 is released. This plan takes one entry, R152: the `node-forge` update and the release prep for 0.15.2. It is a patch release after 0.15.1 and has no release candidate, as 0.14.1 and 0.15.1 were released. The plan is the one `docs/plan-0.16.0.md` names for later work, and `AGENTS.md` keeps pointing at `docs/plan-0.16.0.md`.
+> **Status, 2026-12-30:** 0.15.1 is released. This plan takes one entry, R152: the `node-forge` update and the release prep for 0.15.2. It is a patch release after 0.15.1 and has no release candidate, as 0.14.1 and 0.15.1 were released. `AGENTS.md` keeps pointing at `docs/plan-0.16.0.md`, so this plan does not change the current-plan line.
 
 0.15.2 is a patch release after 0.15.1. It takes `node-forge` 1.5.0 in place of 1.4.5, because `npm audit` on a fresh install of 0.15.1 reports 14 advisories for 1.4.5, and 1.5.0 has none. It also takes `tldts` 7.6.9, the newest version at least two weeks old on the release prep. It adds no command, option, check, output shape or record field.
 
