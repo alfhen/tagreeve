@@ -105,6 +105,7 @@ test('I160-4: a path in a missing folder, a folder, a link and an empty path are
   expect(await checkIdentityOutPath(join(dir, 'file', 'f.json'))).toMatch(/is not a folder/);
   await symlink(join(dir, 'file'), join(dir, 'link.json'));
   expect(await checkIdentityOutPath(join(dir, 'link.json'))).toMatch(/not a regular file/);
+  expect(await checkIdentityOutPath(join(dir, 'new.json') + '/')).toMatch(/ends with a separator/);
   expect(await checkIdentityOutPath(join(dir, 'new.json'))).toBeUndefined();
   expect(await checkIdentityOutPath(join(dir, 'file'))).toBeUndefined();
 });
@@ -116,4 +117,14 @@ test('I160-4: --identity-out is a run option and every other command, suite incl
     expect(() => parseCli([...argv, '--identity-out', 'id.json']), argv[0]).toThrow(/--identity-out is only for run/);
     expect(() => parseCli(argv), argv[0]).not.toThrow();
   }
+});
+
+test('a very long run gives its window, and a file name at the 255-byte limit is written', async () => {
+  const many = Array.from({ length: 200_000 }, (_, i) => ({ ...hits[0]!, requestId: 'missing', t: 1_700_000_000_000 + i }));
+  expect(buildIdentityOut({ run, steps: [], requests: [], hits: many }).window.endedAt).toBe(1_700_000_000_000 + 199_999);
+  const dir = await tempDir('identity-out-');
+  const path = join(dir, `${'a'.repeat(250)}.json`);
+  expect(await checkIdentityOutPath(path)).toBeUndefined();
+  await writeIdentityOut(path, buildIdentityOut(records));
+  expect((await stat(path)).mode & 0o777).toBe(0o600);
 });

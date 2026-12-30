@@ -92,7 +92,8 @@ export function sgtmDataClientHitIds(req: Request): DataClientHitIds[] {
   const url = real && dataRequest(real, real !== req);
   if (!real || !url) return [];
   const body = real.method === 'POST' ? parseObject(real.postData) : {};
-  return [{ client_id: url.searchParams.get('cid') || idText(body.client_id), user_id: url.searchParams.get('uid') || idText(body.user_id) }];
+  const dtdc = parseDtdc(url.searchParams.get('dtdc'));
+  return [{ client_id: url.searchParams.get('cid') || idText(body.client_id) || idText(dtdc.client_id), user_id: url.searchParams.get('uid') || idText(body.user_id) || idText(dtdc.user_id) }];
 }
 
 export const sgtmDataClient: Decoder = {

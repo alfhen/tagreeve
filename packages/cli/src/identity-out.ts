@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, open, rename, stat, unlink } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { hashEmail, hashPhone, type Hit, type Request, type RunRecords } from '@tagreeve/core';
 import { exportIdsOf } from '@tagreeve/decoders';
 
@@ -25,21 +25,25 @@ export function buildIdentityOut(records: Pick<RunRecords, 'run' | 'steps' | 're
   const { run } = records;
   const requests = new Map<string, Request>(records.requests.map((r) => [r.id, r]));
   const byRequest = new Map<string, Hit[]>();
-  for (const hit of records.hits) byRequest.set(hit.requestId, [...(byRequest.get(hit.requestId) ?? []), hit]);
-  const listed = new Set<string>();
-  const hits: IdentityOutHit[] = [];
   for (const hit of records.hits) {
-    if (listed.has(hit.requestId)) continue;
-    listed.add(hit.requestId);
-    const request = requests.get(hit.requestId);
+    const group = byRequest.get(hit.requestId);
+    if (group) group.push(hit);
+    else byRequest.set(hit.requestId, [hit]);
+  }
+  const hits: IdentityOutHit[] = [];
+  for (const [requestId, group] of byRequest) {
+    const request = requests.get(requestId);
     if (!request) continue;
-    const group = byRequest.get(hit.requestId)!;
     exportIdsOf(request, group).forEach((ids, i) => {
       if (Object.keys(ids).length > 0) hits.push({ vendor: group[i]!.vendor, event: group[i]!.event, ids });
     });
   }
   // Unload sends and server container calls can be recorded after the last step ends.
-  const endedAt = Math.max(run.startedAt, ...records.steps.map((s) => s.endedAt ?? 0), ...records.requests.map((r) => r.t), ...records.hits.map((h) => h.t));
+  // Not Math.max(...list): a long run exceeds the engine's argument limit.
+  let endedAt = run.startedAt;
+  for (const step of records.steps) endedAt = Math.max(endedAt, step.endedAt ?? 0);
+  for (const request of records.requests) endedAt = Math.max(endedAt, request.t);
+  for (const hit of records.hits) endedAt = Math.max(endedAt, hit.t);
   return {
     host: new URL(run.site).hostname,
     window: { startedAt: run.startedAt, endedAt },
@@ -53,6 +57,7 @@ export function buildIdentityOut(records: Pick<RunRecords, 'run' | 'steps' | 're
 /** The reason the path cannot be written, or undefined. Names no value. */
 export async function checkIdentityOutPath(path: string): Promise<string | undefined> {
   if (path === '') return '--identity-out needs a file path.';
+  if (/[\\/]$/.test(path)) return `--identity-out ${path} ends with a separator. Give a file path.`;
   try {
     const found = await lstat(path);
     if (found.isDirectory()) return `--identity-out ${path} is a folder. Give a file path.`;
@@ -73,7 +78,7 @@ export async function checkIdentityOutPath(path: string): Promise<string | undef
  * there is replaced, not followed, and an older file is never truncated before it is private.
  */
 export async function writeIdentityOut(path: string, data: IdentityOut): Promise<void> {
-  const temp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`);
+  const temp = join(dirname(path), `.identity-out-${randomBytes(6).toString('hex')}.tmp`);
   const file = await open(temp, 'wx', 0o600);
   try {
     try {

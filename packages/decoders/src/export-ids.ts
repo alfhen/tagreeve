@@ -1,11 +1,14 @@
 import type { Hit, Request } from '@tagreeve/core';
 import { ga4ClickIds, ga4HitIds } from './ga4.ts';
 import { googleAdsHitIds } from './google-ads.ts';
-import { metaClickIds } from './meta.ts';
-import { metaCapiClickIds } from './meta-capi.ts';
-import { metaGatewayClickIds } from './meta-gateway.ts';
-import { metaSgtmClickIds } from './meta-sgtm.ts';
+import { metaClickIds, metaEventIds } from './meta.ts';
+import { metaCapiClickIds, metaCapiEventIds } from './meta-capi.ts';
+import { metaGatewayClickIds, metaGatewayEventIds } from './meta-gateway.ts';
+import { metaSgtmClickIds, metaSgtmEventIds } from './meta-sgtm.ts';
+import { pinterestEventIds } from './pinterest.ts';
+import { pinterestCapiEventIds } from './pinterest-capi.ts';
 import { sgtmDataClientHitIds } from './sgtm-data-client.ts';
+import { unwrapStapeLoader } from './stape-custom-loader.ts';
 
 /** The IDs `run --identity-out` writes for each vendor, and nothing else. Hashed user data is not listed: the file's identity block holds the hashes. */
 export const EXPORT_IDS: Readonly<Record<string, readonly string[]>> = {
@@ -20,38 +23,40 @@ export const EXPORT_IDS: Readonly<Record<string, readonly string[]>> = {
   'pinterest-capi': ['event_id'],
 };
 
-/** The name each vendor's decoder gives the event ID in `Hit.params`. */
-const EVENT_ID_PARAM: Readonly<Record<string, string>> = {
-  ga4: 'event_id',
-  'google-ads': 'event_id',
-  meta: 'eid',
-  'meta-capi': 'eventId',
-  'meta-gateway': 'event_id',
-  'meta-sgtm': 'event_id',
-  pinterest: 'eventId',
-  'pinterest-capi': 'eventId',
-};
-
 type Values = object;
+
+/** Runs `read` on the request, then on the real request behind a Stape loader, which dispatches to every direct decoder. */
+function readOwn<T>(req: Request, read: (r: Request) => T[]): T[] {
+  const direct = read(req);
+  if (direct.length > 0) return direct;
+  const real = unwrapStapeLoader(req);
+  return real ? read(real) : [];
+}
+
+const withEventIds = (entries: Values[], eventIds: (string | undefined)[]): Values[] => entries.map((entry, i) => ({ ...entry, event_id: eventIds[i] }));
 
 function readers(vendor: string, req: Request): Values[] {
   switch (vendor) {
     case 'ga4': {
       const own = ga4HitIds(req);
-      return ga4ClickIds(req).map((click, i) => ({ client_id: own[i]?.cid, user_id: own[i]?.uid, gclid: click.gclid }));
+      return ga4ClickIds(req).map((click, i) => ({ client_id: own[i]?.cid, user_id: own[i]?.uid, gclid: click.gclid, event_id: own[i]?.eventId }));
     }
     case 'sgtm':
       return sgtmDataClientHitIds(req);
     case 'google-ads':
-      return googleAdsHitIds(req);
+      return readOwn(req, googleAdsHitIds);
     case 'meta':
-      return metaClickIds(req);
+      return readOwn(req, (r) => withEventIds(metaClickIds(r), metaEventIds(r)));
     case 'meta-capi':
-      return metaCapiClickIds(req);
+      return readOwn(req, (r) => withEventIds(metaCapiClickIds(r), metaCapiEventIds(r)));
     case 'meta-gateway':
-      return metaGatewayClickIds(req);
+      return readOwn(req, (r) => withEventIds(metaGatewayClickIds(r), metaGatewayEventIds(r)));
     case 'meta-sgtm':
-      return metaSgtmClickIds(req);
+      return readOwn(req, (r) => withEventIds(metaSgtmClickIds(r), metaSgtmEventIds(r)));
+    case 'pinterest':
+      return readOwn(req, (r) => pinterestEventIds(r).map((event_id) => ({ event_id })));
+    case 'pinterest-capi':
+      return readOwn(req, (r) => pinterestCapiEventIds(r).map((event_id) => ({ event_id })));
     default:
       return [];
   }
@@ -60,8 +65,7 @@ function readers(vendor: string, req: Request): Values[] {
 /**
  * The listed IDs of each hit in `hits`, in the same order. `hits` are the hits one request produced, as `decodeRequest`
  * returned them. Each entry holds only the names of the vendor's `EXPORT_IDS` row that the hit sent, each with one
- * string value. The event ID is the one the decoder put in the hit; the other IDs are the decoder's per-hit readers.
- * Never keeps a value beyond the result.
+ * string value, read by the decoder's own per-hit reader. A vendor with no own row, such as a custom tracker, gives {}.
  */
 export function exportIdsOf(req: Request, hits: readonly Hit[]): Record<string, string>[] {
   const position = new Map<string, number>();
@@ -69,15 +73,11 @@ export function exportIdsOf(req: Request, hits: readonly Hit[]): Record<string, 
   return hits.map((hit) => {
     const index = position.get(hit.vendor) ?? 0;
     position.set(hit.vendor, index + 1);
-    const table = EXPORT_IDS[hit.vendor] ?? [];
+    if (!Object.hasOwn(EXPORT_IDS, hit.vendor)) return {};
     if (!cache.has(hit.vendor)) cache.set(hit.vendor, readers(hit.vendor, req));
     const read = (cache.get(hit.vendor)![index] ?? {}) as Record<string, string | undefined>;
-    const eventId = EVENT_ID_PARAM[hit.vendor] ? hit.params[EVENT_ID_PARAM[hit.vendor]!] : undefined;
     const out: Record<string, string> = {};
-    for (const name of table) {
-      const value = name === 'event_id' ? (read.event_id ?? eventId) : read[name];
-      if (value) out[name] = value;
-    }
+    for (const name of EXPORT_IDS[hit.vendor]!) if (read[name]) out[name] = read[name];
     return out;
   });
 }

@@ -53,6 +53,15 @@ function bracketKeys(name: string): { group: string; path: string } | undefined 
   return { group: m[1], path: m[2].slice(1, -1).split('][').join('.') };
 }
 
+/** The `event_id` of the hit `decode` returns for `req`: `ed.event_id` at the top of the JSON, or `ed[event_id]`. A nested or differently spelled name is not it. */
+export function pinterestEventIds(req: Request): (string | undefined)[] {
+  if (!isPinterestCollect(req)) return [];
+  const p = new URL(req.url).searchParams;
+  let eventId = text(jsonObject(p.get('ed')).event_id);
+  for (const [name, value] of p) if (value && bracketKeys(name)?.group === 'ed' && bracketKeys(name)?.path === 'event_id') eventId = value;
+  return [eventId || undefined];
+}
+
 export const pinterest: Decoder = {
   name: 'pinterest',
   match: isPinterestCollect,

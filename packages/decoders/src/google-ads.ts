@@ -57,6 +57,8 @@ export interface GoogleAdsHitIds {
   gbraid?: string;
   wbraid?: string;
   user_id?: string;
+  /** `ep.event_id` only, not `epn.event_id`. */
+  event_id?: string;
 }
 
 /** The click IDs and user ID of the one hit `decode` returns for `req`, read as `decode` reads them. */
@@ -64,7 +66,7 @@ export function googleAdsHitIds(req: Request): GoogleAdsHitIds[] {
   const ping = pingPath(req);
   if (!ping) return [];
   const p = pingParams(req, ping.url);
-  return [{ gclid: p.get('gclid') || undefined, gbraid: p.get('gbraid') || undefined, wbraid: p.get('wbraid') || undefined, user_id: (p.get('userId') ?? p.get('uid')) || undefined }];
+  return [{ gclid: p.get('gclid') || undefined, gbraid: p.get('gbraid') || undefined, wbraid: p.get('wbraid') || undefined, user_id: (p.get('userId') ?? p.get('uid')) || undefined, event_id: p.get('ep.event_id') || undefined }];
 }
 
 const isAdsPing = (req: Request): boolean => pingPath(req) !== undefined;

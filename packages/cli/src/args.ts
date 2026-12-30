@@ -173,7 +173,7 @@ Options for run:
   --server-container-config <file> The container config (mode 0600). Or set TAGREEVE_SERVER_CONTAINER_CONFIG
   --baseline [<file>]        Compare the hits with a baseline file and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json
   --var <k=v>                Scenario variable (repeatable)
-  --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Never printed or put in the report
+  --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Tagreeve prints none of its values; the report shows only the run's own host and start. Scenario entries print as written
   --json                     Print a JSON summary on stdout
 `;
 
@@ -200,7 +200,7 @@ Options:
   --server-container-config <file> The container config (mode 0600). Or set TAGREEVE_SERVER_CONTAINER_CONFIG
   --baseline [<file>]        Compare the hits with a baseline file made by "tagreeve baseline save" and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json
   --var <k=v>                Scenario variable (repeatable)
-  --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Never printed or put in the report
+  --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Tagreeve prints none of its values; the report shows only the run's own host and start. Scenario entries print as written
   --json                     Print a JSON summary on stdout
   -h, --help                 Show this help
 

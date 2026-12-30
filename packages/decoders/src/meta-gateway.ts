@@ -42,6 +42,12 @@ export function metaGatewayClickIds(req: Request): ClickIds[] {
   return body ? [{ fbp: str(body['fb.fbp']), fbc: str(body['fb.clickID']) }] : [];
 }
 
+/** The `event_id` of the hit `decode` returns for `req`. */
+export function metaGatewayEventIds(req: Request): (string | undefined)[] {
+  const body = gatewayBody(req);
+  return body ? [str(body.event_id)] : [];
+}
+
 export const metaGateway: Decoder = {
   name: 'meta-gateway',
   match: (req) => gatewayBody(req) !== undefined,

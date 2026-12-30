@@ -122,6 +122,70 @@ describe('Pinterest', () => {
   });
 });
 
+describe('canonical event ID fields', () => {
+  test('a Meta custom or user data field named eid is not the event ID, and the eid field is', () => {
+    const base = 'https://www.facebook.com/tr/?id=100000000000001&ev=Purchase';
+    expect(exported(req(`${base}&cd[eid]=custom-x&ud[eid]=user-x`))).toEqual([{}]);
+    expect(exported(req(`${base}&eid=real-1&cd[eid]=custom-x`))).toEqual([{ event_id: 'real-1' }]);
+  });
+
+  test('Google epn.event_id is not the event ID, for GA4 and for Ads', () => {
+    expect(exported(req(`${GA4}&cid=1.2&en=a&epn.event_id=5`))).toEqual([{ client_id: '1.2' }]);
+    expect(exported(req(`${ADS}?gclid=G&epn.event_id=5`))).toEqual([{ gclid: 'G' }]);
+  });
+
+  test('a Pinterest custom eventId is not the event ID, and ed.event_id and ed[event_id] are', () => {
+    const at = (query: string) => req(`https://ct.pinterest.com/user/?tid=2612345678901&event=checkout&${query}`);
+    expect(exported(at(`ed=${encodeURIComponent(JSON.stringify({ eventId: 'custom-x' }))}`))).toEqual([{}]);
+    expect(exported(at(`ed=${encodeURIComponent(JSON.stringify({ event_id: 'pin-json' }))}`))).toEqual([{ event_id: 'pin-json' }]);
+    expect(exported(at('ed[event_id]=pin-bracket'))).toEqual([{ event_id: 'pin-bracket' }]);
+  });
+});
+
+describe('behind the Stape loader', () => {
+  test('a gateway hit and a Meta sGTM hit keep their click IDs and event IDs', () => {
+    const gateway = loader('/events', { postData: JSON.stringify({ event_name: 'PageView', event_id: 'evt-gw', 'fb.pixel_id': '100000000000001', 'fb.fbp': 'fb.1.1.GW', 'fb.clickID': 'fb.1.1.GWC' }) });
+    expect(decodeRequest(gateway).map((h) => h.vendor)).toEqual(['meta-gateway']);
+    expect(exported(gateway)).toEqual([{ fbp: 'fb.1.1.GW', fbc: 'fb.1.1.GWC', event_id: 'evt-gw' }]);
+    const payload = Buffer.from(JSON.stringify({ event_name: 'Purchase', event_id: 'evt-sg', meta_data: { pixel_id: '100000000000001', _fbp: 'fb.1.1.SG' } })).toString('base64');
+    const sgtm = loader(`/s?a=${encodeURIComponent(payload)}`);
+    expect(decodeRequest(sgtm).map((h) => h.vendor)).toEqual(['meta-sgtm']);
+    expect(exported(sgtm)).toEqual([{ fbp: 'fb.1.1.SG', event_id: 'evt-sg' }]);
+  });
+});
+
+describe('Data Client payload', () => {
+  const dtdc = (o: object) => encodeURIComponent(Buffer.from(JSON.stringify(o)).toString('base64'));
+  test('client_id and user_id in the decoded dtdc payload are exported, and the query wins over it', () => {
+    expect(exported(req(`http://127.0.0.1:4000/data?v=2&dtdc=${dtdc({ event_name: 'purchase', client_id: 'dt.1', user_id: 'dt-user' })}`))).toEqual([{ client_id: 'dt.1', user_id: 'dt-user' }]);
+    expect(exported(req(`http://127.0.0.1:4000/data?v=2&cid=q.1&dtdc=${dtdc({ event_name: 'purchase', client_id: 'dt.1' })}`))).toEqual([{ client_id: 'q.1' }]);
+  });
+});
+
+test('a custom tracker whose vendor name is an inherited object property gives nothing and does not throw', () => {
+  const entry = { vendor: 'constructor', host: 'tracker.example', source: 'https://tracker.example/docs' };
+  const r = req('https://tracker.example/collect?ev=a&x=1');
+  const hits = decodeRequest(r, undefined, [entry]);
+  expect(hits.map((h) => h.vendor)).toEqual(['constructor']);
+  expect(exportIdsOf(r, hits)).toEqual([{}]);
+});
+
+describe('Meta sGTM and Pinterest pixel rows', () => {
+  test('the Meta sGTM hit gives fbp, fbc and event ID and its true flags have values', () => {
+    const payload = Buffer.from(JSON.stringify({ event_name: 'Purchase', event_id: 'evt-sg', meta_data: { pixel_id: '100000000000001', _fbp: 'fb.1.1.SG', _fbc: 'fb.1.1.SGC' } })).toString('base64');
+    const r = req(`https://shop.example/s?a=${encodeURIComponent(payload)}`);
+    const [hit] = decodeRequest(r);
+    expect(hit!.ids).toMatchObject({ event_id: true, fbp: true, fbc: true });
+    expect(exported(r)).toEqual([{ fbp: 'fb.1.1.SG', fbc: 'fb.1.1.SGC', event_id: 'evt-sg' }]);
+  });
+
+  test('the Pinterest pixel hit gives its event ID only', () => {
+    const r = req(`https://ct.pinterest.com/user/?tid=2612345678901&event=checkout&ed=${encodeURIComponent(JSON.stringify({ event_id: 'pin-1', order_id: 'o-1' }))}`);
+    expect(decodeRequest(r).map((h) => h.vendor)).toEqual(['pinterest']);
+    expect(exported(r)).toEqual([{ event_id: 'pin-1' }]);
+  });
+});
+
 test('a hit of a vendor with no table row, and a request no decoder reads, give nothing', () => {
   const unknown = req('https://example.test/plain');
   expect(exportIdsOf(unknown, decodeRequest(unknown))).toEqual([]);

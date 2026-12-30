@@ -76,19 +76,20 @@ test('I160-2: stdout, stderr and the HTML report hold none of the file values, i
     const html = join(dir, 'report.html');
     expect(await report(join(dir, record), html)).toBe(0);
     const text = await readFile(html, 'utf8');
+    const written = data.hits.flatMap((h) => Object.values(h.ids));
     const protectedValues = [
       data.identity.email, data.identity.phone, ...forms(data.identity.email.trim().toLowerCase()), ...forms('+' + data.identity.phone.replace(/\D/g, '')),
-      CID, FBP_CONTROL, 'pw-eid-prefix-1', ...Object.values(GATEWAY),
+      CID, FBP_CONTROL, 'pw-eid-prefix-1', ...Object.values(GATEWAY), ...written,
     ];
     // Controls: the IDs are in the record the report reads and in the file, so an absence below means something.
     expect(await readFile(join(dir, record), 'utf8')).toContain(GATEWAY.event_id);
-    expect(data.hits.flatMap((h) => Object.values(h.ids))).toEqual(expect.arrayContaining([CID, FBP_CONTROL, ...Object.values(GATEWAY)]));
+    expect(written).toEqual(expect.arrayContaining([CID, FBP_CONTROL, ...Object.values(GATEWAY)]));
     for (const [name, body] of Object.entries({ stdout: r.stdout, stderr: r.stderr, html: text })) for (const value of protectedValues) expect(body.includes(value), `${mode} ${name} holds a protected value`).toBe(false);
     if (mode === 'json') expect((JSON.parse(r.stdout) as { identityOut: string }).identityOut).toBe(file);
     else expect(r.stdout).toContain(`Identity file: ${file}`);
-    expect(text).toContain('Site host');
-    expect(text).toContain(new URL(site.url).host);
-    expect(text).toContain('Started');
+    const runLine = JSON.parse((await readFile(join(dir, record), 'utf8')).split('\n')[0]!) as { site: string; startedAt: number };
+    expect(text).toContain(`<dt>Started</dt><dd>${new Date(runLine.startedAt).toISOString()}</dd>`);
+    expect(text).toContain(`<dt>Site host</dt><dd>${new URL(runLine.site).host}</dd>`);
   }
 });
 
