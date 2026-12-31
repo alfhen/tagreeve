@@ -62,7 +62,7 @@ Plays the scenario in Chromium, records every request, decodes the hits, checks 
 
 - `host`: the host name of the site, without port.
 - `window`: `startedAt` and `endedAt` in milliseconds since the epoch. `endedAt` is the latest of the end of the last step and the time of the last request or hit the run recorded, so it covers sends made while the page unloads.
-- `identity`: the fake `email` and `phone` of the run, with `emailSha256` and `phoneSha256`, or `null` when the run has no identity. The email is hashed in lower case, and the phone in E.164 form, as vendors hash them.
+- `identity`: the fake `email` and `phone` of the run, with `emailSha256` and `phoneSha256`, or `null` when the run has no identity. The email is hashed in lower case. `phoneSha256` hashes the E.164 form with its plus sign, such as `+12065550190`, which is Google's form. Meta hashes the digits without the plus sign, such as `12065550190`, so `phoneSha256` does not match a Meta lookup.
 - `hits`: one entry for each recorded hit that sent at least one listed ID. It has `vendor`, `event` and `ids`. Each key in `ids` holds one string, the value the decoder reads for that one hit, so a batch of GA4 lines gives each line its own client ID. A hit behind a Stape custom loader keeps its IDs.
 
 The IDs are a fixed table. Nothing else is written, and hashed user data is left out because `identity` holds the hashes:
@@ -75,7 +75,7 @@ The IDs are a fixed table. Nothing else is written, and hashed user data is left
 | Meta pixel (`meta`), Conversions API (`meta-capi`), gateway (`meta-gateway`) and sGTM (`meta-sgtm`) | `fbp`, `fbc`, `event_id` |
 | Pinterest (`pinterest`) and Pinterest Conversions API (`pinterest-capi`) | `event_id` |
 
-The file is written with owner-only access (mode 0600). Tagreeve writes a new private file next to the path and renames it over the path, so an older file or a link at the path is replaced and never opened. A path in a missing folder, a folder, a link, an empty path or one that ends with a separator exits 2 before the recorder starts. Every other command, `suite` included, exits 2 when given the option. A run without it writes no file.
+The file is written with owner-only access (mode 0600). Tagreeve writes a new private file next to the path and renames it over the path, so an older file or a link at the path is replaced and never opened. A path in a missing folder, a folder, a link, an empty path or one that ends with a separator exits 2 before the recorder starts. Every other command, `suite` included, exits 2 when given the option. A run without it writes no file. The file is also written when the run fails after it starts, such as a failed click, a hit wait that ran out of time or a site that does not answer, and then holds the hits recorded up to that point. No file is written only when the run kept no record.
 
 Tagreeve never prints the file or its values. The text summary adds `Identity file: <path>`, and `--json` adds `identityOut`, the path. The HTML report holds no value from the file except the run's own host and start time, which it shows with or without this option. Stdout and `--json` print the scenario's own entries as written, as they do without this option, so a scenario that names an ID prints it. The file holds the run's identity values, so keep it out of the repository and delete it when the check is done.
 
