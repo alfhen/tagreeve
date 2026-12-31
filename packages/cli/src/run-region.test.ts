@@ -68,7 +68,7 @@ test('an unknown region exits 2 before the browser starts and names the presets 
   const t = await setup();
   expect(await runCommand(t.base({ region: 'apac' }), t.io)).toBe(2);
   expect(seen).toEqual([]);
-  expect(t.err.join('')).toContain('Unknown region "apac". The project config defines eu, us.');
+  expect(t.err.join('')).toContain('--region is not defined. The project config defines eu, us.');
 });
 
 // G160-2

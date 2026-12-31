@@ -85,12 +85,12 @@ describe('resolving a region name', () => {
   });
 
   test('an unknown name lists the presets that exist, and a project without presets says so', () => {
-    expect(resolveRegion('apac', presets)).toEqual({ ok: false, message: 'Unknown region "apac". The project config defines eu.' });
-    expect(resolveRegion('apac', undefined)).toEqual({ ok: false, message: 'Unknown region "apac". The project config has no regions key.' });
+    expect(resolveRegion('apac', presets)).toEqual({ ok: false, message: '--region is not defined. The project config defines eu.' });
+    expect(resolveRegion('apac', undefined)).toEqual({ ok: false, message: '--region is not defined. The project config has no regions key.' });
   });
 
   test('EU is not a region name', () => {
-    expect(resolveRegion('EU', presets)).toEqual({ ok: false, message: '"EU" is not a region name: use lowercase letters, digits and hyphens, 1 to 24 characters, starting with a letter.' });
+    expect(resolveRegion('EU', presets)).toEqual({ ok: false, message: '--region is not a region name: use lowercase letters, digits and hyphens, 1 to 24 characters, starting with a letter.' });
   });
 
   test('a name that is a property of Object is unknown, not found', () => {

@@ -8,7 +8,7 @@ export interface ProjectConfig {
   site?: string;
   out?: string;
   options: ScenarioOptions;
-  /** Region presets by name. A run picks one with `--region` or `options.region`. */
+  /** Region presets by name. `run --region <name>` picks one. */
   regions?: Record<string, RegionSpec>;
 }
 

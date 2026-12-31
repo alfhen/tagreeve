@@ -1005,6 +1005,22 @@ test('suite --baseline refuses a baseline file that has a region, before any cel
   expect(rec.specs).toEqual([]);
 });
 
+// G160-3
+test('suite --baseline reports a regional file together with a missing one, in one exit 2', async () => {
+  const { dir, out } = await workDir({ 'a.yml': VALID, 'b.yml': VALID });
+  const folder = join(dir, '..', 'baselines');
+  await saveBaseline(folder, 'a.json', ['page_view']);
+  const file = JSON.parse(await readFile(join(folder, 'a.json'), 'utf8')) as Record<string, unknown>;
+  await writeFile(join(folder, 'a.json'), JSON.stringify({ ...file, region: 'eu' }));
+  const rec = recorder();
+  const c = capture();
+  expect(await suiteCommand(args(dir, out, { baseline: folder }), c.io, rec)).toBe(2);
+  expect(c.err()).toContain('Baseline files missing:');
+  expect(c.err()).toContain('b.json');
+  expect(c.err()).toContain('a.json is a baseline for region eu');
+  expect(rec.specs).toEqual([]);
+});
+
 async function runDriftSuite(baselines: Record<string, string[]>, records: Record<string, string[]>, extra: Partial<SuiteArgs> = {}, ids: Record<string, Record<string, string>> = {}, outcome: RunOutcome = pass) {
   const { dir, out } = await workDir(Object.fromEntries(Object.keys(records).map((n) => [`${n}.yml`, VALID])));
   const folder = join(dir, '..', 'baselines');

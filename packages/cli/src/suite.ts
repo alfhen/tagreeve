@@ -503,16 +503,13 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         }
       }
     }
-    if (regional.length) {
-      io.stderr(`${regional.join('\n')}\nGive suite a folder of plain baselines, or run without --baseline.\n`);
-      return 2;
-    }
-    if (missing.length || invalid.length || unreadable.length) {
-      const lines = [...(missing.length ? ['Baseline files missing:', ...missing.map((m) => `  ${m}`)] : []), ...invalid, ...unreadable];
+    if (missing.length || invalid.length || unreadable.length || regional.length) {
+      const lines = [...(missing.length ? ['Baseline files missing:', ...missing.map((m) => `  ${m}`)] : []), ...invalid, ...unreadable, ...regional];
       const hints = [
         ...(missing.length ? ['Save missing files with "tagreeve baseline save <record>".'] : []),
         ...(invalid.length ? ['Fix an invalid file, or save it again with "tagreeve baseline save <record>".'] : []),
         ...(unreadable.length ? ['Make the unreadable files readable.'] : []),
+        ...(regional.length ? ['Give suite a folder of plain baselines.'] : []),
         'Or run the suite without --baseline.',
       ];
       io.stderr(`${lines.join('\n')}\n${hints.join(' ')}\n`);

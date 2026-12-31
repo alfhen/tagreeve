@@ -68,14 +68,14 @@ export function parseRegionSpec(raw: unknown, fail: (message: string, key?: stri
 
 export type RegionResolution = { ok: true; region?: Region } | { ok: false; message: string };
 
-/** A message names the preset the caller asked for and the preset names that exist, never a value of a preset. */
+/** A message names the flag and the preset names that exist, never what was typed or a value of a preset. */
 export function resolveRegion(choice: string | undefined, presets: Readonly<Record<string, RegionSpec>> | undefined): RegionResolution {
   if (choice === undefined) return { ok: true };
-  if (!REGION_NAME.test(choice)) return { ok: false, message: `"${choice.slice(0, 40)}" is not a region name: use ${REGION_NAME_HINT}.` };
+  if (!REGION_NAME.test(choice)) return { ok: false, message: `--region is not a region name: use ${REGION_NAME_HINT}.` };
   const preset = presets && Object.hasOwn(presets, choice) ? presets[choice] : undefined;
   if (preset === undefined) {
     const names = Object.keys(presets ?? {});
-    return { ok: false, message: `Unknown region "${choice}". ${names.length ? `The project config defines ${names.join(', ')}.` : 'The project config has no regions key.'}` };
+    return { ok: false, message: `--region is not defined. ${names.length ? `The project config defines ${names.join(', ')}.` : 'The project config has no regions key.'}` };
   }
   return { ok: true, region: { name: choice, locale: preset.locale, timezone: preset.timezone } };
 }

@@ -84,10 +84,22 @@ test('baseline save writes region/eu/ and refuses --with a record of another reg
 });
 
 // G160-4
-test('--region is a run option, takes a lowercase name and is not an option of suite', () => {
+test('--region is only a run option and takes a lowercase name', () => {
   expect(parseCli(['run', 's.yml', '--site', 'http://localhost:1', '--region', 'eu'])).toMatchObject({ region: 'eu' });
   expect(parseCli(['run', 's.yml', '--site', 'http://localhost:1'])).not.toHaveProperty('region');
-  expect(() => parseCli(['run', 's.yml', '--site', 'http://localhost:1', '--region', 'EU'])).toThrow(UsageError);
-  expect(() => parseCli(['suite', 'd', '--site', 'http://localhost:1', '--region', 'eu'])).toThrow('--region is not an option of suite');
+  expect(() => parseCli(['suite', 'd', '--site', 'http://localhost:1', '--region', 'eu'])).toThrow('--region is only for run.');
   expect(() => parseCli(['suite', 'd', '--site', 'http://localhost:1', '--regions', 'eu,us'])).toThrow(UsageError);
+  for (const argv of [['diff', 'a.jsonl', 'b.jsonl'], ['baseline', 'save', 'r.jsonl'], ['report', 'r.jsonl', '--html', 'o.html'], ['install-browser'], ['server-container', 'build']]) {
+    expect(() => parseCli([...argv, '--region', 'eu']), argv[0]).toThrow('--region is only for run.');
+  }
+  const message = (() => {
+    try {
+      parseCli(['run', 's.yml', '--site', 'http://localhost:1', '--region', 'Secret-Typed']);
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return '';
+  })();
+  expect(message).toContain('--region must be a region name: lowercase');
+  expect(message).not.toContain('Secret');
 });
