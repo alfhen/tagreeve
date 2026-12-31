@@ -41,7 +41,7 @@ function isMap(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** The `{ locale, timezone }` mapping of a preset or of `options.region`. A problem goes to `fail`; the message never holds a value. */
+/** The `{ locale, timezone }` mapping of a region preset. A problem goes to `fail`; the message never holds a value. */
 export function parseRegionSpec(raw: unknown, fail: (message: string, key?: string) => void): RegionSpec | undefined {
   if (!isMap(raw)) {
     fail('must be a mapping with locale and timezone');

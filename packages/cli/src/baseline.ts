@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { readRun, type RunRecords } from '@tagreeve/core';
 import { maskValuePath } from '@tagreeve/decoders';
-import { diffPushes, isConsentState, diffShapes, hitShape, kindChangeWarning, kindsMerged, PUSH_FRAME_KINDS, REGION_NAME, VALUE_CLASSES, pushGroups, type DiffKey, type PushGroup, type ShapeDiff, type ShapeKey, type ShapeMove } from '@tagreeve/expect';
+import { diffPushes, isConsentState, diffShapes, hitShape, kindChangeWarning, kindsMerged, PUSH_FRAME_KINDS, REGION_NAME, REGION_NAME_HINT, VALUE_CLASSES, pushGroups, type DiffKey, type PushGroup, type ShapeDiff, type ShapeKey, type ShapeMove } from '@tagreeve/expect';
 import { PUBLISHED_VARIANT, VARIANT_NAME, type BaselineArgs } from './args.ts';
 import { describePushDiff } from './diff.ts';
 import { DEFAULT_BASELINES } from './defaults.ts';
@@ -346,6 +346,9 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
   const saveWarnings: string[] = [];
   for (const [i, path] of paths.entries()) {
     const read = await readRecord(path);
+    if (read.run.region !== undefined && !REGION_NAME.test(read.run.region.name)) {
+      throw new BaselineError(`${path} is from a region whose name is not a region name (${REGION_NAME_HINT}). A baseline cannot hold it.`, 'usage');
+    }
     if (read.run.mutatedPushes !== undefined) {
       throw new BaselineError(`${path} is from a run with a mutatePushes step, which can change what the page pushes, also when it changed no push. A baseline saved from it could hold changed pushes. Save the baseline from a run without the step.`, 'usage');
     }

@@ -44,6 +44,18 @@ test('a baseline file with a bad region name is invalid, without quoting it', ()
   for (const bad of ['EU', '../x', 5, '']) expect(() => parseBaseline(file(bad), 'b.json'), String(bad)).toThrow('b.json is not a valid baseline file');
 });
 
+// G160-2: a record whose region name the baseline reader would refuse is not saved, also to an explicit path.
+test('baseline save refuses a record whose region name is not a region name, and writes no file', async () => {
+  const dir = await tempDir('pw-baseline-region-name-');
+  const path = join(dir, 'upper.jsonl');
+  await writeFile(path, lines(record({ ...EU, name: 'EU' })));
+  const out = join(dir, 'b.json');
+  const err: string[] = [];
+  expect(await main(['baseline', 'save', path, out], { stdout: () => {}, stderr: (t) => err.push(t) })).toBe(2);
+  expect(err.join('')).toContain('is from a region whose name is not a region name');
+  expect(await readdir(dir)).not.toContain('b.json');
+});
+
 // G160-3
 test('checkBaselineRegion is silent for the same region and names both regions otherwise', () => {
   const eu = buildBaseline(record(EU), false);
