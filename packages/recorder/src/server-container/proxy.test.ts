@@ -468,6 +468,7 @@ describe('requests cut off before they were read', () => {
     const u = new URL('https://graph.facebook.com/hit');
     const { socket } = await connect(p, `${u.hostname}:443`, basic(p));
     const secure = tls.connect({ socket, host: u.hostname, servername: u.hostname, ca: ca.certPem });
+    secure.on('error', () => undefined);
     await new Promise<void>((resolve) => secure.once('secureConnect', () => resolve()));
     secure.write(`POST ${u.pathname} HTTP/1.1\r\nHost: ${u.hostname}\r\nContent-Length: 100\r\n\r\nabcd`);
     await new Promise((resolve) => setTimeout(resolve, 50));

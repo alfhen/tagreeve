@@ -103,7 +103,7 @@ export interface ServerContainerRecord {
   loaderUnwrapped?: { loader: 'stape'; requests: number; loses: string };
   /** Set when the container's log had a line to count; an older record has it only when no hit was decoded from its calls. Counts per fixed category, never log text. */
   diagnostics?: ServerContainerDiagnostics;
-  /** Present on every container run of 0.16.0 or later; an older record has none. */
+  /** Present on every container run from the release that adds it; an older record has none. */
   unrecorded?: ServerContainerUnrecorded;
 }
 

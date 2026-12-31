@@ -68,7 +68,7 @@ interface HitFields {
   send: SendMode;
 }
 
-/** What the stand-in sends for a hit: everything (the default), nothing, one GA4 call, or one call no decoder reads. */
+/** What the stand-in sends for a hit: everything (the default), nothing, one GA4 call, one call no decoder reads, or calls that go on until it is killed (`late`, `lateforward`). */
 type SendMode = 'all' | 'none' | 'ga4' | 'custom' | 'late' | 'lateforward';
 const SEND_MODES: readonly SendMode[] = ['none', 'ga4', 'custom', 'late', 'lateforward'];
 /**
