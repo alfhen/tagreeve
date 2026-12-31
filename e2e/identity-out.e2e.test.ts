@@ -72,7 +72,9 @@ test('I160-1: --identity-out writes an owner-only file with the host, window, id
   // Each entry's t is the time of the hit its own request recorded. An entry is tied to its request by an ID that only that request holds, so swapped times fail.
   const { hits, requests } = r.records!;
   const timeOf = (vendor: string, event: string, needle: string) => {
-    const owner = requests.filter((q) => `${q.url} ${q.postData ?? ''}`.includes(needle));
+    // A loader request holds the real path and query base64-encoded in its k parameter.
+    const text = (q: (typeof requests)[number]) => `${q.url} ${q.postData ?? ''} ${Buffer.from(new URL(q.url).searchParams.get('k') ?? '', 'base64').toString()}`;
+    const owner = requests.filter((q) => text(q).includes(needle));
     const times = hits.filter((h) => h.vendor === vendor && h.event === event && owner.some((q) => q.id === h.requestId)).map((h) => h.t);
     expect(times, `${vendor} ${event} ${needle}`).toHaveLength(1);
     return times[0]!;
