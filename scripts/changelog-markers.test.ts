@@ -135,6 +135,47 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.16.0-rc.1', () => {
+    const candidate = sectionOf('0.16.0-rc.1');
+    const partOf = (heading: string) => sectionPart(candidate, heading);
+    const issuesIn = (section: string) => [...new Set(section.match(/#\d+/g) ?? [])].sort();
+
+    it('has the 0.16.0-rc.1 section above 0.15.2, with the install line in its opening paragraph', () => {
+      expect(candidate).not.toBe('');
+      expect(text.indexOf('## 0.16.0-rc.1\n')).toBeLessThan(text.indexOf('## 0.15.2\n'));
+      const opening = candidate.slice(0, candidate.indexOf('\n### '));
+      expect(opening).toContain('`npm i -g tagreeve@next` installs this release candidate');
+    });
+
+    it('has the three parts, in order', () => {
+      const headings = [...candidate.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual(['New in 0.16.0-rc.1', 'Upgrading from 0.15.2', 'Known in 0.16.0-rc.1']);
+    });
+
+    it('names only the shipped identity file issue in New', () => {
+      expect(issuesIn(partOf('New in 0.16.0-rc.1'))).toEqual(['#1871']);
+    });
+
+    it('names each planned 0.16.0 item left out of this candidate under Known', () => {
+      expect(issuesIn(partOf('Known in 0.16.0-rc.1'))).toEqual([
+        '#1868',
+        '#1869',
+        '#1870',
+        '#1898',
+        '#1899',
+        '#1902',
+        '#1911',
+        '#1912',
+      ]);
+    });
+
+    it('says a 0.15.2 record, baseline, suite manifest and config read as before', () => {
+      expect(partOf('Upgrading from 0.15.2')).toContain(
+        'A 0.15.2 record, baseline, suite manifest and config read as before.',
+      );
+    });
+  });
+
   describe('0.15.2', () => {
     const patch = sectionOf('0.15.2');
     const partOf = (heading: string) => sectionPart(patch, heading);
