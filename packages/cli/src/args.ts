@@ -35,7 +35,7 @@ export interface RunArgs {
   /** From `--region`: a preset name from the project config's `regions`. */
   region?: string;
   allowTestPayment?: string;
-  /** From `--read-only`: block every write request that would leave the machine. */
+  /** From `--read-only`: block every write request except those a scenario's `readOnlyAllow` lists. */
   readOnly?: true;
   netLog: boolean;
   /** Where `run` writes the owner-only identity file. */

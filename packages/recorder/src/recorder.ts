@@ -161,7 +161,7 @@ export interface RecorderOptions {
    */
   serverContainer?: ServerContainerOptions;
   /**
-   * Stub mode only. No write (a method other than GET, HEAD or OPTIONS) reaches the network: a tracker collection request gets the
+   * Stub mode only. A write (a method other than GET, HEAD or OPTIONS) leaves only through the `readOnlyAllow` exception below: a tracker collection request gets the
    * stub's answer, platform telemetry gets a local 204, a fetch or XHR of the top frame on the site origin that matches
    * `readOnlyAllow` is sent, and any other write is aborted. A block fails the running step and adds a `readOnlyBlocked` flag.
    */
