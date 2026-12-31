@@ -410,9 +410,9 @@ Cells pair by scenario, variant and labels (store and consent state). A cell in 
 - each rule or built-in check whose outcome changed, by expectation name only and never a message, as `pass`, `fail`, `warn` or `absent`;
 - the diff of the two records, run as `diff` runs it with the options given.
 
-A cell with no record on a side lists its status only, and its `diff` is `null`. The text has one block per changed cell, headed by the scenario, variant and labels, with the status change, the changed results and the diff. A last line counts the cells that changed, did not change and are on one side only. The `--json` result is `{ a, b, cells: [{ scenario, variant, labels, status: { a, b }, results: [{ expectation, a, b }], diff }], onlyA, onlyB }`, where `cells` holds every pair, changed or not, and `diff` has the shape of `diff --json` of the two records.
+A cell with no record on a side lists its status only, and its `diff` is `null`. The text has one block per changed cell, headed by the scenario, variant and labels, with the status change, the changed results and the diff. A cell whose only difference is a warning or a hidden flag count is not changed, so it is listed under notes after the blocks. A last line counts the cells that changed, did not change and are on one side only. The `--json` result is `{ a, b, cells: [{ scenario, variant, labels, status: { a, b }, results: [{ expectation, a, b }], diff }], onlyA, onlyB }`, where `cells` holds every pair, changed or not, and `diff` has the shape of `diff --json` of the two records.
 
-Exit codes: `diff` exits 0 whether or not the suites differ. An unreadable folder, a `suite.json` that is not a manifest, a record that is named but cannot be read, and a record name that leaves its suite folder (also through a link) exit 2. A manifest that lists one cell twice exits 2 too.
+Exit codes: `diff` exits 0 whether or not the suites differ. An unreadable folder, a `suite.json` that is not a manifest, a record that is named but cannot be read, and a record name that leaves its suite folder (also through a link) exit 2. A record whose consent state differs from its cell's, and a manifest that lists one cell twice, exit 2 too.
 
 ### `tagreeve baseline save <run.jsonl> [<baseline.json>] [--with <run.jsonl>]...`
 
