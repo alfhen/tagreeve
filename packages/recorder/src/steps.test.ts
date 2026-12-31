@@ -628,6 +628,40 @@ describe('a server container that did not run', () => {
   });
 });
 
+// O160: a block during close fails the run.
+describe('a read-only block while the browser closes', () => {
+  const written = { path: 'run.jsonl', records: { run: {} } };
+  const fake = (afterClose: string | undefined) => {
+    let closed = false;
+    return {
+      site: 'http://localhost',
+      containerFailure: undefined,
+      setIdentity: () => undefined,
+      takeReadOnlyFailure: () => (closed ? afterClose : undefined),
+      beginStep: () => ({}),
+      endStep: () => undefined,
+      checkpoint: () => Promise.resolve(),
+      close: () => {
+        closed = true;
+        return Promise.resolve(written);
+      },
+      context: { pages: () => [{ goto: () => Promise.resolve() }] },
+    };
+  };
+  const play = (recorder: unknown) => recordScenario({ networkMode: 'stub', outDir: 'unused', site: 'http://localhost', parsed: parseScenario('start: /\nsteps:\n  - checkpoint: done\n'), launch: (() => Promise.resolve(recorder)) as never });
+
+  test('a block seen after close fails the last step and carries the written run', async () => {
+    const error = await play(fake('read-only mode blocked POST forms.example.test/send')).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(StepError);
+    expect((error as StepError).message).toContain('read-only mode blocked POST forms.example.test/send');
+    expect((error as StepError).run).toBe(written);
+  });
+
+  test('a run with no block returns the result', async () => {
+    await expect(play(fake(undefined))).resolves.toBe(written);
+  });
+});
+
 describe('mutatePushes', () => {
   const recorderFor = (mutatedPushes: number | undefined, added: unknown[]) => ({
     site: 'http://localhost',
