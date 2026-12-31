@@ -8,7 +8,7 @@ import { useTempDirs } from './temp-dir.test-helper.ts';
 
 const tempDir = useTempDirs();
 
-const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, hitWait: false, noRun: false, finished: false, writeFails: false }));
+const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, hitWait: false, noRun: false, finished: false, writeFails: false, unreadable: undefined as string | undefined }));
 
 vi.mock('@tagreeve/recorder', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tagreeve/recorder')>();
@@ -23,7 +23,14 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
         const run = { type: 'run', id: newId('run'), scenario: 's.yaml', site: opts.site, startedAt: 1_700_000_000_000, pingwrightVersion: '0', browser: { name: 'chromium', version: '0' }, networkMode: 'stub', gtmOverride: null, containerVersions: {}, identity: createIdentity(3) } as unknown as import('@tagreeve/core').Run;
         const writer = await RunWriter.create(opts.outDir!, run);
         await writer.close();
-        return { records: await readRun(writer.path), path: writer.path } as never;
+        const records = await readRun(writer.path);
+        if (failStart.unreadable) {
+          const { buildBaseline } = await import('./baseline.ts');
+          await writeFile(failStart.unreadable, JSON.stringify(buildBaseline(records, false)));
+          // The summary is built from `records`; the file is read again afterwards and no longer parses.
+          await writeFile(writer.path, 'not a record\n');
+        }
+        return { records, path: writer.path } as never;
       }
       if (failStart.containerFail) throw new actual.ServerContainerFailure('container did not start', { path: join(opts.outDir!, 'x.jsonl') } as never);
       if (!failStart.on) return actual.recordScenario(opts);
@@ -950,6 +957,26 @@ describe('a write that fails after a finished run', () => {
     expect(r.err).toContain('Cannot write the identity file ');
     expect(r.err).toContain(': ENOSPC.');
     expect(r.err).not.toContain('no space left');
+  });
+
+  test('I170-5: with --baseline, a record that cannot be read again keeps the text summary and the code-only line, and exit is 2', async () => {
+    const dir = await tempDir('pw-run-');
+    const scenario = join(dir, 's.yaml');
+    await writeFile(scenario, 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
+    const out: string[] = [];
+    const err: string[] = [];
+    failStart.finished = true;
+    failStart.unreadable = join(dir, 'base.json');
+    try {
+      const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), identityOut: join(dir, 'id.json'), baseline: failStart.unreadable } as unknown as RunArgs, { stdout: (t) => out.push(t), stderr: (t) => err.push(t) });
+      expect(code).toBe(2);
+    } finally {
+      failStart.finished = false;
+      failStart.unreadable = undefined;
+    }
+    expect(out.join('')).toMatch(/Record: .*\.jsonl\n$/);
+    expect(err.join('')).toMatch(/^Cannot write the identity file .*: (unknown error|[A-Z]+)\.\n$/);
+    expect(err.join('')).not.toContain('not a record');
   });
 
   test('I170-5: --json prints nothing on stdout, as main does, and exit is 2', async () => {

@@ -8,12 +8,16 @@ import { parseCli } from './args.ts';
 import { buildIdentityOut, checkIdentityOutPath, writeIdentityOut } from './identity-out.ts';
 import { useTempDirs } from './temp-dir.test-helper.ts';
 
-const probe = vi.hoisted(() => ({ code: undefined as string | undefined, closeFails: false, opened: [] as string[] }));
+const probe = vi.hoisted(() => ({ code: undefined as string | undefined, closeFails: false, statCode: undefined as string | undefined, opened: [] as string[] }));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return {
     ...actual,
+    stat: (async (...args: Parameters<typeof actual.stat>) => {
+      if (probe.statCode) throw Object.assign(new Error(`${probe.statCode}: cannot stat ${String(args[0])}`), { code: probe.statCode });
+      return actual.stat(...args);
+    }) as typeof actual.stat,
     open: (async (...args: Parameters<typeof actual.open>) => {
       if (probe.code) throw Object.assign(new Error(`${probe.code}: cannot open ${String(args[0])}`), { code: probe.code });
       const handle = await actual.open(...args);
@@ -164,7 +168,20 @@ test('I170-4: a folder that stats fine but takes no new file is refused with the
   expect(await readdir(dir)).toEqual([]);
 });
 
-test('I170-4: the probe goes into the folder a link points to, and a failed close still removes the probe file', async () => {
+test('I170-4: a folder that cannot be read for a reason other than being missing is refused with its code, not called missing', async () => {
+  const dir = await tempDir('identity-out-');
+  probe.statCode = 'EACCES';
+  try {
+    const problem = await checkIdentityOutPath(join(dir, 'new.json'));
+    expect(problem).toContain('cannot be read: EACCES.');
+    expect(problem).not.toContain('does not exist');
+    expect(problem).not.toContain('cannot stat');
+  } finally {
+    probe.statCode = undefined;
+  }
+});
+
+test('I170-4: the probe goes into the folder a link points to, and a failed close still removes the probe file and is reported', async () => {
   const dir = await tempDir('identity-out-');
   await mkdir(join(dir, 'real', 'deep'), { recursive: true });
   await mkdir(join(dir, 'other'));
@@ -177,7 +194,7 @@ test('I170-4: the probe goes into the folder a link points to, and a failed clos
   expect(probe.opened[0]!.startsWith(`${join(dir, 'link')}/../.identity-out-`)).toBe(true);
   probe.closeFails = true;
   try {
-    expect(await checkIdentityOutPath(path)).toBeUndefined();
+    expect(await checkIdentityOutPath(path)).toContain('closing the test file failed: EIO.');
   } finally {
     probe.closeFails = false;
   }

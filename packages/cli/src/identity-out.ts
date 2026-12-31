@@ -75,8 +75,9 @@ export async function checkIdentityOutPath(path: string): Promise<string | undef
   }
   try {
     if (!(await stat(dirname(path))).isDirectory()) return `--identity-out ${path}: ${dirname(path)} is not a folder.`;
-  } catch {
-    return `--identity-out ${path}: the folder ${dirname(path)} does not exist.`;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? 'unknown error';
+    return ['ENOENT', 'ENOTDIR'].includes(code) ? `--identity-out ${path}: the folder ${dirname(path)} does not exist.` : `--identity-out ${path}: the folder ${dirname(path)} cannot be read: ${code}.`;
   }
   // The same create-and-remove that writeIdentityOut does, so a folder that stats fine but takes no file fails before the run.
   const probe = tempPath(path);
@@ -86,16 +87,18 @@ export async function checkIdentityOutPath(path: string): Promise<string | undef
   } catch (error) {
     return `--identity-out ${path}: the folder ${dirname(path)} cannot take a new file: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}.`;
   }
+  let closeCode: string | undefined;
   try {
     await created.close();
-  } catch {
-    // The unlink below still runs, so a failed close leaves no probe file.
+  } catch (error) {
+    closeCode = (error as NodeJS.ErrnoException).code ?? 'unknown error';
   }
   try {
     await unlink(probe);
   } catch (error) {
     return `--identity-out ${path}: the folder ${dirname(path)} took a test file but it could not be removed: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}.`;
   }
+  if (closeCode) return `--identity-out ${path}: the folder ${dirname(path)} cannot take a new file: closing the test file failed: ${closeCode}.`;
   return undefined;
 }
 

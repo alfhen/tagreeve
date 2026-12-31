@@ -112,6 +112,8 @@ test('I160-2: stdout, stderr and the HTML report hold none of the file values, i
     ];
     // Controls: every value is in this run's file and the two Data Client IDs are among the written IDs, so an absence below means something.
     expect(written).toEqual(expect.arrayContaining([CID, FBP_CONTROL, 'pw-eid-prefix-1', 'pw-eid-prefix-2', DATA_TAG_EID, ...Object.values(GATEWAY)]));
+    expect(identity.emailSha256).toBe(sha256Hex(identity.email.trim().toLowerCase()));
+    expect(identity.phoneSha256).toBe(sha256Hex('+' + identity.phone.replace(/\D/g, '')));
     expect(identity.phoneDigitsSha256).toBe(sha256Hex(identity.phone.replace(/\D/g, '')));
     expect(await readFile(join(dir, record), 'utf8')).toContain(GATEWAY.event_id);
     const leaks = (body: string) => protectedValues.filter((value) => body.includes(value));
