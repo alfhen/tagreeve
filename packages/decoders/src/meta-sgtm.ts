@@ -60,6 +60,12 @@ export function metaSgtmClickIds(req: Request): ClickIds[] {
   return parsed ? [{ fbp: str(parsed.meta._fbp), fbc: str(parsed.meta._fbc) }] : [];
 }
 
+/** The `event_id` of the hit `decode` returns for `req`. */
+export function metaSgtmEventIds(req: Request): (string | undefined)[] {
+  const parsed = parse(req);
+  return parsed ? [str(parsed.payload.event_id)] : [];
+}
+
 export const metaSgtm: Decoder = {
   name: 'meta-sgtm',
   match: (req) => parse(req) !== undefined,

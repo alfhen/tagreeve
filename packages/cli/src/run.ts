@@ -30,6 +30,7 @@ import {
 import { BaselineError, baselineFileName, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
 import { DEFAULT_BASELINES, resolveAutoconsentRules, resolveTrackerList, type DefaultUsed } from './defaults.ts';
 import { warnIfNotIgnored } from './git-ignore.ts';
+import { buildIdentityOut, checkIdentityOutPath, writeIdentityOut } from './identity-out.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { NET_LOG_NEEDS_LIVE, UsageError, type Network, type RunArgs, type SuiteArgs } from './args.ts';
 import { ALLOW_TEST_PAYMENT_NEEDS_SITE, loadProjectConfig, ProjectConfigLoadError, siteMissingMessage, type LoadedConfig } from './project-config.ts';
@@ -461,6 +462,13 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     io.stderr(`${ALLOW_TEST_PAYMENT_NEEDS_SITE}\n`);
     return 2;
   }
+  if (args.identityOut !== undefined) {
+    const problem = await checkIdentityOutPath(args.identityOut);
+    if (problem) {
+      io.stderr(`${problem}\n`);
+      return 2;
+    }
+  }
   const config = await loadConfigOrReport(args.config, io);
   if (!config.ok) return 2;
   const loaded = config.loaded;
@@ -567,6 +575,16 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     () => warnNetwork(args, parsed, io),
   );
   if (outcome.serverContainerWarning) io.stderr(`Warning: ${outcome.serverContainerWarning}\n`);
+  if (args.identityOut !== undefined && outcome.path) {
+    try {
+      await writeIdentityOut(args.identityOut, buildIdentityOut(await readRun(outcome.path)));
+      if (outcome.summary) outcome.summary.identityOut = args.identityOut;
+    } catch (error) {
+      // Only the error code: a message from the file system or the parser could quote a value.
+      io.stderr(`Cannot write the identity file ${args.identityOut}: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}.\n`);
+      return 2;
+    }
+  }
   if (!outcome.summary) return outcome.code;
   const listed = [...(loaded?.defaultUsed ? [loaded.defaultUsed] : []), ...defaults];
   if (listed.length) outcome.summary.defaults = listed;

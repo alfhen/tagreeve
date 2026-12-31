@@ -115,6 +115,12 @@ export function metaCapiClickIds(req: Request): ClickIds[] {
   return (eventItems(req.postData) ?? [{}]).map(read);
 }
 
+/** The `event_id` of each hit `decode` returns for `req`, in the same order. */
+export function metaCapiEventIds(req: Request): (string | undefined)[] {
+  if (req.method.toUpperCase() !== 'POST' || eventsPixel(req) === undefined) return [];
+  return (eventItems(req.postData) ?? [{}]).map((item) => str(item.event_id));
+}
+
 export const metaCapi: Decoder = {
   name: 'meta-capi',
   match: (req) => req.method.toUpperCase() === 'POST' && eventsPixel(req) !== undefined,

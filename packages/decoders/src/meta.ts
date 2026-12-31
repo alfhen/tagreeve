@@ -42,6 +42,11 @@ export function metaClickIds(req: Request): ClickIds[] {
   return [{ fbp: p.get('fbp') || undefined, fbc: p.get('fbc') || undefined }];
 }
 
+/** The `eid` field of the one hit `decode` returns for `req`, not a `cd[eid]` or `ud[eid]` field. */
+export function metaEventIds(req: Request): (string | undefined)[] {
+  return isMetaTr(req) ? [allParams(req).get('eid') || undefined] : [];
+}
+
 export const meta: Decoder = {
   name: 'meta',
   match: isMetaTr,

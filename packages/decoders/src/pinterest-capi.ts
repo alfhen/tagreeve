@@ -82,6 +82,12 @@ function decodeItem(item: Json, req: Request, newHitId: NewHitId, complete: bool
   }, jsonEntries(item), complete);
 }
 
+/** The `event_id` of each hit `decode` returns for `req`, in the same order. */
+export function pinterestCapiEventIds(req: Request): (string | undefined)[] {
+  if (req.method.toUpperCase() !== 'POST' || eventsAccount(req) === undefined) return [];
+  return (eventItems(req.postData) ?? [{}]).map((item) => str(item.event_id));
+}
+
 export const pinterestCapi: Decoder = {
   name: 'pinterest-capi',
   match: (req) => req.method.toUpperCase() === 'POST' && eventsAccount(req) !== undefined,

@@ -1,5 +1,6 @@
 import type { Hit, Request } from '@tagreeve/core';
 import { decodeBase64Text } from './base64.ts';
+import { unwrapStapeLoader } from './stape-custom-loader.ts';
 import { PAGE_FIELDS } from './page-fields.ts';
 import { defaultHitId, type Decoder, type NewHitId } from './decoder.ts';
 import { bodyComplete, bodyEntries, jsonEntries, queryEntries, withFields } from './fields.ts';
@@ -76,6 +77,23 @@ function dataRequest(req: Request, viaLoader: boolean): URL | undefined {
 function isCutDataBody(req: Request): boolean {
   if (req.method !== 'POST' || req.postData === null || bodyComplete(req) || !req.postData.startsWith('{')) return false;
   return /"event_name"\s*:/.test(req.postData) && new RegExp(`"${PAGE_FIELDS.sgtm.page[0]}"\\s*:`).test(req.postData);
+}
+
+export interface DataClientHitIds {
+  client_id?: string;
+  user_id?: string;
+}
+
+const idText = (v: unknown): string | undefined => str(v) ?? (typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined);
+
+/** The client ID and user ID of the one hit `decode` returns for `req`, directly or behind the Stape custom loader, read as `decode` reads them. */
+export function sgtmDataClientHitIds(req: Request): DataClientHitIds[] {
+  const real = dataRequest(req, false) ? req : unwrapStapeLoader(req);
+  const url = real && dataRequest(real, real !== req);
+  if (!real || !url) return [];
+  const body = real.method === 'POST' ? parseObject(real.postData) : {};
+  const dtdc = parseDtdc(url.searchParams.get('dtdc'));
+  return [{ client_id: url.searchParams.get('cid') || idText(body.client_id) || idText(dtdc.client_id), user_id: url.searchParams.get('uid') || idText(body.user_id) || idText(dtdc.user_id) }];
 }
 
 export const sgtmDataClient: Decoder = {

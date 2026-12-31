@@ -34,6 +34,8 @@ export interface RunArgs {
   viewport?: Viewport;
   allowTestPayment?: string;
   netLog: boolean;
+  /** Where `run` writes the owner-only identity file. */
+  identityOut?: string;
   autoconsentRules: string[];
   gtmOverride: string | undefined;
   baseline: string | undefined;
@@ -171,6 +173,7 @@ Options for run:
   --server-container-config <file> The container config (mode 0600). Or set TAGREEVE_SERVER_CONTAINER_CONFIG
   --baseline [<file>]        Compare the hits with a baseline file and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json
   --var <k=v>                Scenario variable (repeatable)
+  --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Tagreeve prints none of its values; the report shows only the run's own host and start. Scenario entries print as written
   --json                     Print a JSON summary on stdout
 `;
 
@@ -197,6 +200,7 @@ Options:
   --server-container-config <file> The container config (mode 0600). Or set TAGREEVE_SERVER_CONTAINER_CONFIG
   --baseline [<file>]        Compare the hits with a baseline file made by "tagreeve baseline save" and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json
   --var <k=v>                Scenario variable (repeatable)
+  --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Tagreeve prints none of its values; the report shows only the run's own host and start. Scenario entries print as written
   --json                     Print a JSON summary on stdout
   -h, --help                 Show this help
 
@@ -344,6 +348,7 @@ const OPTIONS = {
   headed: { type: 'boolean' },
   viewport: { type: 'string' },
   'net-log': { type: 'boolean' },
+  'identity-out': { type: 'string' },
   'autoconsent-rules': { type: 'string', multiple: true },
   'gtm-override': { type: 'string' },
   'tracker-list': { type: 'string' },
@@ -446,6 +451,7 @@ function parseCommand(argv: string[]): Command {
   if (values['across-frames'] && command !== 'diff') throw new UsageError('--across-frames is only for diff.');
   if (values['event-map'] !== undefined && command !== 'diff') throw new UsageError('--event-map is only for diff.');
   if (values.with !== undefined && command !== 'baseline') throw new UsageError('--with is only for baseline save.');
+  if (values['identity-out'] !== undefined && command !== 'run') throw new UsageError('--identity-out is only for run.');
   if (command === 'init') {
     if (rest.length) throw new UsageError('init takes no arguments');
     const other = Object.keys(values).find((key) => key !== 'json');
@@ -578,6 +584,7 @@ function parseCommand(argv: string[]): Command {
     ...(viewport && { viewport }),
     ...(values['allow-test-payment'] !== undefined && { allowTestPayment: values['allow-test-payment'] }),
     netLog: values['net-log'] ?? false,
+    ...(values['identity-out'] !== undefined && { identityOut: values['identity-out'] }),
     autoconsentRules: values['autoconsent-rules'] ?? [],
     gtmOverride: values['gtm-override'],
     trackerList: values['tracker-list'],

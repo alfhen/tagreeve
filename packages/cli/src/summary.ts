@@ -78,6 +78,8 @@ export interface Summary {
   exceptions?: ExceptionReport[];
   /** Set when the run was compared with a baseline. */
   baseline?: BaselineSummary;
+  /** Set when `--identity-out` wrote the identity file: its path only, never a value in it. */
+  identityOut?: string;
 }
 
 const EVIDENCE_CAP = 5;
@@ -355,6 +357,7 @@ function tagsLine(key: string, entry: TagsContainerSummary): string {
 export function formatSummary(summary: Summary): string {
   const lines: string[] = [];
   if (summary.label !== undefined) lines.push(`Label: ${summary.label}`);
+  if (summary.identityOut !== undefined) lines.push(`Identity file: ${summary.identityOut}`);
   const defaultsLine = formatDefaultsLine(summary.defaults);
   if (defaultsLine) lines.push(defaultsLine);
   if (summary.testPayment) {

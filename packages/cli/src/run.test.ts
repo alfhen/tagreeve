@@ -1,4 +1,4 @@
-import { chmod, readdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import type { RunArgs } from './args.ts';
@@ -901,4 +901,22 @@ describe('network warnings come after the startup checks', () => {
     expect(r.err).toContain('Run failed: Server container: ');
     expect(r.err.indexOf(line)).toBeLessThan(r.err.indexOf('Run failed: Server container: '));
   });
+});
+
+test('I160-4: --identity-out with a missing folder, a folder, a link or an empty path exits 2 before the recorder starts', async () => {
+  const dir = await tempDir('pw-run-');
+  const scenario = join(dir, 's.yaml');
+  await writeFile(scenario, 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
+  await writeFile(join(dir, 'real.json'), 'keep');
+  await symlink(join(dir, 'real.json'), join(dir, 'link.json'));
+  const calls = failStart.calls;
+  for (const identityOut of [join(dir, 'nope', 'f.json'), dir, join(dir, 'link.json'), '']) {
+    const err: string[] = [];
+    const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), identityOut } as unknown as RunArgs, { stdout: () => undefined, stderr: (t) => err.push(t) });
+    expect(code, identityOut).toBe(2);
+    expect(err.join('')).toContain('--identity-out');
+  }
+  expect(failStart.calls).toBe(calls);
+  expect(await readdir(dir)).not.toContain('out');
+  expect(await readFile(join(dir, 'real.json'), 'utf8')).toBe('keep');
 });
