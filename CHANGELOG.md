@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.15.2
+
+`npm i -g tagreeve` installs this release. 0.15.2 is a patch release after 0.15.1. It moves `node-forge` from 1.4.5 to 1.5.0, which has no published advisory, and `tldts` from 7.6.8 to 7.6.9. It adds no command, option, check, output shape or record field. The record stays at schema version 5, and `baselineSchemaVersion` and `configSchemaVersion` stay at 1. A 0.15.1 record, baseline and config read as before. To upgrade from 0.15.1, read the next sections.
+
+### Fixes
+
+- **`node-forge` 1.5.0.** The certificate package of `--server-container` moves from 1.4.5 to 1.5.0. A fresh install of 0.15.1 reports 14 advisories for 1.4.5, 6 of them high, and npm reports no fix because the version is pinned. 1.5.0 was published on 2026-12-27 and has no advisory. It passes the two-week rule on 2027-01-10. This release takes it early under a one-package exception to `minimumReleaseAge`, which is named in `pnpm-workspace.yaml` and ends on 2027-01-10. The exception covers only `node-forge` 1.5.0. Tagreeve uses `node-forge` only to make and sign the short-lived local certificate of a server container run.
+- **`tldts` 7.6.9.** The domain library that reads the Public Suffix List moves from 7.6.8 to 7.6.9, the newest version at least two weeks old on the release prep. Its Public Suffix List data changes, so the registrable domain of some hosts can change. See Upgrading from 0.15.1.
+
+### Field test of 0.15.1
+
+The field test compared 0.15.1 with 0.15.0 on local pages, a server container and stores. The stores are not named here.
+
+- **No regression on the stores.** The rule results and the consent matrix checks on the stores match 0.15.0, with no baseline drift, and no regression was found. The two items below marked as local probes were run on local pages.
+- **Newline-separated JSON (#1880), local probe.** A body of two or more lines that each parse as JSON, sent with `fetch` or `sendBeacon`, gave 4 false `possibleRealData` failures on 0.15.0 and none on 0.15.1. A hash on a line, a line that does not parse and a blank line are still reported.
+- **Prefetch of a file (#1881), local probe.** A `<link rel="prefetch">` of a `.js`, `.css` or `.woff2` file gave 5 false failures on 0.15.0 and none on 0.15.1, with and without `as`. A prefetch of an `.html` file and a hash in the query are still reported.
+- **Save warning (#1900).** The sentence about the hit wait appears for a record that lost a consent race, and not for a record made with the hit wait. The saved baseline is the same as 0.15.0's.
+- **Docs (#1897, #1901).** The docs of `[*]` paths are clearer, and the `evaluate` command is gone from the docs.
+- **Not tested:** checkout, purchases, log-in, live network mode, Linux and Windows.
+
+### Upgrading from 0.15.1
+
+No configuration change. A 0.15.1 record, baseline and config read as before. The `tldts` update changes the registrable domain of some hosts, so a run may read a host as first-party or a vendor host differently from 0.15.1. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade, because the server image is tagged with the version.
+
+### Known in 0.15.2
+
+- On the fixture, a page that sends one GA4 page view and loads two scripts that answer 404 gives `Flags: none` and `Result: pass`, with exit 0. A warning for such a script is planned as V160 for 0.16.0.
+- In 1 of 6 accept runs of the field test, the record holds no request for the container's Meta AddToCart call, which the other 5 runs had. The cause is not known. L160 for 0.16.0 is planned to count late or incomplete requests, and it will not count every absent call.
+- A whole config URL that is percent-encoded in a query or form value is not decoded, so its build hash stays reported (#1882).
+- For `types` and `classes`, every item must hold the path from 0.16.0, not only the items that hold the key (#1898).
+- `--json` on a failed hit wait still prints nothing on stdout (#1899).
+- A partly silent server container can pass `serverContainerSilent` with no warning (#1902).
+- The `node-forge` 1.5.0 exception in `pnpm-workspace.yaml` ends on 2027-01-10. Removing the exclude is tracked in #1914.
+
 ## 0.15.1
 
 `npm i -g tagreeve` installs this release. 0.15.1 is a patch release after 0.15.0. It adds no command, option, check, output shape or record field. It fixes the wording of three points of the 0.15.0 docs, and two gaps in the build-hash rules that the 0.14.2 field test found. The record stays at schema version 5, and `baselineSchemaVersion` and `configSchemaVersion` stay at 1. A 0.15.0 record, baseline and config read as before. To upgrade from 0.15.0, read the next sections.
