@@ -1,4 +1,4 @@
-import { newId, RunWriter, type ConsentState, type Hit, type Result, type RunRecords, type TagreeveRecord } from '@tagreeve/core';
+import { newId, RunWriter, type ConsentState, type DataLayerEvent, type Hit, type Result, type RunRecords, type TagreeveRecord } from '@tagreeve/core';
 import { mkdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -220,9 +220,12 @@ test('two cells that differ only in a label other than store and consent keep th
   const north = cell('c', { region: 'north' }, 'pass', 'n.jsonl');
   const south = cell('c', { region: 'south' }, 'pass', 's.jsonl');
   const a = suite('a', [[north, records('c', 'published', ['page_view', 'north_only'])], [south, records('c', 'published', ['page_view'])]]);
-  const b = suite('b', [[{ ...north, record: 'n2.jsonl' }, records('c', 'published', ['page_view'])], [{ ...south, record: 's2.jsonl' }, records('c', 'published', ['page_view'])]]);
+  const b = suite('b', [[{ ...north, record: 'n2.jsonl' }, records('c', 'published', ['page_view'])], [{ ...south, record: 's2.jsonl' }, records('c', 'published', ['page_view', 'south_new'])]]);
   const result = diffSuites(a, b, options);
-  expect(result.cells.map((c) => [c.labels.region, c.diff!.removed.map((h) => h.key.event)])).toEqual([['north', ['north_only']], ['south', []]]);
+  expect(result.cells.map((c) => [c.labels.region, c.diff!.removed.map((h) => h.key.event), c.diff!.added.map((h) => h.key.event)])).toEqual([
+    ['north', ['north_only'], []],
+    ['south', [], ['south_new']],
+  ]);
 });
 
 test('an expectation name a record holds twice keeps its name and each outcome', () => {
@@ -289,4 +292,44 @@ test('a record from another consent state than its cell is refused', async () =>
   rec.run.consentCell = 'reject';
   await writeSuite(join(root, 'a'), [[c, rec]]);
   await expect(loadSuiteForDiff(join(root, 'a'), { stdout: () => {}, stderr: () => {} })).rejects.toThrow('is for consent state reject, but its cell is consent accept');
+});
+
+test('a push kind change alone counts as a changed cell', () => {
+  const push = (args: unknown[], runId: RunRecords['run']['id']): DataLayerEvent => ({
+    type: 'dataLayerEvent',
+    id: newId('dataLayerEvent'),
+    runId,
+    stepId: null,
+    t: 1600,
+    event: 'x',
+    gtmUniqueEventId: null,
+    args,
+    isConsentCommand: false,
+    frame: { main: true, n: 0 },
+  });
+  const ra = records('c', 'published', []);
+  const rb = records('c', 'published', []);
+  ra.dataLayerEvents.push(push([{ event: 'x', a: 1 }], ra.run.id));
+  rb.dataLayerEvents.push(push(['event', 'x', { a: 1 }], rb.run.id));
+  const result = diffSuites(suite('a', [[cell('c', {}, 'pass', 'a.jsonl'), ra]]), suite('b', [[cell('c', {}, 'pass', 'b.jsonl'), rb]]), options);
+  expect(result.cells[0]!.diff!.dataLayer?.kindChanged).toHaveLength(1);
+  expect(formatSuiteDiff(result, false).trimEnd().split('\n').at(-1)).toBe('1 cell changed, 0 not changed, 0 on one side only');
+});
+
+test('a record that names a consent state is refused for a cell with no consent label', async () => {
+  const root = await tempDir('pw-suite-diff-');
+  const c = cell('c', {}, 'pass', 'c.jsonl');
+  const rec = records('c', 'published', ['page_view']);
+  rec.run.consentCell = 'accept';
+  await writeSuite(join(root, 'a'), [[c, rec]]);
+  await expect(loadSuiteForDiff(join(root, 'a'), { stdout: () => {}, stderr: () => {} })).rejects.toThrow('is for consent state accept, but its cell has no consent label');
+});
+
+test('a record name that is a directory is refused, not read through its path', async () => {
+  const root = await tempDir('pw-suite-diff-');
+  const c = cell('c', {}, 'pass', 'c.jsonl');
+  await writeSuite(join(root, 'a'), [[c, records('c', 'published', [])]]);
+  await rm(join(root, 'a', 'c.jsonl'));
+  await mkdir(join(root, 'a', 'c.jsonl'));
+  await expect(loadSuiteForDiff(join(root, 'a'), { stdout: () => {}, stderr: () => {} })).rejects.toThrow('not a file');
 });

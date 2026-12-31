@@ -1,6 +1,6 @@
 import type { RunRecords } from '@tagreeve/core';
 import { diffRuns, type DiffResult, type EventMap } from '@tagreeve/expect';
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { basename, join, sep } from 'node:path';
 import { describePushDiff, formatDiff } from './diff.ts';
 import type { Io } from './run.ts';
@@ -81,7 +81,7 @@ function resultChanges(a: RunRecords, b: RunRecords): ResultChange[] {
 /** True when `formatDiff` would print more than "No differences." */
 export function diffDiffers(result: DiffResult, allFlags: boolean): boolean {
   const flags = allFlags ? result.flags : result.flags.filter((f) => !f.allowed);
-  return result.added.length > 0 || result.removed.length > 0 || result.changed.length > 0 || result.countMismatches.length > 0 || flags.length > 0 || (result.dataLayer !== undefined && describePushDiff(result.dataLayer).length > 0);
+  return result.added.length > 0 || result.removed.length > 0 || result.changed.length > 0 || result.countMismatches.length > 0 || flags.length > 0 || (result.dataLayer !== undefined && (describePushDiff(result.dataLayer).length > 0 || result.dataLayer.kindChanged.length > 0));
 }
 
 export function cellChanged(cell: SuiteDiffCell, allFlags: boolean): boolean {
@@ -181,10 +181,15 @@ export async function loadSuiteForDiff(path: string, io: Io): Promise<LoadedSuit
     const real = await realpath(file).catch(() => undefined);
     if (real === undefined) throw new Error(`Cannot read the record ${file}`);
     if (!real.startsWith(`${root}${sep}`)) throw outside();
-    const run = await readRun(file).catch((error: unknown) => {
+    if (!(await stat(real)).isFile()) throw new Error(`The record ${file} is not a file`);
+    // Read the path that was checked, never the original, so a link swapped in after the check is not followed.
+    const run = await readRun(real).catch((error: unknown) => {
       throw new Error(`Cannot read the record ${file}: ${error instanceof Error ? error.message : String(error)}`);
     });
     const consent = cell.labels.consent;
+    if (consent === undefined && run.run.consentCell !== undefined) {
+      throw new Error(`The record ${file} is for consent state ${run.run.consentCell}, but its cell has no consent label`);
+    }
     if (consent !== undefined && run.run.consentCell !== consent) {
       throw new Error(`The record ${file} ${run.run.consentCell === undefined ? 'names no consent state' : `is for consent state ${run.run.consentCell}`}, but its cell is consent ${consent}`);
     }
