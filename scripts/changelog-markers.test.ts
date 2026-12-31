@@ -135,6 +135,52 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.16.0', () => {
+    const release = sectionOf('0.16.0');
+    const partOf = (heading: string) => sectionPart(release, heading);
+    const issuesIn = (section: string) => [...new Set(section.match(/#\d+/g) ?? [])].sort();
+
+    it('has the 0.16.0 section above 0.16.0-rc.1, with the install line in its opening paragraph', () => {
+      expect(release).not.toBe('');
+      expect(text.indexOf('## 0.16.0\n')).toBeLessThan(text.indexOf('## 0.16.0-rc.1\n'));
+      const opening = release.slice(0, release.indexOf('\n### '));
+      expect(opening).toContain('`npm i -g tagreeve` installs this release.');
+    });
+
+    it('has the four parts, in order', () => {
+      const headings = [...release.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual([
+        'New in 0.16.0',
+        'Field test of 0.16.0-rc.1',
+        'Upgrading from 0.15.2',
+        'Known in 0.16.0',
+      ]);
+    });
+
+    it('names only the shipped identity file issue in New', () => {
+      expect(issuesIn(partOf('New in 0.16.0'))).toEqual(['#1871']);
+    });
+
+    it('names each planned 0.16.0 item left out of this release under Known', () => {
+      expect(issuesIn(partOf('Known in 0.16.0'))).toEqual([
+        '#1868',
+        '#1869',
+        '#1870',
+        '#1898',
+        '#1899',
+        '#1902',
+        '#1911',
+        '#1912',
+      ]);
+    });
+
+    it('says a 0.15.2 record, baseline, suite manifest and config read as before', () => {
+      expect(partOf('Upgrading from 0.15.2')).toContain(
+        'A 0.15.2 record, baseline, suite manifest and config read as before.',
+      );
+    });
+  });
+
   describe('0.16.0-rc.1', () => {
     const candidate = sectionOf('0.16.0-rc.1');
     const partOf = (heading: string) => sectionPart(candidate, heading);
@@ -144,7 +190,7 @@ describe('CHANGELOG.md', () => {
       expect(candidate).not.toBe('');
       expect(text.indexOf('## 0.16.0-rc.1\n')).toBeLessThan(text.indexOf('## 0.15.2\n'));
       const opening = candidate.slice(0, candidate.indexOf('\n### '));
-      expect(opening).toContain('`npm i -g tagreeve@next` installs this release candidate');
+      expect(opening).toContain('`npm i -g tagreeve@next` installed this release candidate');
     });
 
     it('has the three parts, in order', () => {
