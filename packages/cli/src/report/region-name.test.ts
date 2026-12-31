@@ -18,7 +18,6 @@ async function reportOf(name: string) {
   return { code, err: err.join(''), html: await readFile(html, 'utf8').catch(() => undefined) };
 }
 
-// G160-2: the report refuses what `baseline save` refuses.
 test('a report of a record whose region name is not a region name exits 2 and writes nothing', async () => {
   const r = await reportOf('EU');
   expect(r.code).toBe(2);
