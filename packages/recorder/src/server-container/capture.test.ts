@@ -194,6 +194,21 @@ describe('createForward', () => {
   });
 });
 
+describe('createForward and the session signal', () => {
+  const matched = (url: string): ProxyRequest => ({ method: 'GET', url, headers: {}, body: Buffer.alloc(0), bodyComplete: true, receivedAt: 1 });
+
+  // Intent: docs/plan-0.16.0.md C160-2: a held Google answer must not keep the CLI open until the 30 s limit.
+  test('a held answer ends when the session signal aborts, long before the forward limit', async () => {
+    const doFetch = (_url: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)));
+    const stop = new AbortController();
+    const held = createForward('http://127.0.0.1:4010', doFetch as unknown as typeof fetch, stop.signal)(matched('https://www.googletagmanager.com/s/gtag/destination?id=G-1'));
+    const outcome = held.then(() => 'answered', () => 'ended');
+    stop.abort();
+    expect(await outcome).toBe('ended');
+  });
+});
+
 describe('waitForQuiet', () => {
   function clock() {
     let now = 0;

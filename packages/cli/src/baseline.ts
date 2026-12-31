@@ -28,6 +28,8 @@ export interface BaselineFile {
   keys: BaselineKey[];
   /** Masked push shapes: key paths, types and classes, no value. Absent in a file saved before 0.6.0-rc.2. */
   dataLayer?: PushGroup[];
+  /** The Google destination loads the server container asked for, when every record ran a container and all agree. Absent in a file saved without the count. */
+  serverContainer?: { destination: number };
 }
 
 export type BaselineErrorCode = 'missing' | 'unreadable' | 'invalid' | 'usage';
@@ -95,7 +97,7 @@ export class ShapeMerge {
 }
 
 /** One record gives the same file as before `--with`. With a merge of more, a key missing from any record is optional, its tuples are the first record's that has it, and the push shapes are the first record's. */
-export function buildBaseline(records: RunRecords, byPage: boolean, merge?: ShapeMerge): BaselineFile {
+export function buildBaseline(records: RunRecords, byPage: boolean, merge?: ShapeMerge, destination?: number): BaselineFile {
   const keys: BaselineKey[] = merge === undefined ? hitShape(records, { byPage }) : merge.result();
   return {
     baselineSchemaVersion: BASELINE_SCHEMA_VERSION,
@@ -105,7 +107,24 @@ export function buildBaseline(records: RunRecords, byPage: boolean, merge?: Shap
     byPage,
     keys,
     dataLayer: pushGroups(records),
+    ...(destination !== undefined && { serverContainer: { destination } }),
   };
+}
+
+/** The destination loads the server container asked Google for, or undefined for a record whose container did not run. */
+export function destinationLoadsOf(run: RunRecords['run']): number | undefined {
+  const container = run.serverContainer;
+  return container && container.error === undefined ? container.passThrough.destination : undefined;
+}
+
+/** The count a baseline keeps, and the warning when the records cannot give one. A set of records that ran no container gives neither. */
+export function agreedDestination(counts: readonly (number | undefined)[]): { destination?: number; warning?: string } {
+  if (counts.every((c) => c === undefined)) return {};
+  const ran = counts.filter((c): c is number => c !== undefined);
+  const distinct = [...new Set(ran)].sort((x, y) => x - y);
+  if (ran.length === counts.length && distinct.length === 1) return { destination: distinct[0]! };
+  if (distinct.length > 1) return { warning: `The records differ in the server container's destination loads (${distinct.join(', ')}); the baseline keeps none.` };
+  return { warning: 'Not every record ran a server container; the baseline keeps no destination count.' };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -167,6 +186,10 @@ export function parseBaseline(text: string, label: string): BaselineFile {
   }
   if (json.dataLayer !== undefined && !(Array.isArray(json.dataLayer) && json.dataLayer.every(validPushGroup) && uniformKinds(json.dataLayer))) {
     throw new BaselineError(`${label} has an invalid dataLayer section`, 'invalid');
+  }
+  const container = json.serverContainer;
+  if (container !== undefined && !(isRecord(container) && Number.isInteger(container.destination) && (container.destination as number) >= 0)) {
+    throw new BaselineError(`${label} has an invalid serverContainer section`, 'invalid');
   }
   return json as unknown as BaselineFile;
 }
@@ -310,6 +333,10 @@ export function compareBaseline(baseline: BaselineFile, records: RunRecords): Ba
       warnings.push('dataLayer push kinds not compared: the baseline was saved by 0.6.0-rc.2. Save it again to compare them.');
     }
   }
+  const destination = baseline.serverContainer?.destination;
+  const ran = destinationLoadsOf(records.run);
+  const fewer = destination !== undefined && ran !== undefined && ran < destination;
+  if (fewer) warnings.push(`The server container asked Google for ${ran} destination${ran === 1 ? '' : 's'}; the baseline's records asked for ${destination}.`);
   return {
     drift: diff.drift,
     added: diff.added.length,
@@ -317,6 +344,7 @@ export function compareBaseline(baseline: BaselineFile, records: RunRecords): Ba
     countChanges: diff.countChanges.length,
     warnings,
     changes: describeDiff(diff),
+    ...(fewer && { serverContainer: { destination: { run: ran, baseline: destination } } }),
     ...(baseline.keys.some((k) => k.optional === true) && {
       optionalMissing: unseen.map((k): OptionalMissing => ({ vendor: k.key.vendor, event: k.key.event, epoch: k.key.epoch, ...(k.key.page !== undefined && { page: safePage(k.key.page) }) })),
     }),
@@ -344,6 +372,7 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
   let cell: string[] = [];
   let merge: ShapeMerge | undefined;
   const saveWarnings: string[] = [];
+  const destinations: (number | undefined)[] = [];
   for (const [i, path] of paths.entries()) {
     const read = await readRecord(path);
     if (read.run.region !== undefined && !REGION_NAME.test(read.run.region.name)) {
@@ -352,6 +381,7 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
     if (read.run.mutatedPushes !== undefined) {
       throw new BaselineError(`${path} is from a run with a mutatePushes step, which can change what the page pushes, also when it changed no push. A baseline saved from it could hold changed pushes. Save the baseline from a run without the step.`, 'usage');
     }
+    destinations.push(destinationLoadsOf(read.run));
     if (i === 0) {
       records = read;
       cell = cellOf(read.run);
@@ -371,7 +401,9 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
   }
   for (const detail of blocked) io.stderr(`Warning: ${detail}\n`);
   if (blocked.length > 0) io.stderr('The baseline saves those hits as missing. Run again where the hosts are reachable before you save it.\n');
-  const baseline = buildBaseline(records!, args.byPage, merge);
+  const agreed = agreedDestination(destinations);
+  if (agreed.warning) saveWarnings.push(agreed.warning);
+  const baseline = buildBaseline(records!, args.byPage, merge, agreed.destination);
   for (const w of saveWarnings) io.stderr(`${w}\n`);
   let output = args.output;
   if (output === undefined) {

@@ -221,7 +221,7 @@ export interface ScenarioOptions {
   canaries?: boolean;
   /** The Consent Mode setup the scenario expects, judged by `consentModeOrder`. For scenarios only, not for the project config. */
   consentMode?: ConsentModeExpectation;
-  /** Severity per built-in check. A check that is not listed is `fail`, except `earlyIdentifiers`, `consentModeSetup`, `consentModeOrder`, `consentStateMismatch`, `earlyIdentityPush`, `idHandover`, `doubleSend`, `clickIdHandover`, `serverContainerRejected` and `serverContainerSilent`, which are `warn`. `identifierRoute` is `fail`, and `warn` turns every finding of it into a warning. */
+  /** Severity per built-in check. A check that is not listed is `fail`, except `earlyIdentifiers`, `consentModeSetup`, `consentModeOrder`, `consentStateMismatch`, `earlyIdentityPush`, `idHandover`, `doubleSend`, `clickIdHandover`, `serverContainerRejected`, `serverContainerSilent` and `serverContainerForward`, which are `warn`. `identifierRoute` is `fail`, and `warn` turns every finding of it into a warning. */
   builtins?: Partial<Record<BuiltinName, Severity>>;
 }
 
@@ -244,7 +244,7 @@ export interface ConsentModeExpectation {
   region?: string[];
 }
 
-export const BUILTIN_NAMES = ['unknownDestination', 'sandboxPageUrl', 'possibleRealData', 'deniedIdentifiers', 'earlyIdentifiers', 'consentModeSetup', 'consentModeOrder', 'consentStateMismatch', 'earlyIdentityPush', 'idHandover', 'doubleSend', 'clickIdHandover', 'serverContainerRejected', 'serverContainerSilent', 'identifierRoute'] as const;
+export const BUILTIN_NAMES = ['unknownDestination', 'sandboxPageUrl', 'possibleRealData', 'deniedIdentifiers', 'earlyIdentifiers', 'consentModeSetup', 'consentModeOrder', 'consentStateMismatch', 'earlyIdentityPush', 'idHandover', 'doubleSend', 'clickIdHandover', 'serverContainerRejected', 'serverContainerSilent', 'serverContainerForward', 'identifierRoute'] as const;
 export type BuiltinName = (typeof BUILTIN_NAMES)[number];
 export const SEVERITIES = ['fail', 'warn'] as const;
 

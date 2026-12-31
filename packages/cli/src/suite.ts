@@ -47,6 +47,8 @@ export interface CellBaseline {
   changes?: string[];
   /** Set when the baseline has optional keys: the ones the run lacks. Not drift. */
   optionalMissing?: OptionalMissing[];
+  /** Set when the cell's container asked Google for fewer destinations than the baseline's records did. Not drift. */
+  serverContainer?: { destination: { run: number; baseline: number } };
 }
 
 /** Change lines the text output shows for one drifted cell. `suite.json`, `--json` and the report hold all. */
@@ -599,7 +601,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         if (expected && status !== 'error' && outcome.path) {
           const result = compareBaseline(expected, await readRun(outcome.path));
           for (const warning of foldPathWarnings(result.warnings)) io.stderr(`Warning: ${cellName(cell)}: ${warning}\n`);
-          compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges, changes: result.changes, ...(result.optionalMissing && { optionalMissing: result.optionalMissing }) };
+          compared = { file: baselineFor(s.name, store, variant), drift: result.drift, added: result.added, removed: result.removed, countChanges: result.countChanges, changes: result.changes, ...(result.optionalMissing && { optionalMissing: result.optionalMissing }), ...(result.serverContainer && { serverContainer: result.serverContainer }) };
           if (result.drift) {
             if (status === 'warn') failed = undefined;
             status = 'fail';

@@ -10,7 +10,7 @@ const SUMMARY_KEYS = [
   'runId', 'label', 'path', 'defaults', 'pass', 'ok', 'hits', 'dataLayer', 'tags', 'epochs', 'flags', 'skippedFields', 'results', 'canaries', 'testPayment', 'testServerContainer', 'serverContainer', 'baseline',
 ];
 const SUMMARY_CONTAINER_KEYS = ['calls', 'exact', 'probable', 'unlinked', 'forwarded', 'notExact', 'error', 'loaderUnwrapped'];
-const RECORD_CONTAINER_KEYS = ['image', 'startedAt', 'requests', 'passThrough', 'refused', 'unlinked', 'error', 'loaderUnwrapped'];
+const RECORD_CONTAINER_KEYS = ['image', 'startedAt', 'requests', 'passThrough', 'passThroughAnswers', 'refused', 'unlinked', 'error', 'loaderUnwrapped', 'diagnostics'];
 const REQUEST_KEYS = ['type', 'id', 'runId', 'stepId', 't', 'method', 'url', 'resourceType', 'frameUrl', 'initiator', 'headers', 'postData', 'outcome', 'failure', 'redacted', 'secretsRedacted', 'captured', 'frame'];
 
 let upstream: http.Server;
@@ -68,7 +68,9 @@ describe('serverHosts with a path prefix', () => {
     expect(summary.serverContainer).toBeDefined();
     for (const key of Object.keys(summary)) expect(SUMMARY_KEYS).toContain(key);
     for (const key of Object.keys(summary.serverContainer!)) expect(SUMMARY_CONTAINER_KEYS).toContain(key);
-    for (const key of Object.keys(json.records!.run.serverContainer!)) expect(RECORD_CONTAINER_KEYS).toContain(key);
+    const recordKeys = Object.keys(json.records!.run.serverContainer!).sort();
+    for (const key of recordKeys) expect(RECORD_CONTAINER_KEYS).toContain(key);
+    expect(recordKeys).toEqual(['diagnostics', 'image', 'passThrough', 'passThroughAnswers', 'refused', 'requests', 'startedAt', 'unlinked']);
     const under = requestsOf().find((r) => pathOf(r.url) === '/pwsgtm/g/collect')!;
     for (const key of Object.keys(under)) expect(REQUEST_KEYS).toContain(key);
   });

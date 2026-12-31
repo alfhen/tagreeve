@@ -150,6 +150,66 @@ test('baseline save refuses a record with mutatePushes, also as a second record,
   expect(await main(['baseline', 'save', plain, join(dir, 'ok.json')], { stdout: () => {}, stderr: () => {} })).toBe(0);
 });
 
+// Intent: docs/plan-0.16.0.md C160 (issue #1902), baseline: a load that never reached the proxy shows only against a reference.
+function withContainer(destination: number, error?: 'exited'): RunRecords {
+  const records = makeRun(['page_view']);
+  records.run.serverContainer = { image: 'img', startedAt: 0, requests: 0, passThrough: { serverjs: 1, config: 1, destination }, refused: 0, unlinked: 0, ...(error && { error }) };
+  return records;
+}
+
+async function writeRecord(dir: string, name: string, records: RunRecords): Promise<string> {
+  const path = join(dir, name);
+  await writeFile(path, [records.run, ...records.consentEpochs, ...records.hits].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  return path;
+}
+
+test('baseline save keeps the destination count only when every record ran a container and all agree', async () => {
+  const dir = await tempDir('pw-baseline-');
+  const two = await writeRecord(dir, 'two.jsonl', withContainer(2));
+  const twoAgain = await writeRecord(dir, 'two-again.jsonl', withContainer(2));
+  const one = await writeRecord(dir, 'one.jsonl', withContainer(1));
+  const none = await writeRecord(dir, 'none.jsonl', makeRun(['page_view']));
+  const save = async (name: string, ...paths: string[]) => {
+    const err: string[] = [];
+    const out = join(dir, name);
+    expect(await main(['baseline', 'save', paths[0]!, out, ...paths.slice(1).flatMap((p) => ['--with', p])], { stdout: () => {}, stderr: (t) => err.push(t) })).toBe(0);
+    return { file: JSON.parse(await readFile(out, 'utf8')) as { serverContainer?: { destination: number } }, err: err.join('') };
+  };
+  expect((await save('a.json', two, twoAgain)).file.serverContainer).toEqual({ destination: 2 });
+  expect((await save('b.json', two)).file.serverContainer).toEqual({ destination: 2 });
+  const differ = await save('c.json', two, one);
+  expect(differ.file.serverContainer).toBeUndefined();
+  expect(differ.err).toContain("The records differ in the server container's destination loads (1, 2); the baseline keeps none.");
+  const mixed = await save('d.json', two, none);
+  expect(mixed.file.serverContainer).toBeUndefined();
+  expect(mixed.err).toContain('Not every record ran a server container');
+  const noContainer = await save('e.json', none);
+  expect(noContainer.file.serverContainer).toBeUndefined();
+  expect(noContainer.err).not.toContain('server container');
+});
+
+test('a run whose container asked Google for fewer destinations warns, carries both counts, and is not drift', () => {
+  const baseline = buildBaseline(withContainer(2), false, undefined, 2);
+  const lower = compareBaseline(baseline, withContainer(1));
+  expect(lower).toMatchObject({ drift: false, serverContainer: { destination: { run: 1, baseline: 2 } } });
+  expect(lower.warnings).toContain("The server container asked Google for 1 destination; the baseline's records asked for 2.");
+  for (const run of [withContainer(2), withContainer(3), withContainer(0, 'exited'), makeRun(['page_view'])]) {
+    const same = compareBaseline(baseline, run);
+    expect(same.serverContainer).toBeUndefined();
+    expect(same.warnings.join(' ')).not.toContain('asked Google');
+  }
+  expect(compareBaseline(buildBaseline(withContainer(2), false), withContainer(1)).serverContainer).toBeUndefined();
+});
+
+test('parseBaseline reads a file with and without the destination count and rejects a bad one', () => {
+  const file = buildBaseline(withContainer(2), false, undefined, 2);
+  expect(parseBaseline(JSON.stringify(file), 'b.json').serverContainer).toEqual({ destination: 2 });
+  expect(parseBaseline(JSON.stringify(buildBaseline(makeRun(['page_view']), false)), 'b.json').serverContainer).toBeUndefined();
+  for (const bad of [{ destination: '2' }, { destination: -1 }, { destination: 1.5 }, 3]) {
+    expect(() => parseBaseline(JSON.stringify({ ...file, serverContainer: bad }), 'b.json')).toThrow('invalid serverContainer section');
+  }
+});
+
 function runWithEpochs(hits: Array<{ t: number }>, labels: string[]): RunRecords {
   const run = makeRun([]);
   run.consentEpochs = labels.map((label, i) => ({ ...run.consentEpochs[0]!, id: newId('consentEpoch'), startT: i * 100, label })) as RunRecords['consentEpochs'];

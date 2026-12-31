@@ -32,6 +32,7 @@ import {
   type RunRecords,
   type ServerContainerErrorClass,
   type ServerContainerDiagnostics,
+  type ServerContainerForwardAnswers,
   type ServerContainerPassThrough,
   type Step,
   type TagReport,
@@ -891,20 +892,20 @@ export class Recorder {
   private recordServerContainer(
     requests: readonly Request[],
     hits: readonly Hit[],
-    counts: { passThrough: ServerContainerPassThrough; refused: number; diagnostics: ServerContainerDiagnostics } | undefined,
+    counts: { passThrough: ServerContainerPassThrough; passThroughAnswers: Record<keyof ServerContainerPassThrough, ServerContainerForwardAnswers>; refused: number; diagnostics: ServerContainerDiagnostics } | undefined,
     flags: Flag[],
   ): void {
     const options = this.options.serverContainer;
     if (!options) return;
     const fromContainer = new Set(requests.filter((r) => r.captured === 'serverContainer').map((r) => r.id));
     const failure = this.containerFailure;
-    const silent = !hits.some((h) => fromContainer.has(h.requestId));
-    const diagnostics = silent && counts && Object.keys(counts.diagnostics).length > 0 ? counts.diagnostics : undefined;
+    const diagnostics = counts && Object.keys(counts.diagnostics).length > 0 ? counts.diagnostics : undefined;
     this.run.serverContainer = {
       image: this.session?.image ?? options.image,
       startedAt: this.session?.startedAt ?? nodeNow(),
       requests: fromContainer.size,
       passThrough: counts?.passThrough ?? { serverjs: 0, config: 0, destination: 0 },
+      ...(counts ? { passThroughAnswers: counts.passThroughAnswers } : {}),
       refused: counts?.refused ?? 0,
       unlinked: hits.filter((h) => fromContainer.has(h.requestId) && h.via === undefined).length,
       ...(failure ? { error: failure.errorClass } : {}),
@@ -1281,7 +1282,7 @@ export class Recorder {
       throw error;
     }
     await Promise.allSettled([...this.pending]);
-    const containerCounts = this.session && { passThrough: this.session.passThrough(), refused: this.session.refused(), diagnostics: this.session.diagnostics() };
+    const containerCounts = this.session && { passThrough: this.session.passThrough(), passThroughAnswers: this.session.passThroughAnswers(), refused: this.session.refused(), diagnostics: this.session.diagnostics() };
     await this.stopSession();
 
     const netLog = await this.readNetLog();

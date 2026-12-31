@@ -148,8 +148,14 @@ describe('a container that sends one GA4 call per hit (S150-2)', () => {
     expect(rule.note).toBeUndefined();
   });
 
-  test('the record has no diagnostics field', () => {
-    expect(Object.keys(json.records!.run.serverContainer!)).not.toContain('diagnostics');
+  // Intent: docs/plan-0.16.0.md C160 keeps diagnostics on every container run that counted a line, not only on a silent one.
+  test('the record keeps diagnostics as counts of fixed categories', () => {
+    const diagnostics = json.records!.run.serverContainer!.diagnostics!;
+    expect(Object.keys(diagnostics).length).toBeGreaterThan(0);
+    for (const [category, count] of Object.entries(diagnostics)) {
+      expect(['unclaimedRequest', 'tlsError', 'connectionError', 'proxyRefused', 'tagFailure', 'unrecognized']).toContain(category);
+      expect(Number.isInteger(count)).toBe(true);
+    }
   });
 });
 

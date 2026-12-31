@@ -7,6 +7,7 @@ import {
   type Request,
   type Response,
   type ServerContainerDiagnostics,
+  type ServerContainerForwardAnswers,
   type ServerContainerPassThrough,
 } from '@tagreeve/core';
 import { isLoopbackHost } from '../guard.ts';
@@ -102,14 +103,14 @@ export function resolveUpstreamOrigin(env: NodeJS.ProcessEnv, serverHosts: reado
  * The only way a request leaves the machine. It takes the path and query of a request the forward list matched and
  * nothing else from the container, and it stores nothing.
  */
-export function createForward(origin: string, doFetch: typeof fetch = fetch): (request: ProxyRequest) => Promise<ProxyResponse> {
+export function createForward(origin: string, doFetch: typeof fetch = fetch, sessionSignal?: AbortSignal): (request: ProxyRequest) => Promise<ProxyResponse> {
   return async (request) => {
     const matched = new URL(request.url);
     const response = await doFetch(`${origin}${matched.pathname}${matched.search}`, {
       method: request.method,
       headers: { accept: '*/*' },
       redirect: 'manual',
-      signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
+      signal: sessionSignal ? AbortSignal.any([sessionSignal, AbortSignal.timeout(FORWARD_TIMEOUT_MS)]) : AbortSignal.timeout(FORWARD_TIMEOUT_MS),
     });
     const headers: Record<string, string> = {};
     for (const name of ['content-type', 'cache-control']) {
@@ -165,6 +166,7 @@ export interface ServerContainerSession {
   /** True when the container ended before the run did. */
   containerExited(): boolean;
   passThrough(): ServerContainerPassThrough;
+  passThroughAnswers(): Record<keyof ServerContainerPassThrough, ServerContainerForwardAnswers>;
   refused(): number;
   /** Fixed categories with counts for the container's log lines. Never log text. */
   diagnostics(): ServerContainerDiagnostics;
@@ -217,6 +219,8 @@ export async function startServerContainerSession(options: SessionOptions): Prom
   let ca: RunCa | undefined;
   let proxy: RecordingProxy | undefined;
   let container: ServerContainer | undefined;
+  // Stopping the session aborts a held Google answer, so the CLI does not wait out the forward's 30 s limit.
+  const stopForwards = new AbortController();
   const taps = createSessionTaps(options);
   try {
     const listenHost = standIn ? '127.0.0.1' : await findProxyListenHost(env);
@@ -225,7 +229,7 @@ export async function startServerContainerSession(options: SessionOptions): Prom
       host: listenHost,
       port: 0,
       ca,
-      forward: createForward(upstream),
+      forward: createForward(upstream, fetch, stopForwards.signal),
       handler: taps.handler,
       report: taps.report,
     });
@@ -254,15 +258,18 @@ export async function startServerContainerSession(options: SessionOptions): Prom
       containerExited: () => running.container.hasExited(),
       stopRecording: taps.stopRecording,
       passThrough: () => running.proxy.passThrough(),
+      passThroughAnswers: () => running.proxy.passThroughAnswers(),
       refused: () => running.proxy.refused(),
       diagnostics: () => running.container.diagnostics(),
       async stop() {
+        stopForwards.abort();
         await running.container.stop().catch(() => undefined);
         await running.proxy.close().catch(() => undefined);
         running.ca.close();
       },
     };
   } catch (error) {
+    stopForwards.abort();
     await container?.stop().catch(() => undefined);
     await proxy?.close().catch(() => undefined);
     ca?.close();

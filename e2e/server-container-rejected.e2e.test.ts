@@ -104,9 +104,9 @@ describe('a stand-in container that answers most requests with 400', () => {
     expect(failing(summaryOf(strict))).toEqual([NAME]);
   }, 120_000);
 
-  test('the record and the summary gain no field', () => {
+  test('the record gains passThroughAnswers and diagnostics, and the summary no field', () => {
     expect(json.records!.run.recordSchemaVersion).toBe(5);
-    expect(Object.keys(json.records!.run.serverContainer!).sort()).toEqual(['image', 'passThrough', 'refused', 'requests', 'startedAt', 'unlinked']);
+    expect(Object.keys(json.records!.run.serverContainer!).sort()).toEqual(['diagnostics', 'image', 'passThrough', 'passThroughAnswers', 'refused', 'requests', 'startedAt', 'unlinked']);
     const summary = summaryOf(json);
     expect(Object.keys(summary).sort()).toEqual(['epochs', 'flags', 'hits', 'ok', 'pass', 'path', 'results', 'runId', 'serverContainer', 'skippedFields', 'testServerContainer']);
     expect(Object.keys(summary.serverContainer as object).sort()).toEqual(['calls', 'exact', 'forwarded', 'notExact', 'probable', 'unlinked']);
