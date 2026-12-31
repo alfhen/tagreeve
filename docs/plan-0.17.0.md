@@ -250,7 +250,7 @@ The six entries below are copied from `docs/plan-0.16.0.md` unchanged, in that f
 | I170-3 | behaviour | `runId` equals the record's run ID. Each entry's `t` equals its record hit's `t`, and two hits with the same vendor and event keep their own times. | The e2e file |
 | I170-4 | error path | A folder that cannot take a file exits 2 before the recorder starts, names the error code and leaves no file. The test injects the error when the runner can write anywhere. | Unit test with a recorder-start spy |
 | I170-5 | behaviour | A write that fails after a finished run prints the text summary with the record path, then the stderr line, and exits 2. With `--json`, stdout is as main has it. | Unit test |
-| I170-6 | privacy | Text stdout, `--json`, stderr and the report hold none of the file's vendor ID values or identity values: email, phone, their hashes including `phoneDigitsSha256`, and each `event_id`. The run ID and the window stay, since the summary and report already show them. The test first finds each value in the file and checks that the new keys add no value to the output. | The e2e file |
+| I170-6 | privacy | Text stdout, `--json`, stderr and the report hold none of the file's vendor ID values or identity values: email, phone, their hashes including `phoneDigitsSha256`, and each Data Client `event_id`, a site-supplied custom value that is not always a vendor ID. The run ID and the window stay, since the summary and report already show them. The test first finds each `event_id` and each identity value in the file, then requires that each one is missing from every named output. | The e2e file |
 | I170-7 | regression | Decoded hits, the record, links and diff match main. Without the option no file is written. Every existing test passes. | `pnpm test`, `pnpm e2e` |
 
 **Not taken in I170.** Changing `phoneSha256` to the digits form (Decision 8). Data Client event IDs in server call links (Decision 9). A hit ID per entry (Decision 12).
@@ -275,11 +275,11 @@ The six entries below are copied from `docs/plan-0.16.0.md` unchanged, in that f
 
 R170C1-5 is required after publication. It cannot run before the merge, because CI publishes only after it, so it is not a check on this PR. Until it passes, 0.17.0-rc.1 is not verified as released.
 
-**Steps after merge, run by the crew:** `node scripts/check-npm-dist-tag.ts 0.17.0-rc.1`; then confirm the tag `v0.17.0-rc.1` points to a release build commit whose parent is the commit the release workflow tested (its tag job's `SHA`), and the release-prep merge is an ancestor of that commit, as `docs/release.md` step 4 allows when main has moved on; then the Git-tag install in `AGENTS.md`, into a disposable prefix, checking that `tagreeve --version` prints 0.17.0-rc.1. These run after CI publishes, so they are not part of this PR's checks.
+**Steps after merge, run by the crew:** `node scripts/check-npm-dist-tag.ts 0.17.0-rc.1`; then confirm the tag `v0.17.0-rc.1` points to a release build commit whose parent is the commit the release workflow tested (its tag job's `SHA`), and the release-prep merge is that commit or its ancestor, as `docs/release.md` step 4 allows when main has moved on; then the Git-tag install in `AGENTS.md`, into a disposable prefix, checking that `tagreeve --version` prints 0.17.0-rc.1. These run after CI publishes, so they are not part of this PR's checks.
 
 ## FT170 Field test of 0.17.0-rc.1
 
-**FT170 Field test of 0.17.0-rc.1.** Starts when the tag `v0.17.0-rc.1` points to a commit that includes R170C1 (the release-prep merge is its ancestor) and `node scripts/check-npm-dist-tag.ts 0.17.0-rc.1` exits 0. Read-only; ships nothing.
+**FT170 Field test of 0.17.0-rc.1.** Starts when the tag `v0.17.0-rc.1` points to a commit that includes R170C1 (the release-prep merge is that commit or its ancestor) and `node scripts/check-npm-dist-tag.ts 0.17.0-rc.1` exits 0. V160 must be in the candidate (Decision 4); L160 and the other builds may be cut, and a cut build is named as not shipped. Read-only; ships nothing.
 
 **Behaviour.** It installs the npm candidate and the Git tag in throwaway folders and checks `tagreeve --version`. On the two stores allowed for the field test, in stub mode as a visitor (no log-in, cart change, form, checkout or payment), it runs the same scenarios as a suite with 0.16.0 and with 0.17.0-rc.1, and reads the pair with D160, which is also the regression check. FT170 runs only the checks of builds the candidate ships. R170C1 names each build merged into 0.17.0-rc.1. A build the stop rule cut has its checks marked not shipped, never passed, and is named in the rc changelog (Decision 3). If D160 is cut, FT170-2 compares the existing suite results of the two versions and names D160 as not shipped. V160 is required and waits (Decision 4); G160, C160, O160 and L160 run only where they ship. It also rechecks the three open gaps of the field test: #1911 by counting `tagScriptFailed` warnings on each store, #1912 by checking the Meta AddToCart call and `run.serverContainer.unrecorded` on each loopback container accept run, and I170 by reading the identity file on the stores and on the fixture. #1899 is parked and is not rechecked. The plain GTM setup is covered by `e2e/plain-gtm.e2e.test.ts` in CI. Findings go into issues in fixture terms. A regression or a defect in a 0.17.0 feature is fixed in 0.17.0-rc.2 before R170F, as Decision 13 of `docs/plan-0.16.0.md` says.
 
@@ -313,12 +313,12 @@ R170C1-5 is required after publication. It cannot run before the merge, because 
 | R170F-2 | behaviour | The README `In 0.17.0` line, and the `## 0.17.0` section with its `Field test of 0.17.0-rc.1` block, name what 0.17.0 ships and what FT170 found, and name each cut build as not shipped. | Read of `README.md` and `CHANGELOG.md` |
 | R170F-3 | regression | Each `tldts` version is the newest one at least two weeks old, or the PR says none was due. | Read the lockfile and the npm publish dates of `tldts` |
 | R170F-4 | regression | `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm docs:test` pass on the release-prep branch. | Those commands |
-| R170F-5 | behaviour | After merge and publish, `tagreeve@latest` serves 0.17.0, and the tag `v0.17.0` points to a release build commit whose parent is the commit the release workflow tested (its tag job's `SHA`), and the release-prep merge is an ancestor of that commit. | `node scripts/check-npm-dist-tag.ts 0.17.0`; `git rev-parse v0.17.0^` against the tag job's `SHA`; `git merge-base --is-ancestor` of the release-prep merge and that SHA; `tagreeve --version` from a disposable install of `tagreeve@latest` and from the Git-tag install in `AGENTS.md`, each in its own prefix |
+| R170F-5 | behaviour | After merge and publish, `tagreeve@latest` serves 0.17.0, and the tag `v0.17.0` points to a release build commit whose parent is the commit the release workflow tested (its tag job's `SHA`), and the release-prep merge is that commit or its ancestor. | `node scripts/check-npm-dist-tag.ts 0.17.0`; `git rev-parse v0.17.0^` against the tag job's `SHA`; `git merge-base --is-ancestor` of the release-prep merge and that SHA; `tagreeve --version` from a disposable install of `tagreeve@latest` and from the Git-tag install in `AGENTS.md`, each in its own prefix |
 | R170F-6 | regression | The `node-forge@1.5.0` exclude is gone from `pnpm-workspace.yaml` on or after 2027-01-10, or the PR says it was not due. | Read `pnpm-workspace.yaml` and the npm publish date of `node-forge` 1.5.0 |
 
 R170F-5 is required after publication. It cannot run before the merge, because CI publishes only after it, so it is not a check on this PR. Until it passes, 0.17.0 is not verified as released.
 
-**Steps after merge, run by the crew:** `node scripts/check-npm-dist-tag.ts 0.17.0`; then confirm the tag `v0.17.0` points to a release build commit whose parent is the commit the release workflow tested (its tag job's `SHA`), and the release-prep merge is an ancestor of that commit; then install `tagreeve@latest` into a disposable prefix and check that `tagreeve --version` prints 0.17.0; then the Git-tag install in `AGENTS.md`, into its own disposable prefix, checking the same. These run after CI publishes, so they are not part of this PR's checks.
+**Steps after merge, run by the crew:** `node scripts/check-npm-dist-tag.ts 0.17.0`; then confirm the tag `v0.17.0` points to a release build commit whose parent is the commit the release workflow tested (its tag job's `SHA`), and the release-prep merge is that commit or its ancestor; then install `tagreeve@latest` into a disposable prefix and check that `tagreeve --version` prints 0.17.0; then the Git-tag install in `AGENTS.md`, into its own disposable prefix, checking the same. These run after CI publishes, so they are not part of this PR's checks.
 
 **Merge.** Gated: the maintainer merges it, and CI publishes under `latest`.
 
@@ -344,10 +344,10 @@ flowchart LR
   P170[P170 plan PR] --> C160
   P170 --> D160
   P170 --> I170
-  DOC[Identity docs fix] --> I170
+  DOC[Identity docs fix merged] --> I170
   C160 --> G160
-  C160 --> V160
-  C160 --> L160
+  C160 -.->|approved code, before merge| V160
+  C160 -.->|approved code, before merge| L160
   C160 --> O160
   G160 --> O160
   C160 --> R170C1
