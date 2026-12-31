@@ -1,0 +1,7 @@
+start: /tag-scripts?s={statuses}&own={own}&p={file}&q={query}
+vars: { statuses: '404,404,200', own: '0', file: lib.js, query: '' }
+steps:
+  - wait: 2s
+expect:
+  must: []
+options: { seed: 1, serverHosts: [tags.localhost] }

@@ -132,6 +132,7 @@ const pages: Record<string, string> = {
   '/plain/checkout': 'plain/checkout.html',
   '/plain/thank-you': 'plain/thank-you.html',
   '/vendor-blocked': 'vendor-blocked.html',
+  '/tag-scripts': 'tag-scripts.html',
   '/datalayer-frame-gain': 'datalayer-frame-gain.html',
   '/vendor-blocked-hit': 'vendor-blocked-hit.html',
   '/loader-prefix': 'loader-prefix.html',
@@ -347,6 +348,13 @@ function thirdPartyHandler(tagReportLog: string[], received: string[], shopUrl: 
       for await (const chunk of req) chunks.push(chunk as Buffer);
       tagReportLog.push(Buffer.concat(chunks).toString('utf8'));
       res.writeHead(204, { 'cache-control': 'no-store' }).end();
+      return;
+    }
+    const tagScript = /^\/pwtag\/([1-5]\d\d)\//.exec(new URL(req.url ?? '/', 'http://127.0.0.1').pathname);
+    if (tagScript) {
+      const status = Number(tagScript[1]);
+      res.writeHead(status, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(status < 400 ? '/* fixture tag script */' : 'error');
       return;
     }
     if (/^\/extensions\/[0-9a-f-]+\/test-app-426-[0-9a-f]{64}\/assets\/loader\.js$/.test(new URL(req.url ?? '/', 'http://127.0.0.1').pathname)) {

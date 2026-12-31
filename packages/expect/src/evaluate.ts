@@ -41,6 +41,7 @@ import { earlyIdentityPush } from './early-identity-push.ts';
 import { doubleSend } from './double-send.ts';
 import { idHandover } from './id-handover.ts';
 import { clickIdHandover } from './click-id-handover.ts';
+import { tagScriptFailed } from './tag-script-failed.ts';
 import { serverContainerForward, serverContainerRejected, serverContainerSilent, serverHostRequestCount, type ServerContainerForward, type ServerContainerRejected, type ServerContainerSilent } from './server-container-rejected.ts';
 import { hostMatches, isFirstPartyHost } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
@@ -1226,7 +1227,7 @@ function countByHost(flags: readonly Flag[], ctx: Context): string {
 }
 
 /** Built-in checks whose default is not `fail`. */
-const DEFAULT_SEVERITY: Partial<Record<BuiltinName, Severity>> = { earlyIdentifiers: 'warn', consentModeSetup: 'warn', consentModeOrder: 'warn', consentStateMismatch: 'warn', earlyIdentityPush: 'warn', idHandover: 'warn', doubleSend: 'warn', clickIdHandover: 'warn', serverContainerRejected: 'warn', serverContainerSilent: 'warn', serverContainerForward: 'warn' };
+const DEFAULT_SEVERITY: Partial<Record<BuiltinName, Severity>> = { earlyIdentifiers: 'warn', consentModeSetup: 'warn', consentModeOrder: 'warn', consentStateMismatch: 'warn', earlyIdentityPush: 'warn', idHandover: 'warn', doubleSend: 'warn', clickIdHandover: 'warn', serverContainerRejected: 'warn', serverContainerSilent: 'warn', serverContainerForward: 'warn', tagScriptFailed: 'warn' };
 
 function builtInChecks(
   records: readonly Input[],
@@ -1418,6 +1419,8 @@ function builtInChecks(
   }
   if (silent) add('serverContainerSilent', silent.pass, silent.evidence, silent.message);
   if (forward) add('serverContainerForward', forward.pass, forward.evidence, forward.message);
+  const tagScripts = tagScriptFailed([...ctx.requests.values()], ctx.responses, scenario.options.serverHosts ?? []);
+  if (tagScripts) add('tagScriptFailed', tagScripts.pass, tagScripts.evidence, tagScripts.message);
 }
 
 const DENIABLE = ['analytics', 'ads', 'adUserData'] as const;
