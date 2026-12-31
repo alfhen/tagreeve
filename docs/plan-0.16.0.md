@@ -327,6 +327,10 @@ Decisions 8 to 15 are the recommendations the captain asked to be taken on the 0
 | R160C1-4 | regression | `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm docs:test` pass on the release-prep branch. | Those commands |
 | R160C1-5 | behaviour | After merge, `tagreeve@next` serves 0.16.0-rc.1 and the tag `v0.16.0-rc.1` holds this commit. | `node scripts/check-npm-dist-tag.ts 0.16.0-rc.1`, and the Git-tag install in `AGENTS.md` |
 
+R160C1-5 is a supplementary after-merge check, not a gate on this PR. It cannot run before the merge, because CI publishes only after it.
+
+**Steps after merge, run by the crew:** `node scripts/check-npm-dist-tag.ts 0.16.0-rc.1`, then the Git-tag install in `AGENTS.md`. These run after CI publishes, so they are not part of this PR's checks.
+
 ## FT160 Field test of 0.16.0-rc.1
 
 **FT160 Field test of 0.16.0-rc.1.** Starts when the tag `v0.16.0-rc.1` holds R160C1 and `node scripts/check-npm-dist-tag.ts 0.16.0-rc.1` exits 0. Read-only; ships nothing.
