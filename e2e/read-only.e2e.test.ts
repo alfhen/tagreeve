@@ -68,24 +68,18 @@ describe('a write to a host, with and without --read-only', () => {
   }, 120_000);
 
   // O160-2
-  test('a GA4 hit, platform telemetry and a readOnlyAllow fetch pass, and the hits equal a run without read-only', async () => {
-    // Telemetry is only sent in the read-only run: without the flag it would leave for its real host.
+  test('a GA4 hit and a readOnlyAllow fetch pass, and the hits equal a run without read-only', async () => {
+    // Platform telemetry is judged in 'platform telemetry in a read-only run', behind a loopback proxy, so this CLI run never contacts the vendor.
     const base = '  - click: "#send-ga4"\n  - click: "#send-allowed"\n';
     const allow = '  readOnlyAllow:\n    - /read-only/allowed\n';
     const off = await run(await scenarioFile('ro-pass-off', '/read-only/form', `${base}  - wait: 1s`, allow));
     expect(off.code, off.stderr).toBeLessThan(2);
     site.receivedWrites.length = 0;
-    const on = await run(await scenarioFile('ro-pass-on', '/read-only/form', `${base}  - click: "#send-telemetry"\n  - wait: 1s`, allow), ['--read-only']);
+    const on = await run(await scenarioFile('ro-pass-on', '/read-only/form', `${base}  - wait: 1s`, allow), ['--read-only']);
     expect(on.code, on.stderr).toBeLessThan(2);
     expect(site.receivedWrites).toEqual(['shop POST /read-only/allowed']);
     expect(blockedFlags(on.records!)).toEqual([]);
     expect(on.records!.run.readOnly).toBe(true);
-    const telemetry = on.records!.requests.filter((r) => r.url.includes('monorail-edge.shopifysvc.com'));
-    expect(telemetry.map((r) => r.outcome)).toEqual(['stubbed']);
-    // The browser got an answer: a request that failed or was blocked would reject the page's fetch.
-    expect(on.records!.dataLayerEvents.filter((e) => e.event === 'telemetry_result').map((e) => e.args)).toEqual([[{ event: 'telemetry_result', result: 'resolved' }]]);
-    expect(on.records!.responses.filter((r) => r.requestId === telemetry[0]!.id).map((r) => r.status)).not.toEqual([]);
-    expect(on.records!.responses.filter((r) => r.requestId === telemetry[0]!.id).every((r) => r.status === 204)).toBe(true);
     const ONLY_THIS_RUN = ['id', 'requestId', 'runId', 'stepId', 't'];
     const contents = (r: RunRecords) => r.hits.map((h) => Object.fromEntries(Object.entries(h).filter(([key]) => !ONLY_THIS_RUN.includes(key))));
     expect(contents(on.records!)).toEqual(contents(off.records!));
@@ -121,7 +115,7 @@ describe('a write to a host, with and without --read-only', () => {
     expect(site.receivedWrites).toEqual([]);
   }, 120_000);
 
-  test('a same-origin write from a page with a no-referrer policy still passes a listed path', async () => {
+  test('a same-origin write from a page with a no-referrer policy passes a listed path (the browser still sends its Origin, so this is not the null-Origin branch)', async () => {
     const file = await scenarioFile('ro-allow-no-referrer', '/read-only/no-referrer', '  - click: "#send"\n  - wait: 1s', '  readOnlyAllow:\n    - /read-only/allowed\n');
     const on = await run(file, ['--read-only']);
     expect(on.code, on.stderr).toBeLessThan(2);
@@ -133,6 +127,13 @@ describe('a write to a host, with and without --read-only', () => {
     const on = await run(file, ['--read-only']);
     expect(on.code, on.stderr).toBeLessThan(2);
     expect(site.receivedWrites).toEqual(['shop POST /read-only/hop-300']);
+  }, 120_000);
+
+  test('a 300 that follows a POST turned into a GET reaches the page as a 300, and its Location is not requested', async () => {
+    const file = await scenarioFile('ro-allow-302-300', '/read-only/allowed-307?status=302-300', '  - click: "#send"\n  - wait: 1s', '  readOnlyAllow:\n    - /read-only/hop-302\n');
+    const on = await run(file, ['--read-only']);
+    expect(on.code, on.stderr).toBeLessThan(2);
+    expect(site.receivedWrites).toEqual(['shop POST /read-only/hop-302']);
   }, 120_000);
 
   test('the cart request has no exception: addToCart is blocked until readOnlyAllow lists its path', async () => {
@@ -271,6 +272,20 @@ describe('a write the unload script answers in the page', () => {
         return { status: x.status, readyState: x.readyState, events };
       });
       expect(seen).toEqual({ status: 0, readyState: 1, events: [] });
+      const reentered = await page.evaluate(async () => {
+        const x = new XMLHttpRequest();
+        const events: string[] = [];
+        x.onload = () => events.push('load');
+        x.onloadend = () => events.push('loadend');
+        x.onreadystatechange = () => x.abort();
+        window.dispatchEvent(new Event('pagehide'));
+        x.open('POST', '/read-only/receive-xhr');
+        x.send('x');
+        window.dispatchEvent(new Event('pageshow'));
+        await new Promise((r) => setTimeout(r, 300));
+        return events;
+      });
+      expect(reentered).toEqual([]);
     } finally {
       await recorder.close();
     }

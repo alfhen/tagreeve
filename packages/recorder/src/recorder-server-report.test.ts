@@ -243,3 +243,39 @@ describe('a run without a server container', () => {
     expect(r.collectorReports[0]?.error).toContain('source');
   });
 });
+
+describe('a read-only write whose frame is lost while its headers are read', () => {
+  it('is aborted and recorded as a block, never handed to the browser', async () => {
+    const r = recorder({ networkMode: 'stub', readOnly: true, readOnlyAllow: ['/read-only/allowed'], site: 'http://shop.example.test' });
+    let frameUrl: string | null = 'http://shop.example.test/page';
+    const url = 'http://shop.example.test/read-only/allowed';
+    const request = {
+      url: () => url,
+      method: () => 'POST',
+      resourceType: () => 'fetch',
+      headers: () => ({}),
+      allHeaders: async () => {
+        frameUrl = null;
+        return { origin: 'http://shop.example.test' };
+      },
+      postData: () => 'x',
+      postDataBuffer: () => Buffer.from('x'),
+      frame: () => {
+        if (frameUrl === null) throw new Error('frame is gone');
+        return { url: () => frameUrl, parentFrame: () => null };
+      },
+      isNavigationRequest: () => false,
+      redirectedFrom: () => null,
+      redirectedTo: () => null,
+      serviceWorker: () => null,
+      failure: () => null,
+    };
+    const route = { request: () => request, fulfill: vi.fn(), abort: vi.fn(async () => undefined), continue: vi.fn(), fetch: vi.fn() };
+    await r.handleRoute(route);
+    expect(route.abort).toHaveBeenCalledTimes(1);
+    expect(route.continue).not.toHaveBeenCalled();
+    expect(route.fetch).not.toHaveBeenCalled();
+    expect(route.fulfill).not.toHaveBeenCalled();
+    expect((r as unknown as { takeReadOnlyFailure(): string | undefined }).takeReadOnlyFailure()).toContain('read-only mode blocked POST shop.example.test/read-only/allowed');
+  });
+});

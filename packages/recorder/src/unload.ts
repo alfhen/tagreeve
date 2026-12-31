@@ -40,12 +40,14 @@ const readOnlyPart = `
     const xhr = this;
     const token = (xhr.__tagreeveToken = {});
     const answer = { readyState: 4, status: 204, statusText: 'No Content', responseText: '', response: '', responseURL: new URL(String(write.url), location.href).href };
+    // Each step re-checks the token: a listener that reopens or aborts the object during an event ends the old send's events.
+    const live = () => xhr.__tagreeveToken === token;
     setTimeout(() => {
-      if (xhr.__tagreeveToken !== token) return;
+      if (!live()) return;
       for (const [name, value] of Object.entries(answer)) Object.defineProperty(xhr, name, { configurable: true, get: () => value });
       xhr.dispatchEvent(new Event('readystatechange'));
-      xhr.dispatchEvent(new ProgressEvent('load'));
-      xhr.dispatchEvent(new ProgressEvent('loadend'));
+      if (live()) xhr.dispatchEvent(new ProgressEvent('load'));
+      if (live()) xhr.dispatchEvent(new ProgressEvent('loadend'));
     }, 0);
     return undefined;
   };

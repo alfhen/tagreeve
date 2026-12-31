@@ -210,6 +210,15 @@ function shopHandler(config: string, thirdPartyUrl: string, received: string[]) 
       await drain(req);
       received.push(`shop ${req.method} ${path}`);
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{}');
+    } else if (req.method === 'POST' && path === '/read-only/hop-302') {
+      await drain(req);
+      received.push(`shop ${req.method} ${path}`);
+      res.writeHead(302, { location: '/read-only/get-300', 'cache-control': 'no-store' }).end();
+    } else if (req.method === 'GET' && path === '/read-only/get-300') {
+      res.writeHead(300, { location: '/read-only/landed', 'cache-control': 'no-store' }).end();
+    } else if (req.method === 'GET' && path === '/read-only/landed') {
+      received.push('shop GET /read-only/landed');
+      res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('landed');
     } else if (req.method !== 'GET' && path === MULTIPLE_PATH) {
       await drain(req);
       received.push(`shop ${req.method} ${path}`);

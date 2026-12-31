@@ -1099,9 +1099,7 @@ export class Recorder {
     for (let hops = 0; hops <= MAX_FOLLOWED_HOPS; hops++) {
       const location = response.headers().location;
       const status = response.status();
-      if (!location || status < 300 || status >= 400) break;
-      // Chromium follows only these statuses, so a write must not be re-sent after any other 3xx.
-      if (this.options.readOnly && ![301, 302, 303, 307, 308].includes(status)) break;
+      if (!location || !this.isRedirectStatus(status)) break;
       let next: URL | null = null;
       try {
         next = new URL(location, url);
@@ -1151,8 +1149,13 @@ export class Recorder {
     }
     // Chromium applies a handed-back redirect to the original request, so after a method change it must see a
     // 303, or a 307, 308 (any method) or 301/302 (non-POST) re-sends the original method and body to the next host.
-    const isRedirect = response.status() >= 300 && response.status() < 400;
+    const isRedirect = this.isRedirectStatus(response.status());
     await route.fulfill(method !== first.method && isRedirect ? { response, status: 303 } : { response });
+  }
+
+  /** Read-only runs treat only the statuses Chromium follows as redirects, so a 300 or 304 is never followed or turned into a 303. */
+  private isRedirectStatus(status: number): boolean {
+    return this.options.readOnly ? [301, 302, 303, 307, 308].includes(status) : status >= 300 && status < 400;
   }
 
   private isSameOriginUrl(url: string): boolean {
