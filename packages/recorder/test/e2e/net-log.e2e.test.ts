@@ -32,9 +32,13 @@ test('the net log captures the unload hit of a sandboxed iframe on the fixture s
   const recorder = await launchRecorder({ networkMode: 'live', netLog: true, outDir, site: site.url });
   try {
     const page = await recorder.visit(`${site.url}/unload-beacons-bare`);
+    const pixel = page.frame({ url: /\/sandbox\/unload\/$/ });
+    expect(pixel).not.toBeNull();
     await page.click('#add-to-cart');
-    await recorder.wait(300);
-    await recorder.visit(`${site.url}/unload-beacons-bare?next`);
+    await pixel!.waitForFunction(() => (window as { dataLayer?: { event?: string }[] }).dataLayer?.some((e) => e.event === 'add_to_cart'));
+    // The same tab, not recorder.visit: the frame must unload at this navigation. A new tab would leave it until browser
+    // close, and the recorder labels a send `unload` only up to 1.5 s after the last navigation's response.
+    await page.goto(`${site.url}/unload-beacons-bare?next`, { waitUntil: 'load' });
     await recorder.wait(300);
   } catch (error) {
     await recorder.close().catch(() => undefined);
