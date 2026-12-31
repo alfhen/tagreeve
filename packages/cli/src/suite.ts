@@ -3,7 +3,7 @@ import { basename, extname, join } from 'node:path';
 import { readRun, ulid, type RunRecords } from '@tagreeve/core';
 import type { TrackerEntry } from '@tagreeve/decoders';
 import { diffRuns, mergeOptions, ownConsentState, parseScenario, CONSENT_STATES, ruleCount, ScenarioError, stateTable, withConsent, type StateTable, type ConsentState, type Scenario, type ScenarioOptions } from '@tagreeve/expect';
-import { GtmOverrideError, hasHandoff, hasPayment, normalizeHost, parseTestGtmOrigin, TEST_GTM_ORIGIN_ENV, type GtmOverrideInput, type TestPayment } from '@tagreeve/recorder';
+import { GtmOverrideError, hasHandoff, hasPayment, normalizeHost, parseTestGtmOrigin, Scrubber, TEST_GTM_ORIGIN_ENV, type GtmOverrideInput, type TestPayment } from '@tagreeve/recorder';
 import { UsageError, type Network, type SuiteArgs } from './args.ts';
 import { baselineFileName, BaselineError, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
 import { DEFAULT_BASELINES, DEFAULT_STORES, defaultScenarioDir, defaultStores, resolveAutoconsentRules, resolveTrackerList, formatDefaultsLine, type DefaultUsed } from './defaults.ts';
@@ -445,6 +445,8 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
   if (serverContainer === undefined) return 2;
   const overrides = await readOverrides(args, io);
   if (!overrides) return 2;
+  // A scenario is shared by every variant, so the error of a variant with no override can still quote another variant's auth.
+  const scrubbers = [...overrides.values()].map((o) => new Scrubber(o.gtmAuth));
   warnTestGtmOrigin(io);
   warnTestLoopbackHosted(io);
 
@@ -601,7 +603,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
             if (exitCode === 0) exitCode = 1;
           }
         }
-        const done: SuiteCell = { ...cell, status, exitCode, ...(skippedRules > 0 && { rulesSkipped: skippedRules }), ...(failed && { failed }), ...(status === 'error' && outcome.failure && { error: outcome.failure }), ...(outcome.path && { record: basename(outcome.path) }), ...(compared && { baseline: compared }) };
+        const done: SuiteCell = { ...cell, status, exitCode, ...(skippedRules > 0 && { rulesSkipped: skippedRules }), ...(failed && { failed }), ...(status === 'error' && outcome.failure && { error: scrubbers.reduce((f, scrubber) => scrubber.deep(f), outcome.failure) }), ...(outcome.path && { record: basename(outcome.path) }), ...(compared && { baseline: compared }) };
         if (expected && status === 'error') notCompared.add(done);
         const vendors = blockedVendorsOf(outcome.summary?.flags ?? []);
         if (vendors.size > 0) blockedVendors.set(done, vendors);

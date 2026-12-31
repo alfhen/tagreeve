@@ -607,6 +607,11 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     () => warnNetwork(args, parsed, io),
   );
   if (outcome.serverContainerWarning) io.stderr(`Warning: ${outcome.serverContainerWarning}\n`);
+  if (!outcome.summary && args.json && outcome.failure) {
+    const failure = { error: outcome.failure, ...(outcome.path && { record: outcome.path }) };
+    // Scrub the values, not the printed text, so a hit changes no quote and the output stays JSON.
+    io.stdout(`${JSON.stringify(gtmOverride ? new Scrubber(gtmOverride.gtmAuth).deep(failure) : failure, null, 2)}\n`);
+  }
   if (args.identityOut !== undefined && outcome.path) {
     try {
       await writeIdentityOut(args.identityOut, buildIdentityOut(await readRun(outcome.path)));
@@ -617,14 +622,7 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
       return 2;
     }
   }
-  if (!outcome.summary) {
-    if (args.json && outcome.failure) {
-      const failure = { error: outcome.failure, ...(outcome.path && { record: outcome.path }) };
-      // Scrub the values, not the printed text, so a hit changes no quote and the output stays JSON.
-      io.stdout(`${JSON.stringify(gtmOverride ? new Scrubber(gtmOverride.gtmAuth).deep(failure) : failure, null, 2)}\n`);
-    }
-    return outcome.code;
-  }
+  if (!outcome.summary) return outcome.code;
   const listed = [...(loaded?.defaultUsed ? [loaded.defaultUsed] : []), ...defaults];
   if (listed.length) outcome.summary.defaults = listed;
   let code: 0 | 1 = outcome.code === 1 ? 1 : 0;

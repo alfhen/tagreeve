@@ -379,6 +379,18 @@ test('J160: an error cell carries the failure in suite.json and --json, and the 
   expect(text.out()).toMatch(/c\s+ERROR \(exit 2\)\n/);
 });
 
+test('J160: a cell error is scrubbed of the GTM auth of every variant, including a variant with no override', async () => {
+  const leaking: RunOutcome = { code: 1, error: 'x', failure: { reason: 'hitWaitTimeout', step: 'wait-1', wait: { vendor: ['ga4'], host: [`${FAKE_AUTH}.example`], timeoutMs: 1000 } } };
+  const { dir, out } = await workDir({ 'a.yml': VALID });
+  const variants = [{ name: 'published' }, { name: 'ws', file: await override(dir) }];
+  const c = capture();
+  await suiteCommand(args(dir, out, { variants, json: true }), c.io, recorder(() => leaking));
+  const manifest = JSON.parse(c.out()) as SuiteManifest;
+  expect(manifest.cells).toHaveLength(2);
+  const onDisk = await readFile(join(out, manifest.id, 'suite.json'), 'utf8');
+  for (const text of [c.out(), onDisk]) expect(text).not.toContain(FAKE_AUTH);
+});
+
 const DECLARED = 'start: /\nvars:\n  product: tee\n  size: m\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n';
 const PAYMENT = 'start: /\nsteps:\n  - payment: { provider: fixture, card: "4242424242424242" }\nexpect:\n  must: []\n  mustNot: []\n';
 

@@ -554,6 +554,19 @@ test('J160: the GTM auth in a hit wait list is redacted from the JSON error and 
   }
 });
 
+test('J160: a failed identity file write still leaves the JSON error on stdout', async () => {
+  const dir = await tempDir('pw-run-');
+  try {
+    failStart.hitWait = { vendor: ['ga4'], event: ['purchase'], timeoutMs: 1000 };
+    const r = await warnRun('start: /\n', WAIT, { json: true, identityOut: join(dir, 'identity.json') });
+    expect(r.err).toContain('Cannot write the identity file');
+    expect(r.code).toBe(2);
+    expect(JSON.parse(r.out).error.reason).toBe('hitWaitTimeout');
+  } finally {
+    failStart.hitWait = undefined;
+  }
+});
+
 test('J160: a usage error before the run prints nothing on stdout with --json', async () => {
   const r = await warnRun('start: "{path}"\nvars:\n  path: /c/{nope}\n', WAIT, { json: true });
   expect(r.code).toBe(2);
