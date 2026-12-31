@@ -264,3 +264,45 @@ test('suite: a config given with --config is not listed as a default', async () 
   expect(await suiteCommand({ ...suiteArgs, json: true, config: 'other.yml' }, io, stubRun())).toBe(0);
   expect(json().defaults ?? []).not.toContainEqual(expect.objectContaining({ setting: 'config' }));
 });
+
+// O160-5: read-only is refused with server or live mode, a payment step, a handoff step and --allow-test-payment.
+const HANDOFF = 'start: /\nsteps:\n  - handoff: log in\nexpect:\n  must: []\n  mustNot: []\n';
+
+test('run --read-only: a payment step, a handoff step and --allow-test-payment exit 2 before the run starts', async () => {
+  await writeFile(join(root, 'tagreeve/config.yml'), CONFIG);
+  for (const [scenario, extra, message] of [
+    [PAYMENT, {}, 'cannot play a payment step'],
+    [HANDOFF, {}, 'cannot play a handoff step'],
+    [PLAIN, { allowTestPayment: '127.0.0.1' }, '--read-only cannot be used with --allow-test-payment'],
+    [PLAIN, { network: 'live' }, '--read-only needs network mode "stub", not "live"'],
+    [PLAIN, { network: 'server' }, '--read-only needs network mode "stub", not "server"'],
+    ['start: /\noptions:\n  network: server\n', {}, '--read-only needs network mode "stub", not "server"'],
+  ] as const) {
+    await writeFile(join(root, 's.yml'), scenario);
+    const err = capture();
+    expect(await runCommand({ ...runArgs, readOnly: true, ...extra }, err.io)).toBe(2);
+    expect(err.text()).toContain(message);
+  }
+});
+
+test('the project config refuses readOnlyAllow and says to set it in a scenario', async () => {
+  await writeFile(join(root, 'tagreeve/config.yml'), CONFIG + 'options:\n  readOnlyAllow: ["forms.example.com"]\n');
+  await writeFile(join(root, 's.yml'), PLAIN);
+  const err = capture();
+  expect(await runCommand(runArgs, err.io)).toBe(2);
+  expect(err.text()).toContain('readOnlyAllow: not allowed in the project config. Set it in a scenario.');
+});
+
+test('suite: a store with readOnly: true refuses --allow-test-payment, and --read-only passes readOnly to every cell', async () => {
+  await writeFile(join(root, 'tagreeve/config.yml'), CONFIG);
+  await mkdir(join(root, 'tagreeve/scenarios'));
+  await writeFile(join(root, 'tagreeve/scenarios/a.yml'), PLAIN);
+  await writeFile(join(root, 'stores.json'), JSON.stringify({ storesSchemaVersion: 1, stores: [{ name: 'a', site: 'http://127.0.0.1:9', readOnly: true }] }));
+  const stores = join(root, 'stores.json');
+  expect(await usageMessage(suiteCommand({ ...suiteArgs, stores, allowTestPayment: '127.0.0.1' }, capture().io, { run: stubRun().run }))).toContain('--read-only');
+
+  const { specs, run } = stubRun();
+  expect(await suiteCommand({ ...suiteArgs, readOnly: true }, capture().io, { run })).toBe(0);
+  expect(specs.map((s) => s.readOnly)).toEqual([true]);
+  expect(await usageMessage(suiteCommand({ ...suiteArgs, readOnly: true, network: 'live' }, capture().io, { run: stubRun().run }))).toContain('--read-only needs network mode "stub", not "live"');
+});

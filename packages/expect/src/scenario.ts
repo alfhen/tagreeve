@@ -197,6 +197,8 @@ export interface ScenarioOptions {
   firstPartyHosts?: string[];
   /** Hosts or `*.domain` wildcards whose `identifierRoute` routes are counted as allowed and not judged. */
   identifierRouteAllow?: string[];
+  /** Path globs on the `--site` origin whose same-origin fetch or XHR writes a read-only run lets through, such as `/cart/add.js`. Scenario only: the project config refuses it. */
+  readOnlyAllow?: string[];
   /** Findings of one check that the project accepts for a host and path until a date. The config's list and the scenario's list are joined. */
   exceptions?: ScenarioException[];
   /** `false` makes requests to known platform hosts `unknownDestination` again. Default: true. */
@@ -289,7 +291,7 @@ const NETWORKS = ['stub', 'server'];
 const CONSENT_ANSWERS = ['accept', 'reject', 'none', 'withdraw'];
 const STEP_KINDS = ['visit', 'click', 'fill', 'select', 'consent', 'wait', 'addToCart', 'evaluate', 'mutatePushes', 'checkpoint', 'handoff', 'payment'];
 const TOP_KEYS = ['start', 'vars', 'identity', 'steps', 'expect', 'options'];
-const OPTION_KEYS = ['network', 'seed', 'consentTimeout', 'graceWindow', 'optionalTimeout', 'allowUnknownDestination', 'firstPartyHosts', 'identifierRouteAllow', 'platformHosts', 'cartRequest', 'unloadGapIgnore', 'dataLayerNames', 'builtins', 'identifierFields', 'serverHosts', 'viewport', 'withdrawWith', 'withdrawWait', 'canaries', 'consentMode', 'exceptions'];
+const OPTION_KEYS = ['network', 'seed', 'consentTimeout', 'graceWindow', 'optionalTimeout', 'allowUnknownDestination', 'firstPartyHosts', 'identifierRouteAllow', 'platformHosts', 'cartRequest', 'unloadGapIgnore', 'dataLayerNames', 'builtins', 'identifierFields', 'serverHosts', 'viewport', 'withdrawWith', 'withdrawWait', 'canaries', 'consentMode', 'exceptions', 'readOnlyAllow'];
 export const MAX_DATALAYER_NAMES = 8;
 export const DATALAYER_NAME_PATTERN = /^[A-Za-z_$][\w$]{0,63}$/;
 export const NEVER_TRAPPED_NAMES: readonly string[] = ['location', 'Shopify', '__proto__', 'constructor', 'prototype'];
@@ -314,6 +316,14 @@ function isHostList(v: unknown): v is string[] {
 }
 
 export type Path = (string | number)[];
+
+export const MAX_READ_ONLY_ALLOW = 20;
+const READ_ONLY_ALLOW_PATH = /^\/[A-Za-z0-9._~\-/*%]{0,198}$/;
+
+/** A `readOnlyAllow` entry: a path that starts with `/` and may hold `*`. No host, no query. */
+export function isReadOnlyAllowEntry(v: unknown): v is string {
+  return typeof v === 'string' && READ_ONLY_ALLOW_PATH.test(v);
+}
 
 function isMap(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -506,6 +516,9 @@ export function parseOptions(raw: unknown, path: Path, fail: (path: Path, messag
       } else if (k === 'identifierRouteAllow') {
         if (isHostList(v)) options.identifierRouteAllow = v;
         else fail(p, `must be a list of hosts${HOST_HINT}`);
+      } else if (k === 'readOnlyAllow') {
+        if (Array.isArray(v) && v.length >= 1 && v.length <= MAX_READ_ONLY_ALLOW && v.every(isReadOnlyAllowEntry)) options.readOnlyAllow = v;
+        else fail(p, `must be a list of 1 to ${MAX_READ_ONLY_ALLOW} entries, each a path on the site's own origin such as /cart/add.js or /api/cart/*`);
       } else if (k === 'exceptions') {
         const list = parseExceptions(v, p, fail, source, runDate(today));
         if (list) options.exceptions = list;

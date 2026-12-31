@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Writes sent while the page unloads</title>
+</head>
+<body>
+<h1>Writes sent while the page unloads</h1>
+<p>When the page goes away it sends a beacon, a keepalive fetch, a plain fetch and a synchronous XHR to the third-party host, each to its own receiver path. Chromium cancels a plain fetch or XHR that a page starts while it is being destroyed, so the page also dispatches a <code>pagehide</code> event itself half a second after it loads: the page then stays alive and the writes complete. It also queues a <code>fetchLater</code> write on load. A page that embeds it in a sandboxed frame is <code>/read-only/unload-sandbox</code>.</p>
+<script>
+  var target = '__THIRD__/read-only/receive-';
+  addEventListener('pagehide', function () {
+    navigator.sendBeacon(target + 'beacon', 'x');
+    fetch(target + 'keepalive', { method: 'POST', body: 'x', keepalive: true, mode: 'no-cors' }).catch(function () {});
+    fetch(target + 'fetch', { method: 'POST', body: 'x', mode: 'no-cors' }).catch(function () {});
+    var x = new XMLHttpRequest();
+    x.open('POST', target + 'xhr');
+    x.send('x');
+  });
+  setTimeout(function () { window.dispatchEvent(new Event('pagehide')); }, 500);
+  try {
+    if (window.fetchLater) fetchLater(target + 'later', { method: 'POST', body: 'x' });
+  } catch (e) {}
+</script>
+</body>
+</html>

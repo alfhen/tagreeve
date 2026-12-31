@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write from an allowed path that answers 307</title>
+</head>
+<body>
+<h1>Write from an allowed path that answers 307</h1>
+<p><code>#send</code> posts with <code>fetch</code> to <code>/read-only/hop</code> on the shop. That path answers 307, and Chromium re-sends the post to the receiver on the third-party host without routing the second request.</p>
+<button id="send" type="button">Send</button>
+<script>
+  document.getElementById('send').onclick = function () {
+    fetch('/read-only/hop', { method: 'POST', body: '{}' }).catch(function () {});
+  };
+</script>
+</body>
+</html>

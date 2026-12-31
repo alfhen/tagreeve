@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write from a sandboxed srcdoc frame</title>
+</head>
+<body>
+<h1>Write from a sandboxed srcdoc frame</h1>
+<p>A sandboxed <code>srcdoc</code> iframe posts to the receiver on the third-party host as its own script starts, while the frame is still loading. With Chromium's default setting that frame sits in its own process and the request is never routed. A read-only launch turns off <code>IsolateSandboxedIframes</code>, so the route handler sees it.</p>
+<iframe id="early" sandbox="allow-scripts" style="width:0;height:0;border:0" srcdoc="<script>
+  fetch('__THIRD__/read-only/receive', { method: 'POST', mode: 'no-cors', body: '{}' }).catch(function () {});
+</script>"></iframe>
+</body>
+</html>

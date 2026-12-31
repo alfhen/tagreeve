@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write with a value in its query and body</title>
+</head>
+<body>
+<h1>Write with a value in its query and body</h1>
+<p><code>#send</code> posts a fake email address in the query and in the body to the receiver on the shop. A read-only run blocks it and keeps neither value.</p>
+<button id="send" type="button">Send</button>
+<script>
+  document.getElementById('send').onclick = function () {
+    fetch('/read-only/receive?email=fake.person@example.test', { method: 'POST', body: JSON.stringify({ email: 'fake.person@example.test' }) });
+  };
+</script>
+</body>
+</html>

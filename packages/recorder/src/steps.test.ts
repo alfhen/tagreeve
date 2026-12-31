@@ -172,6 +172,7 @@ test('a StepError from a run with a GTM override does not repeat the gtmAuth', a
   const recorder = {
     site: 'http://localhost',
     setIdentity: () => undefined,
+    takeReadOnlyFailure: () => undefined,
     beginStep: () => ({}),
     endStep: () => undefined,
     close: () => Promise.resolve({ path: 'unused', records: {} }),
@@ -212,6 +213,7 @@ test('a value typed into a password field by any selector is not kept in the run
   const recorder = {
     site: 'http://localhost',
     setIdentity: (i: unknown) => saved.push(structuredClone(i)),
+    takeReadOnlyFailure: () => undefined,
     beginStep: () => ({}),
     endStep: () => undefined,
     checkpoint: () => Promise.resolve(),
@@ -240,6 +242,7 @@ test('a password value is never saved in the identity when the run fails at or b
     const recorder = {
       site: `https://${host}`,
       setIdentity: (i: unknown) => saved.push(structuredClone(i)),
+      takeReadOnlyFailure: () => undefined,
       beginStep: () => ({}),
       endStep: () => undefined,
       checkpoint: () => Promise.resolve(),
@@ -271,6 +274,7 @@ describe('optional fill on a fake page', () => {
     const recorder = {
       site: 'http://localhost',
       setIdentity: () => undefined,
+      takeReadOnlyFailure: () => undefined,
       beginStep: () => record,
       endStep: () => undefined,
       checkpoint: () => Promise.resolve(),
@@ -322,6 +326,7 @@ describe('select and locator steps on a fake page', () => {
     const recorder = {
       site: 'https://shop.example.com',
       setIdentity: (i: { extra?: string[] }) => saved.push(structuredClone(i)),
+      takeReadOnlyFailure: () => undefined,
       beginStep: () => ({}),
       endStep: () => undefined,
       checkpoint: () => Promise.resolve(),
@@ -365,6 +370,7 @@ describe('select and locator steps on a fake page', () => {
     };
     const yaml = "start: /\nsteps:\n  - click: { any: ['#one', 'text=Two'] }\n  - click: { role: radio, name: One }\n";
     await play(page, yaml, {
+      takeReadOnlyFailure: () => undefined,
       beginStep: () => {
         const record = {};
         records.push(record);
@@ -579,6 +585,7 @@ describe('a server container that did not run', () => {
       site: 'http://localhost',
       containerFailure,
       setIdentity: () => undefined,
+      takeReadOnlyFailure: () => undefined,
       beginStep: () => ({}),
       endStep: () => undefined,
       checkpoint: () => Promise.resolve(),
@@ -627,6 +634,7 @@ describe('mutatePushes', () => {
     containerFailure: undefined,
     setIdentity: () => undefined,
     beginStep: () => ({}),
+    takeReadOnlyFailure: () => undefined,
     endStep: () => undefined,
     checkpoint: () => Promise.resolve(),
     addPushMutation: (rule: unknown) => {
@@ -744,6 +752,7 @@ describe('the addToCart failure message', () => {
     const recorder = {
       site: SHOP,
       setIdentity: () => undefined,
+      takeReadOnlyFailure: () => undefined,
       beginStep: () => ({}),
       endStep: () => undefined,
       checkpoint: () => Promise.resolve(),
@@ -857,6 +866,7 @@ describe('wait: { hit }', () => {
     const recorder = {
       site: 'http://localhost',
       setIdentity: () => undefined,
+      takeReadOnlyFailure: () => undefined,
       beginStep: () => ({ startedAt: (started += 2000) }),
       endStep: () => undefined,
       checkpoint: () => Promise.resolve(),
@@ -882,6 +892,7 @@ describe('wait: { hit }', () => {
         starts.push(startedAt);
         return { startedAt };
       },
+      takeReadOnlyFailure: () => undefined,
       endStep: () => undefined,
       checkpoint: () => Promise.resolve(),
       context: { pages: () => [{ goto: () => Promise.resolve(), url: () => 'http://localhost/', locator: () => ({ first: () => ({ click: () => Promise.resolve() }) }) }] },
@@ -927,4 +938,33 @@ describe('wait: { hit }', () => {
     expect(error.message).toBe('step "wait-1": page did not reach /never* within 200ms');
     expect(error.hitWaitTimeout).toBe(false);
   });
+});
+
+test('a write blocked while the browser closes fails the run on its last step and keeps the written run', async () => {
+  const written = { path: 'run.jsonl', records: {} };
+  let closed = false;
+  const recorder = {
+    site: 'http://localhost',
+    setIdentity: () => undefined,
+    takeReadOnlyFailure: () => (closed ? 'read-only mode blocked POST example.test/beacon' : undefined),
+    beginStep: () => ({}),
+    endStep: () => undefined,
+    checkpoint: () => Promise.resolve(),
+    wait: () => Promise.resolve(),
+    close: () => {
+      closed = true;
+      return Promise.resolve(written);
+    },
+    context: { pages: () => [{ goto: () => Promise.resolve(), url: () => 'http://localhost/' }] },
+  };
+  const error = await recordScenario({
+    networkMode: 'stub',
+    outDir: 'unused',
+    site: 'http://localhost',
+    parsed: parseScenario('start: /\nsteps:\n  - visit: /next\n'),
+    launch: (() => Promise.resolve(recorder)) as never,
+  }).then(() => new Error('no error'), (e: Error & { run?: unknown }) => e);
+  expect(error.name).toBe('StepError');
+  expect(error.message).toContain('read-only mode blocked POST example.test/beacon');
+  expect((error as { run?: unknown }).run).toBe(written);
 });

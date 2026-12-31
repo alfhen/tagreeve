@@ -825,3 +825,12 @@ test('mutatePushes messages keep the line and never print a key or path that rea
   expect(message).toContain('line 6: steps[0].mutatePushes.set.(other): is not a path');
   expect(message).toContain('line 7: steps[0].mutatePushes.(other): unknown key');
 });
+
+test('readOnlyAllow takes 1 to 20 path globs on the site origin', () => {
+  const s = parseScenario('start: /\noptions: { readOnlyAllow: ["/cart/add.js", "/api/cart/*"] }');
+  expect(s.options?.readOnlyAllow).toEqual(['/cart/add.js', '/api/cart/*']);
+  const many = Array.from({ length: 21 }, (_, i) => `"/p${i}"`).join(',');
+  for (const bad of ['[]', '"/cart"', '["forms.example.com/x"]', '["https://a.com/x"]', '["/x?y=1"]', '["/x#y"]', '["/cart", 3]', `[${many}]`]) {
+    expect(() => parseScenario(`start: /\noptions: { readOnlyAllow: ${bad} }`), bad).toThrow(/readOnlyAllow/);
+  }
+});

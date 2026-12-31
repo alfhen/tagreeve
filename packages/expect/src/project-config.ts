@@ -27,6 +27,8 @@ const CONFIG_KEYS = ['configSchemaVersion', 'site', 'out', 'options', 'regions']
 const CONFIG_OPTION_KEYS = ['allowUnknownDestination', 'builtins', 'firstPartyHosts', 'platformHosts', 'serverHosts', 'unloadGapIgnore', 'dataLayerNames', 'identifierFields', 'exceptions'];
 /** Refused at the top level and in `options`: each widens what a run may do or holds a secret. */
 const REFUSED_KEYS = ['network', 'serverContainer', 'serverContainerConfig', 'allowTestPayment', 'gtmOverride'];
+/** Refused in `options`: a read-only run's allow list names the writes that may leave the machine, so a shared file cannot widen it. */
+const SCENARIO_ONLY_KEYS = ['readOnlyAllow'];
 
 const CONTROL_BYTE = /[\u0000-\u001f\u007f]/;
 
@@ -105,6 +107,7 @@ export function parseProjectConfig(text: string, file: string, settings: { today
     for (const key of Object.keys(map)) {
       const where = [...parent, key].join('.');
       if (REFUSED_KEYS.includes(key)) report(keyLine(parent, key), where, 'not allowed in the project config. Pass it on the command line.');
+      else if (SCENARIO_ONLY_KEYS.includes(key)) report(keyLine(parent, key), where, 'not allowed in the project config. Set it in a scenario.');
       else if (!allowed.includes(key)) report(keyLine(parent, key), where, `unknown key, expected one of ${allowed.join(', ')}`);
     }
   };

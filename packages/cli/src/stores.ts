@@ -4,7 +4,7 @@ import { dirname, resolve } from 'node:path';
 
 export const STORE_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 const MAX_STORES = 50;
-const STORE_KEYS = ['name', 'site', 'vars', 'country', 'autoconsentRules'];
+const STORE_KEYS = ['name', 'site', 'vars', 'country', 'autoconsentRules', 'readOnly'];
 
 export interface Store {
   name: string;
@@ -13,6 +13,8 @@ export interface Store {
   country?: string;
   /** Resolved against the stores file. */
   autoconsentRules?: string;
+  /** Every cell of this store runs read-only, as with `--read-only`. */
+  readOnly?: true;
 }
 
 export class StoresError extends Error {
@@ -51,7 +53,7 @@ export async function readStores(path: string): Promise<Store[]> {
     };
     if (!isMap(entry)) return fail('must be an object');
     for (const key of Object.keys(entry)) if (!STORE_KEYS.includes(key)) fail('has an unknown field');
-    const { name, site, vars, country, autoconsentRules } = entry;
+    const { name, site, vars, country, autoconsentRules, readOnly } = entry;
     if (typeof name !== 'string' || !STORE_NAME.test(name)) return fail(`needs a name that matches ${STORE_NAME.source}`);
     if (names.has(name)) return fail('has a name that another store has');
     names.add(name);
@@ -72,12 +74,14 @@ export async function readStores(path: string): Promise<Store[]> {
     }
     if (country !== undefined && (typeof country !== 'string' || !country.trim())) return fail('has a country that is not a non-empty string');
     if (autoconsentRules !== undefined && (typeof autoconsentRules !== 'string' || !autoconsentRules)) return fail('has autoconsentRules that are not a path');
+    if (readOnly !== undefined && readOnly !== true) return fail('has a readOnly that is not true. Leave it out to run the store as usual');
     return {
       name,
       site,
       vars: storeVars,
       ...(country !== undefined && { country: country as string }),
       ...(autoconsentRules !== undefined && { autoconsentRules: resolve(dirname(path), autoconsentRules as string) }),
+      ...(readOnly === true && { readOnly: true as const }),
     };
   });
   for (const [index, store] of stores.entries()) {

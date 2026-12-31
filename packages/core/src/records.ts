@@ -171,6 +171,8 @@ export interface Run {
   serverContainer?: ServerContainerRecord;
   /** Set when the stand-in container of `TAGREEVE_TEST_SERVER_CONTAINER_CMD` ran in place of a real one. */
   testServerContainer?: true;
+  /** Set when the run was read-only: a write request that would leave the machine was blocked (`readOnlyBlocked` flag). */
+  readOnly?: true;
 }
 
 export interface Step {
@@ -453,6 +455,8 @@ export type FlagKind =
   | 'vendorHostBlocked'
   // A passed request to the site host has an encoded query payload that no decoder claims, in `stub` mode. One per masked path, masked name and payload kind. The detail holds no value.
   | 'undecodedPayload'
+  // A read-only run stopped a write request. One per method, host and masked path. The detail holds no body and no query.
+  | 'readOnlyBlocked'
   | (string & {});
 
 /** Where a planted value came from. Names only: a canary name, or `email` or `phone` for the identity. */

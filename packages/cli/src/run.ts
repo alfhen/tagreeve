@@ -36,6 +36,7 @@ import { NET_LOG_NEEDS_LIVE, UsageError, type Network, type RunArgs, type SuiteA
 import { ALLOW_TEST_PAYMENT_NEEDS_SITE, loadProjectConfig, ProjectConfigLoadError, siteMissingMessage, type LoadedConfig } from './project-config.ts';
 import { applyBaseline, buildSummary, exitCodeFor, formatSummary, maskCanaries, type Summary } from './summary.ts';
 import { acceptsDeclaration, checkTestPaymentGates, testPaymentHostsPath } from './test-payment-hosts.ts';
+import { READ_ONLY_COVERAGE, READ_ONLY_WITH_TEST_PAYMENT, readOnlyNetworkRefusal, readOnlyScenarioRefusal } from './read-only.ts';
 import { readVersion } from './version.ts';
 
 export interface Io {
@@ -113,6 +114,8 @@ export interface RunSpec {
   gtmOverride: GtmOverrideInput | undefined;
   /** Set once the allow flag and the allowlist file have passed. */
   testPayment?: TestPayment;
+  /** From `--read-only`, or a store's `readOnly: true` in `suite`. */
+  readOnly?: true;
   /** Set once `--server-container` has passed its checks. */
   serverContainer?: { configSource: ConfigSource; image: string };
   /** Set by `suite`: stored on the record, which is renamed to `<fileStem>.<variant>.jsonl` in `out`. */
@@ -169,11 +172,15 @@ export function refuseSiteHostEntry(args: Pick<RunArgs | SuiteArgs, 'serverConta
 }
 
 /** Applies the network rules shared by `run` and `suite`. Returns undefined after writing the reason to stderr. */
-export function resolveNetwork(args: Pick<RunArgs, 'network' | 'netLog' | 'serverContainer'>, parsed: Scenario, io: Io, configPath?: string): Network | undefined {
+export function resolveNetwork(args: Pick<RunArgs, 'network' | 'netLog' | 'serverContainer'> & { readOnly?: boolean }, parsed: Scenario, io: Io, configPath?: string): Network | undefined {
   const where = configPath === undefined ? 'in the scenario' : `in the scenario or in ${configPath}`;
   const networkMode = args.network ?? parsed.options.network ?? 'stub';
   if (networkMode !== 'stub' && parsed.steps.some((s) => s.kind === 'mutatePushes')) {
     io.stderr(`A mutatePushes step needs network mode "stub", not "${networkMode}": the step is for the recorded run of a test, where known vendor hits are answered by the recorder.\n`);
+    return undefined;
+  }
+  if (args.readOnly && networkMode !== 'stub') {
+    io.stderr(`${readOnlyNetworkRefusal(networkMode)}\n`);
     return undefined;
   }
   const serverHosts = parsed.options.serverHosts ?? [];
@@ -359,6 +366,10 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
     return { code, error: scrubber ? scrubber.text(error) : error };
   };
 
+  if (spec.readOnly) {
+    const refusal = spec.testPayment ? READ_ONLY_WITH_TEST_PAYMENT : readOnlyScenarioRefusal(parsed);
+    if (refusal) return failed(`${refusal}\n`);
+  }
   let filledStart = parsed.start;
   const places: [string, string][] = [['start', parsed.start], ...parsed.steps.flatMap((s, i): [string, string][] => (s.kind === 'visit' ? [[`steps[${i}]`, s.value]] : []))];
   const undeclared: string[] = [];
@@ -410,6 +421,7 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
       warn: (text) => io.stderr(`Warning: ${text}\n`),
       trackerList: spec.trackers,
       ...(spec.testPayment && { testPayment: spec.testPayment }),
+      ...(spec.readOnly && { readOnly: true, ...(parsed.options.readOnlyAllow && { readOnlyAllow: parsed.options.readOnlyAllow }) }),
       ...(spec.serverContainer && { serverContainer: spec.serverContainer }),
       userAgentOverride: process.env.TAGREEVE_TEST_USER_AGENT || undefined,
     });
@@ -461,6 +473,10 @@ export async function loadConfigOrReport(flag: string | undefined, io: Io): Prom
 }
 
 export async function runCommand(args: RunArgs, io: Io): Promise<number> {
+  if (args.readOnly && args.allowTestPayment !== undefined) {
+    io.stderr(`${READ_ONLY_WITH_TEST_PAYMENT}\n`);
+    return 2;
+  }
   if (args.allowTestPayment !== undefined && args.site === undefined) {
     io.stderr(`${ALLOW_TEST_PAYMENT_NEEDS_SITE}\n`);
     return 2;
@@ -512,6 +528,12 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     return 2;
   }
   parsed.vars = { ...parsed.vars, ...args.vars };
+
+  const refusal = args.readOnly ? readOnlyScenarioRefusal(parsed) : undefined;
+  if (refusal) {
+    io.stderr(`${args.scenario}: ${refusal}\n`);
+    return 2;
+  }
 
   const network = resolveNetwork(args, parsed, io, loaded?.path);
   if (!network) return 2;
@@ -585,10 +607,14 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
       trackers,
       gtmOverride,
       ...(gates.testPayment && { testPayment: gates.testPayment }),
+      ...(args.readOnly && { readOnly: true as const }),
       ...(serverContainer && { serverContainer }),
     },
     io,
-    () => warnNetwork(args, parsed, io),
+    () => {
+      warnNetwork(args, parsed, io);
+      if (args.readOnly) io.stderr(`${READ_ONLY_COVERAGE}\n`);
+    },
   );
   if (outcome.serverContainerWarning) io.stderr(`Warning: ${outcome.serverContainerWarning}\n`);
   let identityFailure: string | undefined;

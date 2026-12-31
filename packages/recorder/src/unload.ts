@@ -12,6 +12,47 @@ export interface UnloadSendPayload {
   queuedAt: number;
 }
 
+/** The page-side answers of a read-only run. A write while the page hides or unloads never reaches the network: it is queued like a keepalive send and recorded as stubbed. */
+const readOnlyPart = `
+  const isWrite = (method) => !/^(GET|HEAD|OPTIONS)$/i.test(String(method || 'GET'));
+  const nativeOpen = XMLHttpRequest.prototype.open;
+  const nativeSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__tagreeveWrite = isWrite(method) ? { method: String(method).toUpperCase(), url } : null;
+    return nativeOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function (body) {
+    if (this.__tagreeveWrite && isLeaving()) {
+      enqueue(this.__tagreeveWrite.method, this.__tagreeveWrite.url, 'fetch', body, null);
+      return undefined;
+    }
+    return nativeSend.apply(this, arguments);
+  };
+  const writingFetch = window.fetch;
+  window.fetch = function (input, init) {
+    const method = (init && init.method) || (input instanceof Request ? input.method : 'GET');
+    if (!isWrite(method) || !isLeaving()) return writingFetch.apply(this, arguments);
+    const url = input instanceof Request ? input.url : input;
+    let contentType = null;
+    try { contentType = new Headers((init && init.headers) || (input instanceof Request ? input.headers : undefined)).get('content-type'); } catch {}
+    const body = init && init.body != null ? init.body : input instanceof Request ? requestBodies.get(input) ?? null : null;
+    enqueue(String(method).toUpperCase(), url, 'fetch', body, contentType);
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  // fetchLater sends when the page goes away or after its delay, with no hook to stop it: a write is queued as stubbed instead.
+  if (typeof window.fetchLater === 'function') {
+    const nativeLater = window.fetchLater;
+    window.fetchLater = function (input, init) {
+      const method = (init && init.method) || (input instanceof Request ? input.method : 'GET');
+      if (!isWrite(method)) return nativeLater.apply(this, arguments);
+      const url = input instanceof Request ? input.url : input;
+      const body = init && init.body != null ? init.body : null;
+      enqueue(String(method).toUpperCase(), url, 'fetch', body, null);
+      return { activated: false };
+    };
+  }
+`;
+
 /**
  * Stub and server mode (not live). Unload-time sends to serverHosts are answered here too, so they set no cookies. Chromium neither routes nor reports requests a page sends from pagehide or
  * visibilitychange, and binding calls made from those handlers are lost. While the page is hidden or
@@ -21,7 +62,8 @@ export interface UnloadSendPayload {
  * A frame without sessionStorage (a sandboxed one without allow-same-origin) cannot queue, so its sends are lost:
  * swallowed, and not recorded.
  */
-export const unloadInitScript = `(() => {
+export function unloadScript({ readOnly }: { readOnly: boolean }): string {
+  return `(() => {
   const binding = ${JSON.stringify(UNLOAD_BINDING)};
   const STORE = '__tagreeveUnloadQueue';
   let leaving = false;
@@ -112,5 +154,7 @@ export const unloadInitScript = `(() => {
     enqueue(method.toUpperCase(), url, 'fetch', body, contentType);
     return Promise.resolve(new Response(null, { status: 204 }));
   };
+  ${readOnly ? readOnlyPart : ''}
   window.${UNLOAD_FLUSH}();
 })();`;
+}

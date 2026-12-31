@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write behind a redirect from a cross-origin start</title>
+</head>
+<body>
+<h1>Write behind a redirect from a cross-origin start</h1>
+<p>The form posts to <code>/read-only/hop</code> on the third-party host. That path answers 307 and Chromium re-sends the post to the receiver on the shop.</p>
+<form method="post" action="__THIRD__/read-only/hop"><input type="hidden" name="note" value="fixture"><button id="send" type="submit">Send</button></form>
+</body>
+</html>

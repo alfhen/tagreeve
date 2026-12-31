@@ -35,6 +35,8 @@ export interface RunArgs {
   /** From `--region`: a preset name from the project config's `regions`. */
   region?: string;
   allowTestPayment?: string;
+  /** From `--read-only`: block every write request that would leave the machine. */
+  readOnly?: true;
   netLog: boolean;
   /** Where `run` writes the owner-only identity file. */
   identityOut?: string;
@@ -101,6 +103,8 @@ export interface SuiteArgs {
   withHandoff: boolean;
   withTestPayment: boolean;
   allowTestPayment?: string;
+  /** From `--read-only`: every cell is read-only. A store with `readOnly: true` is read-only without it. */
+  readOnly?: true;
   /** From `--pause`: the wait before each cell that runs, except the first. `text` is as typed. */
   pause?: { ms: number; text: string };
   viewport?: Viewport;
@@ -153,6 +157,7 @@ Options for suite:
   --with-test-payment        Also run scenarios with a payment step. Needs --allow-test-payment
   --pause <duration>         Wait this long before each cell that runs, except the first: <n>ms, <n>s or <n>m, up to 10m. For a store that rate-limits its cart
   --allow-test-payment <host> The host that may run test payments. It must equal the --site host and be in the test-payment-hosts.json allowlist
+  --read-only                Stub mode only. No write (a method other than GET, HEAD or OPTIONS) reaches the network: tracker collection gets the stub's answer, platform telemetry a local 204, and a fetch or XHR of the top frame to a path in options.readOnlyAllow is sent. Every other write is blocked, the cart request too. A store with readOnly: true is read-only without it. Not with --network server or live, --allow-test-payment, a payment step or a handoff step
   --config <file>            The project config, instead of tagreeve/config.yml
   --baseline [<folder>]      Compare each cell with its baseline file in the folder (default: tagreeve/baselines) and fail on drift. Bare, put it last: a word after it is the folder
   --network, --out, --label, --seed, --viewport, --var, --tracker-list, --autoconsent-rules, --server-container, --server-container-config, --json work as in run
@@ -168,6 +173,7 @@ Options for run:
   --viewport <W>x<H>         Browser viewport in CSS pixels, such as 390x844. Overrides options.viewport. The user agent stays desktop
   --region <name>            Run as a visitor from a region preset of the project config's regions: sets the browser's locale and time zone, never the IP address. A bare --baseline then reads tagreeve/baselines/region/<name>/<scenario>.json
   --allow-test-payment <host> Let a payment step type a provider's documented test card. The host must equal the --site host and be in the test-payment-hosts.json allowlist
+  --read-only                Stub mode only. No write (a method other than GET, HEAD or OPTIONS) reaches the network: tracker collection gets the stub's answer, platform telemetry a local 204, and a fetch or XHR of the top frame to a path in options.readOnlyAllow is sent. Every other write is blocked, the cart request too. Not with --network server or live, --allow-test-payment, a payment step or a handoff step
   --net-log                  Capture collection requests no browser hook reports (unload sends, early sandboxed srcdoc sends) from Chromium's net log (needs --network live)
   --autoconsent-rules <file> Extra autoconsent rules (repeatable). Default: tagreeve/autoconsent/*.json
   --gtm-override <file>      Serve a GTM workspace build (JSON with container, gtmAuth, gtmPreview, optional loader.replace or loader.match)
@@ -196,6 +202,7 @@ Options:
   --viewport <W>x<H>         Browser viewport in CSS pixels, such as 390x844. Overrides options.viewport. The user agent stays desktop
   --region <name>            Run as a visitor from a region preset of the project config's regions: sets the browser's locale and time zone, never the IP address. A bare --baseline then reads tagreeve/baselines/region/<name>/<scenario>.json
   --allow-test-payment <host> Let a payment step type a provider's documented test card. The host must equal the --site host and be in the test-payment-hosts.json allowlist
+  --read-only                Stub mode only. No write (a method other than GET, HEAD or OPTIONS) reaches the network: tracker collection gets the stub's answer, platform telemetry a local 204, and a fetch or XHR of the top frame to a path in options.readOnlyAllow is sent. Every other write is blocked, the cart request too. Not with --network server or live, --allow-test-payment, a payment step or a handoff step
   --net-log                  Capture collection requests no browser hook reports (unload sends, early sandboxed srcdoc sends) from Chromium's net log (needs --network live)
   --autoconsent-rules <file> Extra autoconsent rules (repeatable). Default: tagreeve/autoconsent/*.json
   --gtm-override <file>      Serve a GTM workspace build (JSON with container, gtmAuth, gtmPreview, optional loader.replace or loader.match)
@@ -365,6 +372,7 @@ const OPTIONS = {
   'with-handoff': { type: 'boolean' },
   'with-test-payment': { type: 'boolean' },
   'allow-test-payment': { type: 'string' },
+  'read-only': { type: 'boolean' },
   pause: { type: 'string' },
   var: { type: 'string', multiple: true },
   json: { type: 'boolean' },
@@ -565,6 +573,7 @@ function parseCommand(argv: string[]): Command {
       withHandoff: values['with-handoff'] ?? false,
       withTestPayment: values['with-test-payment'] ?? false,
       ...(values['allow-test-payment'] !== undefined && { allowTestPayment: values['allow-test-payment'] }),
+      ...(values['read-only'] && { readOnly: true as const }),
       ...(pause && { pause }),
       ...(viewport && { viewport }),
       autoconsentRules: values['autoconsent-rules'] ?? [],
@@ -593,6 +602,7 @@ function parseCommand(argv: string[]): Command {
     ...(viewport && { viewport }),
     ...(values.region !== undefined && { region: values.region }),
     ...(values['allow-test-payment'] !== undefined && { allowTestPayment: values['allow-test-payment'] }),
+    ...(values['read-only'] && { readOnly: true as const }),
     netLog: values['net-log'] ?? false,
     ...(values['identity-out'] !== undefined && { identityOut: values['identity-out'] }),
     autoconsentRules: values['autoconsent-rules'] ?? [],

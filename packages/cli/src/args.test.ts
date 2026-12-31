@@ -384,3 +384,10 @@ test('a --pause -1s after -- is left as positional words', () => {
 test('--pause is not an option of run', () => {
   expect(() => parseCli(['run', 's.yml', '--site', 'https://x.test', '--pause', '1s'])).toThrow('--pause is not an option of run');
 });
+
+test('run and suite take --read-only, and leave it out without the flag', () => {
+  expect(parseCli(['run', 's.yml', '--site', 'http://x.test', '--read-only'])).toMatchObject({ command: 'run', readOnly: true });
+  expect(parseCli(['run', 's.yml', '--site', 'http://x.test'])).not.toHaveProperty('readOnly');
+  expect(parseCli(['suite', 'dir', '--site', 'http://x.test', '--read-only'])).toMatchObject({ command: 'suite', readOnly: true });
+  expect(parseCli(['suite', 'dir', '--site', 'http://x.test'])).not.toHaveProperty('readOnly');
+});

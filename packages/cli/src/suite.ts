@@ -14,6 +14,7 @@ import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
 import { checkTestPaymentGates } from './test-payment-hosts.ts';
 import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunOutcome, type RunSpec } from './run.ts';
+import { READ_ONLY_COVERAGE, READ_ONLY_WITH_TEST_PAYMENT, readOnlyNetworkRefusal, readOnlyScenarioRefusal } from './read-only.ts';
 
 export type CellStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
@@ -436,6 +437,21 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
   }
   const serverHosts = [...new Set(scenarios.flatMap((s) => s.parsed.options.serverHosts ?? []))];
   const targets: { store: Store | undefined; site: string }[] = stores.length ? stores.map((store) => ({ store, site: store.site })) : [{ store: undefined, site: site! }];
+  // Before any payment check: the refusal must not print a host or open the allowlist.
+  const isReadOnly = (store: Store | undefined): boolean => args.readOnly === true || store?.readOnly === true;
+  if (targets.some((t) => isReadOnly(t.store))) {
+    if (args.allowTestPayment !== undefined) throw new UsageError(READ_ONLY_WITH_TEST_PAYMENT, 'suite');
+    for (const s of scenarios) {
+      const mode = args.network ?? s.parsed.options.network ?? 'stub';
+      if (mode !== 'stub') throw new UsageError(`${s.name}: ${readOnlyNetworkRefusal(mode)}`, 'suite');
+    }
+    const handoff = args.withHandoff ? scenarios.find((x) => x.handoff) : undefined;
+    if (handoff) {
+      const store = targets.find((t) => isReadOnly(t.store))?.store;
+      throw new UsageError(`${handoff.name}${store ? ` on ${store.name}` : ''}: ${readOnlyScenarioRefusal(handoff.parsed)}`, 'suite');
+    }
+  }
+
   for (const s of scenarios) {
     for (const target of targets) {
       if (refuseSiteHostEntry(args, s.parsed.options.serverHosts ?? [], target.site, io)) return 2;
@@ -536,6 +552,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
 
   let ranCells = 0;
   const warned = new Set<string>();
+  let readOnlyNoted = false;
   const ordered = [...scenarios.filter((s) => !s.handoff), ...scenarios.filter((s) => s.handoff)];
   for (const s of ordered) {
     const seed = args.seed ?? s.parsed.options.seed ?? Math.floor(Math.random() * 2 ** 31);
@@ -579,6 +596,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
             gtmOverride: overrides.get(variant),
             ...(serverContainer && { serverContainer }),
             ...(testPayments.has(key) && { testPayment: testPayments.get(key)! }),
+            ...(isReadOnly(store) && { readOnly: true as const }),
             variant: { name: variant, fileStem: store ? `${s.name}.${store.name}` : s.name },
           },
           io,
@@ -586,6 +604,10 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
             if (warned.has(s.name)) return;
             warned.add(s.name);
             warnNetwork({ network: args.network, serverContainer: args.serverContainer }, s.parsed, io);
+            if (isReadOnly(store) && !readOnlyNoted) {
+              readOnlyNoted = true;
+              io.stderr(`${READ_ONLY_COVERAGE}\n`);
+            }
           },
         );
         for (const f of outcome.summary?.flags ?? []) {
