@@ -331,8 +331,8 @@ Each entry starts when its gate is met. The gates are the approved ones from `do
 | C160 | when this plan PR merges | none (wave 1) |
 | D160 | when this plan PR merges | none (wave 1) |
 | G160 | after C160 merges | C160 (both edit `BaselineFile`); I160 has shipped (Decision 11 of `docs/plan-0.16.0.md`) |
-| V160 | on C160's approved code, before or after C160 merges | C160's approved code (`builtInChecks`, `DEFAULT_SEVERITY`, `BUILTIN_NAMES`) (Decision 19 of `docs/plan-0.16.0.md`) |
-| L160 | on C160's approved code, before or after C160 merges | C160's approved code (the same session, record and dispatch) (Decision 19 of `docs/plan-0.16.0.md`) |
+| V160 | on C160's approved code, before or after C160 merges (from main once C160 has merged) | C160's approved code (`builtInChecks`, `DEFAULT_SEVERITY`, `BUILTIN_NAMES`) (Decision 19 of `docs/plan-0.16.0.md`) |
+| L160 | on C160's approved code, before or after C160 merges (from main once C160 has merged) | C160's approved code (the same session, record and dispatch) (Decision 19 of `docs/plan-0.16.0.md`) |
 | O160 | after C160 and G160 merge | C160 (`Recorder.close`) and G160 (option table, `Run`) (Decision 11 of `docs/plan-0.16.0.md`) |
 | I170 | when this plan PR merges and the identity docs fix has merged | none beyond those; it starts from main (Decision 6) |
 | R170C1 | after every build that stays in 0.17.0 has merged | V160 must clear review first (Decision 4) |
