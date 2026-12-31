@@ -364,7 +364,7 @@ R160C1-5 is required after publication. It cannot run before the merge, because 
 
 | ID | Kind | Statement | Check |
 | --- | --- | --- | --- |
-| R160F-1 | behaviour | `scripts/bump-version.sh 0.16.0` sets the version to 0.16.0 and refuses a version that is not higher than 0.16.0-rc.1. | In a disposable copy of the pre-bump 0.16.0-rc.1 source (commit 3f55e54), a request for 0.16.0-rc.1 is refused with no file changed; then `scripts/bump-version.sh 0.16.0` changes the four files, and the diff matches the release-prep commit |
+| R160F-1 | behaviour | `scripts/bump-version.sh 0.16.0` sets the version to 0.16.0 and refuses a version that is not higher than 0.16.0-rc.1. | In a disposable copy of the pre-bump 0.16.0-rc.1 source (commit 3f55e54), a request for 0.16.0-rc.1 is refused with no file changed; then `scripts/bump-version.sh 0.16.0` sets exactly four version fields: `version` in package.json, the README Status line, the current-release sentence in docs/cli.md, and the version in line 3 of docs/design.md |
 | R160F-2 | behaviour | The README `In 0.16.0` line, and the `## 0.16.0` section with its `Field test of 0.16.0-rc.1` block, name what 0.16.0 ships and what FT160 found. | Read of `README.md` and `CHANGELOG.md` |
 | R160F-3 | regression | Each `tldts` version is the newest one at least two weeks old, or the PR says none was due. | Read the lockfile and the npm publish dates of `tldts` |
 | R160F-4 | regression | `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm docs:test` pass on the release-prep branch. | Those commands |
