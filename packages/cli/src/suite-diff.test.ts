@@ -225,20 +225,21 @@ test('two cells that differ only in a label other than store and consent keep th
   expect(result.cells.map((c) => [c.labels.region, c.diff!.removed.map((h) => h.key.event)])).toEqual([['north', ['north_only']], ['south', []]]);
 });
 
-test('an expectation name a record holds twice keeps each outcome', () => {
+test('an expectation name a record holds twice keeps its name and each outcome', () => {
   const a = suite('a', [[cell('c', {}, 'pass', 'a.jsonl'), records('c', 'published', [], [['must: x', true], ['must: x', true]])]]);
   const b = suite('b', [[cell('c', {}, 'fail', 'b.jsonl'), records('c', 'published', [], [['must: x', true], ['must: x', false]])]]);
-  expect(diffSuites(a, b, options).cells[0]!.results).toEqual([{ expectation: 'must: x (2)', a: 'pass', b: 'fail' }]);
+  expect(diffSuites(a, b, options).cells[0]!.results).toEqual([{ expectation: 'must: x', a: 'pass', b: 'fail' }]);
 });
 
-test('a cell whose only difference is a warning is printed, not counted as unchanged', () => {
+test('a cell whose only difference is a warning is printed as a note and not counted as changed', () => {
   const a = suite('a', [[cell('c', {}, 'pass', 'a.jsonl'), records('c', 'published', ['page_view'])]]);
   const rb = records('c', 'published', ['page_view']);
   rb.run.recordSchemaVersion = 4;
   const b = suite('b', [[cell('c', {}, 'pass', 'b.jsonl'), rb]]);
   const text = formatSuiteDiff(diffSuites(a, b, options), false);
+  expect(text).toContain('Notes on cells that did not change:');
   expect(text).toContain('Warning: The runs have different record schema versions (5 and 4)');
-  expect(text.trimEnd().split('\n').at(-1)).toBe('1 cell changed, 0 not changed, 0 on one side only');
+  expect(text.trimEnd().split('\n').at(-1)).toBe('0 cells changed, 1 not changed, 0 on one side only');
 });
 
 test('a cell listed twice in one manifest is an error, not a silent pick', () => {
@@ -265,4 +266,27 @@ test('a mixed folder and file is a usage error before an event map is read', asy
   const err: string[] = [];
   expect(await main(['diff', join(root, 'a'), join(root, 'a', 'c.jsonl'), '--event-map', join(root, 'missing.json')], { stdout: () => {}, stderr: (t) => void err.push(t) })).toBe(2);
   expect(err.join('')).toContain('not one of each');
+});
+
+test('a cell with only a hidden platform-flag change keeps the hint, and --all-flags counts it as changed', () => {
+  const ra = records('c', 'published', ['page_view']);
+  const rb = records('c', 'published', ['page_view']);
+  rb.flags.push({ type: 'flag', id: newId('flag'), runId: rb.run.id, kind: 'platformHost', detail: 'telemetry.example.com: 1 request', recordIds: [], t: 1 } as never);
+  const a = suite('a', [[cell('c', {}, 'pass', 'a.jsonl'), ra]]);
+  const b = suite('b', [[cell('c', {}, 'pass', 'b.jsonl'), rb]]);
+  const result = diffSuites(a, b, options);
+  const hidden = formatSuiteDiff(result, false);
+  expect(hidden).toContain('flag count change');
+  expect(hidden).toContain('use --all-flags');
+  expect(hidden.trimEnd().split('\n').at(-1)).toBe('0 cells changed, 1 not changed, 0 on one side only');
+  expect(formatSuiteDiff(result, true).trimEnd().split('\n').at(-1)).toBe('1 cell changed, 0 not changed, 0 on one side only');
+});
+
+test('a record from another consent state than its cell is refused', async () => {
+  const root = await tempDir('pw-suite-diff-');
+  const c = cell('c', { consent: 'accept' }, 'pass', 'c.jsonl');
+  const rec = records('c', 'published', ['page_view']);
+  rec.run.consentCell = 'reject';
+  await writeSuite(join(root, 'a'), [[c, rec]]);
+  await expect(loadSuiteForDiff(join(root, 'a'), { stdout: () => {}, stderr: () => {} })).rejects.toThrow('is for consent state reject, but its cell is consent accept');
 });

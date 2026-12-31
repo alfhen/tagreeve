@@ -58,14 +58,13 @@ export const cellId = (cell: CellKey): string => JSON.stringify([cell.scenario, 
 
 const keyOf = (cell: SuiteCell): CellKey => ({ scenario: cell.scenario, variant: cell.variant, labels: sortedLabels(cell.labels) });
 
-/** A failed result of severity `warn` reads `warn`. A name that a record holds twice gets ` (2)`, ` (3)` in record order, so no outcome hides behind another. */
-function outcomes(records: RunRecords): Map<string, Outcome> {
-  const out = new Map<string, Outcome>();
-  const seen = new Map<string, number>();
+/** A failed result of severity `warn` reads `warn`. A name a record holds twice keeps one entry per result, in record order. */
+function outcomes(records: RunRecords): Map<string, Outcome[]> {
+  const out = new Map<string, Outcome[]>();
   for (const r of records.results) {
-    const n = (seen.get(r.expectation) ?? 0) + 1;
-    seen.set(r.expectation, n);
-    out.set(n === 1 ? r.expectation : `${r.expectation} (${n})`, r.pass ? 'pass' : r.severity === 'warn' ? 'warn' : 'fail');
+    const list = out.get(r.expectation) ?? [];
+    list.push(r.pass ? 'pass' : r.severity === 'warn' ? 'warn' : 'fail');
+    out.set(r.expectation, list);
   }
   return out;
 }
@@ -73,10 +72,10 @@ function outcomes(records: RunRecords): Map<string, Outcome> {
 function resultChanges(a: RunRecords, b: RunRecords): ResultChange[] {
   const left = outcomes(a);
   const right = outcomes(b);
-  return [...new Set([...left.keys(), ...right.keys()])]
-    .sort()
-    .map((expectation) => ({ expectation, a: left.get(expectation) ?? 'absent', b: right.get(expectation) ?? 'absent' }) satisfies ResultChange)
-    .filter((c) => c.a !== c.b);
+  return [...new Set([...left.keys(), ...right.keys()])].sort().flatMap((expectation) => {
+    const [x, y] = [left.get(expectation) ?? [], right.get(expectation) ?? []];
+    return Array.from({ length: Math.max(x.length, y.length) }, (_, i): ResultChange => ({ expectation, a: x[i] ?? 'absent', b: y[i] ?? 'absent' })).filter((c) => c.a !== c.b);
+  });
 }
 
 /** True when `formatDiff` would print more than "No differences." */
@@ -86,7 +85,7 @@ export function diffDiffers(result: DiffResult, allFlags: boolean): boolean {
 }
 
 export function cellChanged(cell: SuiteDiffCell, allFlags: boolean): boolean {
-  return cell.status.a !== cell.status.b || cell.results.length > 0 || (cell.diff !== null && (cell.diff.warnings.length > 0 || diffDiffers(cell.diff, allFlags)));
+  return cell.status.a !== cell.status.b || cell.results.length > 0 || (cell.diff !== null && diffDiffers(cell.diff, allFlags));
 }
 
 export function diffSuites(a: LoadedSuite, b: LoadedSuite, options: SuiteDiffOptions, names: { a: string; b: string } = { a: a.dir, b: b.dir }): SuiteDiffResult {
@@ -129,26 +128,37 @@ const cellHeading = (cell: CellKey): string => {
   return `${cell.scenario} (${[cell.variant, ...labels].join(', ')})`;
 };
 
+const bodyOf = (cell: SuiteDiffCell, result: SuiteDiffResult, allFlags: boolean): string[] => {
+  if (cell.diff === null) return [];
+  const [, ...body] = formatDiff(cell.diff, result.a, result.b, { allFlags }).trimEnd().split('\n');
+  return body;
+};
+
 export function formatSuiteDiff(result: SuiteDiffResult, allFlags: boolean): string {
   const out = [`Diff ${result.a} -> ${result.b}`];
   let changed = 0;
+  const notes: string[] = [];
   for (const cell of result.cells) {
-    if (!cellChanged(cell, allFlags)) continue;
+    const body = bodyOf(cell, result, allFlags);
+    if (!cellChanged(cell, allFlags)) {
+      // A warning or the hidden-flag line is no change, but it must not vanish with the unchanged cell.
+      const extra = body.filter((line) => line !== '' && line !== 'No differences.');
+      if (extra.length > 0) notes.push(`  ${cellHeading(cell)}`, ...extra.map((line) => `    ${line}`));
+      continue;
+    }
     changed++;
     out.push('', cellHeading(cell));
     out.push(cell.status.a === cell.status.b ? `  status: ${cell.status.a}` : `  status: ${cell.status.a} -> ${cell.status.b}`);
     if (cell.diff === null) out.push('  no record on one side, so only the status is compared');
     for (const r of cell.results) out.push(`  ${r.expectation}: ${r.a} -> ${r.b}`);
-    if (cell.diff !== null) {
-      const [, ...body] = formatDiff(cell.diff, result.a, result.b, { allFlags }).trimEnd().split('\n');
-      for (const line of body) out.push(line === '' ? '' : `  ${line}`);
-    }
+    for (const line of body) out.push(line === '' ? '' : `  ${line}`);
   }
   for (const [label, cells] of [['Only in a', result.onlyA], ['Only in b', result.onlyB]] as const) {
     if (cells.length === 0) continue;
     out.push('', `${label}:`);
     for (const cell of cells) out.push(`  ${cellHeading(cell)}`);
   }
+  if (notes.length > 0) out.push('', 'Notes on cells that did not change:', ...notes);
   const unchanged = result.cells.length - changed;
   out.push('', `${changed} cell${changed === 1 ? '' : 's'} changed, ${unchanged} not changed, ${result.onlyA.length + result.onlyB.length} on one side only`);
   return `${out.join('\n')}\n`;
@@ -171,9 +181,14 @@ export async function loadSuiteForDiff(path: string, io: Io): Promise<LoadedSuit
     const real = await realpath(file).catch(() => undefined);
     if (real === undefined) throw new Error(`Cannot read the record ${file}`);
     if (!real.startsWith(`${root}${sep}`)) throw outside();
-    records.set(cell, await readRun(file).catch((error: unknown) => {
+    const run = await readRun(file).catch((error: unknown) => {
       throw new Error(`Cannot read the record ${file}: ${error instanceof Error ? error.message : String(error)}`);
-    }));
+    });
+    const consent = cell.labels.consent;
+    if (consent !== undefined && run.run.consentCell !== consent) {
+      throw new Error(`The record ${file} ${run.run.consentCell === undefined ? 'names no consent state' : `is for consent state ${run.run.consentCell}`}, but its cell is consent ${consent}`);
+    }
+    records.set(cell, run);
   }
   return { manifest, records, dir };
 }
