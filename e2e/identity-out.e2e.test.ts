@@ -131,7 +131,6 @@ test('I160-4: a missing folder, a folder, a link and an empty path exit 2 with n
 }, 240_000);
 
 test('a run that fails after it starts still writes the owner-only identity file and exits 1', async () => {
-  // Source: the 0.16.0 field test.
   const dir = await folder('failed-run');
   const file = join(dir, 'identity.json');
   const r = await runCli(['run', scenario('wait-hit-timeout'), '--site', site.url, '--out', dir, '--seed', '1', '--identity-out', file]);
