@@ -145,8 +145,8 @@ jobs:
           node-version: 22
       - name: Check the dist-tag
         run: |
-          for i in $(seq 1 10); do
+          for i in $(seq 1 20); do
             node scripts/check-npm-dist-tag.ts "$VERSION" && exit 0
-            if [ "$i" -lt 10 ]; then sleep 30; fi
+            if [ "$i" -lt 20 ]; then sleep 30; fi
           done
           exit 1

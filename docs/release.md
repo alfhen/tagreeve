@@ -11,7 +11,7 @@ Releases are git tags. Each tag points at a commit that carries a built `dist/`.
 4. `tag` runs `scripts/release.sh --at <sha> <version>` as the `github-actions[bot]` identity and pushes the annotated tag `v<version>`. `--at` builds the commit that `ci` passed on even when main has moved on, if that commit is on `origin/main`. It also handles a rerun: when the tag is already on the remote and is built on that commit, it exits 0 and changes nothing.
 5. `check` calls the `release-tag` workflow at the tag. It checks the tag against `package.json`, checks that the tag points at the tested commit, packs the tarball, installs it, runs `tagreeve --version` and a fixture scenario, and runs `npm publish --dry-run`.
 6. `publish` runs only after `check` passed, in the GitHub environment `npm`. It installs npm 11.21.2, checks that npm is 11.21 or newer, and runs `scripts/release-plan.ts --guard`. The guard refuses to move a dist-tag backward, and prints `published` when the version is already on npm, which skips the publish. Otherwise it runs `npm publish --tag next` for a release candidate (`-rc.N`) or `npm publish --tag latest` for a final release. There is no token. npm trusts the workflow through OIDC and adds provenance.
-7. `verify` runs `node scripts/check-npm-dist-tag.ts <version>` up to 10 times, 30 seconds apart, because npm's view lags. It turns the run red unless npm serves the version under its dist-tag.
+7. `verify` runs `node scripts/check-npm-dist-tag.ts <version>` up to 20 times, 30 seconds apart, so it waits about 10 minutes, because npm's view lags. It turns the run red unless npm serves the version under its dist-tag.
 
 Then check the result yourself:
 
