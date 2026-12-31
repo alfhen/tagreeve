@@ -146,6 +146,8 @@ export interface Run {
   consentCell?: 'accept' | 'reject' | 'none' | 'withdraw';
   /** The viewport that was asked for. Absent means the Playwright default. */
   viewport?: { width: number; height: number };
+  /** The region the browser context was set to. Absent means the machine's own locale and time zone. */
+  region?: { name: string; locale: string; timezone: string };
   /** Set when `TAGREEVE_TEST_LOOPBACK_IS_HOSTED` made the `fill`, `select` and `evaluate` guards treat loopback hosts as hosted. */
   testLoopbackHosted?: true;
   /** Set by a `mutatePushes` step: how many dataLayer pushes its rules changed. 0 means no push changed: the rules matched nothing, or what they matched was already as they set it or could not be changed. A baseline is never saved from a record that has it. */

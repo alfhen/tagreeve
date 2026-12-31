@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { LABEL_PATTERN } from './out-dir.ts';
-import { CONSENT_STATES, parseDuration, isConsentState, parseViewportText, VIEWPORT_HINT, type ConsentState, type Viewport } from '@tagreeve/expect';
+import { CONSENT_STATES, parseDuration, isConsentState, parseViewportText, REGION_NAME, REGION_NAME_HINT, VIEWPORT_HINT, type ConsentState, type Viewport } from '@tagreeve/expect';
 
 export class UsageError extends Error {
   command: string | undefined;
@@ -32,6 +32,8 @@ export interface RunArgs {
   seed: number | undefined;
   headed: boolean;
   viewport?: Viewport;
+  /** From `--region`: a preset name from the project config's `regions`. */
+  region?: string;
   allowTestPayment?: string;
   netLog: boolean;
   /** Where `run` writes the owner-only identity file. */
@@ -164,6 +166,7 @@ Options for run:
   --seed <n>                 Seed for the fake identity
   --headed                   Show the browser window
   --viewport <W>x<H>         Browser viewport in CSS pixels, such as 390x844. Overrides options.viewport. The user agent stays desktop
+  --region <name>            Run as a visitor from a region preset of the project config's regions: sets the browser's locale and time zone, never the IP address. A bare --baseline then reads baselines/region/<name>/<scenario>.json
   --allow-test-payment <host> Let a payment step type a provider's documented test card. The host must equal the --site host and be in the test-payment-hosts.json allowlist
   --net-log                  Capture collection requests no browser hook reports (unload sends, early sandboxed srcdoc sends) from Chromium's net log (needs --network live)
   --autoconsent-rules <file> Extra autoconsent rules (repeatable). Default: tagreeve/autoconsent/*.json
@@ -191,6 +194,7 @@ Options:
   --seed <n>                 Seed for the fake identity
   --headed                   Show the browser window
   --viewport <W>x<H>         Browser viewport in CSS pixels, such as 390x844. Overrides options.viewport. The user agent stays desktop
+  --region <name>            Run as a visitor from a region preset of the project config's regions: sets the browser's locale and time zone, never the IP address. A bare --baseline then reads baselines/region/<name>/<scenario>.json
   --allow-test-payment <host> Let a payment step type a provider's documented test card. The host must equal the --site host and be in the test-payment-hosts.json allowlist
   --net-log                  Capture collection requests no browser hook reports (unload sends, early sandboxed srcdoc sends) from Chromium's net log (needs --network live)
   --autoconsent-rules <file> Extra autoconsent rules (repeatable). Default: tagreeve/autoconsent/*.json
@@ -233,7 +237,7 @@ Options:
 
 const BASELINE_USAGE = `Usage: tagreeve baseline save <run.jsonl> [<baseline.json>] [options]
 
-Saves the hit tuples of a run as a baseline file. Without <baseline.json> the file is tagreeve/baselines/<scenario>[.<store>][.<variant>].json. Pass it to "tagreeve run --baseline" or "tagreeve suite --baseline".
+Saves the hit tuples of a run as a baseline file. Without <baseline.json> the file is tagreeve/baselines/<scenario>[.<store>][.<variant>].json. A record made with --region goes to region/<name>/<file>. Pass it to "tagreeve run --baseline" or "tagreeve suite --baseline".
 
 Options:
   --by-page                  Add the page path to each key
@@ -347,6 +351,7 @@ const OPTIONS = {
   seed: { type: 'string' },
   headed: { type: 'boolean' },
   viewport: { type: 'string' },
+  region: { type: 'string' },
   'net-log': { type: 'boolean' },
   'identity-out': { type: 'string' },
   'autoconsent-rules': { type: 'string', multiple: true },
@@ -524,6 +529,9 @@ function parseCommand(argv: string[]): Command {
   if (values['server-container-config'] !== undefined && !values['server-container']) {
     throw new UsageError('--server-container-config needs --server-container');
   }
+  if (values.region !== undefined && !REGION_NAME.test(values.region)) {
+    throw new UsageError(`--region must be a region name (${REGION_NAME_HINT}), got "${values.region.slice(0, 40)}"`);
+  }
   const vars: Record<string, string> = {};
   for (const entry of values.var ?? []) {
     const eq = entry.indexOf('=');
@@ -531,7 +539,7 @@ function parseCommand(argv: string[]): Command {
     vars[entry.slice(0, eq)] = entry.slice(eq + 1);
   }
   if (command === 'suite') {
-    for (const flag of ['gtm-override', 'headed', 'net-log'] as const) {
+    for (const flag of ['gtm-override', 'headed', 'net-log', 'region'] as const) {
       if (values[flag] !== undefined) throw new UsageError(`--${flag} is not an option of suite`);
     }
     const variants = parseVariants(values.variant ?? []);
@@ -582,6 +590,7 @@ function parseCommand(argv: string[]): Command {
     seed,
     headed: values.headed ?? false,
     ...(viewport && { viewport }),
+    ...(values.region !== undefined && { region: values.region }),
     ...(values['allow-test-payment'] !== undefined && { allowTestPayment: values['allow-test-payment'] }),
     netLog: values['net-log'] ?? false,
     ...(values['identity-out'] !== undefined && { identityOut: values['identity-out'] }),

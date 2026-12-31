@@ -991,6 +991,20 @@ test('suite --baseline marks a drifting cell FAIL, exits 1 and records the count
   expect(cell('a')).toMatchObject({ status: 'pass', exitCode: 0, baseline: { file: 'a.json', drift: false } });
 });
 
+// G160-3
+test('suite --baseline refuses a baseline file that has a region, before any cell runs', async () => {
+  const { dir, out } = await workDir({ 'a.yml': VALID });
+  const folder = join(dir, '..', 'baselines');
+  await saveBaseline(folder, 'a.json', ['page_view']);
+  const file = JSON.parse(await readFile(join(folder, 'a.json'), 'utf8')) as Record<string, unknown>;
+  await writeFile(join(folder, 'a.json'), JSON.stringify({ ...file, region: 'eu' }));
+  const rec = recorder(async (spec) => ({ code: 0, summary: pass.summary, path: await cellRecord(spec.out, spec.scenarioName, ['page_view']) }));
+  const c = capture();
+  expect(await suiteCommand(args(dir, out, { baseline: folder }), c.io, rec)).toBe(2);
+  expect(c.err()).toContain('a.json is a baseline for region eu');
+  expect(rec.specs).toEqual([]);
+});
+
 async function runDriftSuite(baselines: Record<string, string[]>, records: Record<string, string[]>, extra: Partial<SuiteArgs> = {}, ids: Record<string, Record<string, string>> = {}, outcome: RunOutcome = pass) {
   const { dir, out } = await workDir(Object.fromEntries(Object.keys(records).map((n) => [`${n}.yml`, VALID])));
   const folder = join(dir, '..', 'baselines');

@@ -30,7 +30,7 @@ test('a fresh directory gets the folders, a starter config and the ignore line, 
   expect((await stat(join(dir, 'tagreeve/scenarios'))).isDirectory()).toBe(true);
   expect((await stat(join(dir, 'tagreeve/baselines'))).isDirectory()).toBe(true);
   expect(await read('.gitignore')).toBe('/tagreeve/runs/\n');
-  expect(await read('tagreeve/config.yml')).toBe('configSchemaVersion: 1\n# Allowed keys: site, out, options. See docs/cli.md, "Project config".\n# site:\n# out:\n# options:\n');
+  expect(await read('tagreeve/config.yml')).toBe('configSchemaVersion: 1\n# Allowed keys: site, out, options, regions. See docs/cli.md, "Project config".\n# site:\n# out:\n# options:\n# regions:\n');
   expect(await readdir(join(dir, 'tagreeve/scenarios'))).toEqual([]);
 });
 

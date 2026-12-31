@@ -1,0 +1,4 @@
+start: /region
+steps:
+  - wait: 1s
+options: { seed: 1, allowUnknownDestination: true, region: eu }

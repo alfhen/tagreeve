@@ -2,7 +2,7 @@ import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { canaryValues, CANARY_NAMES, fillVars, jsonLine, jsonText, bareHost, parseServerHostEntry, readRun, serverHostOf, VarCycleError, type Canary, type TagreeveRecord, type Result, type Run, type RunRecords } from '@tagreeve/core';
 import { parseTrackerList, type TrackerEntry } from '@tagreeve/decoders';
-import { DEFAULT_GRACE_MS, evaluate, type ExceptionReport, hostMatches, isLoopbackPattern, mergeOptions, parseScenario, REJECT_CELL_SENTENCE, ScenarioError, serverHostRequestCount, type Scenario, type Viewport } from '@tagreeve/expect';
+import { DEFAULT_GRACE_MS, evaluate, type ExceptionReport, hostMatches, isLoopbackPattern, mergeOptions, parseScenario, REJECT_CELL_SENTENCE, resolveRegion, ScenarioError, serverHostRequestCount, type Region, type Scenario, type Viewport } from '@tagreeve/expect';
 import {
   CONFIG_ENV,
   defaultServerContainerImage,
@@ -27,7 +27,7 @@ import {
   type GtmOverrideInput,
   type TestPayment,
 } from '@tagreeve/recorder';
-import { BaselineError, baselineFileName, compareBaseline, readBaseline, type BaselineFile } from './baseline.ts';
+import { BaselineError, baselineFileName, checkBaselineRegion, compareBaseline, readBaseline, regionalBaselineName, type BaselineFile } from './baseline.ts';
 import { DEFAULT_BASELINES, resolveAutoconsentRules, resolveTrackerList, type DefaultUsed } from './defaults.ts';
 import { warnIfNotIgnored } from './git-ignore.ts';
 import { buildIdentityOut, checkIdentityOutPath, writeIdentityOut } from './identity-out.ts';
@@ -105,6 +105,8 @@ export interface RunSpec {
   headed: boolean;
   /** From `--viewport`. It wins over `options.viewport`. */
   viewport?: Viewport;
+  /** The region the context is set to, from `--region`. */
+  region?: Region;
   netLog: boolean;
   autoconsentRules: string[];
   trackers: TrackerEntry[];
@@ -401,6 +403,7 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
       ...(canaries && { canaries }),
       headed: spec.headed,
       viewport: spec.viewport ?? parsed.options.viewport,
+      ...(spec.region && { region: spec.region }),
       netLog: spec.netLog,
       autoconsent: spec.autoconsentRules.length ? { ruleFiles: spec.autoconsentRules } : undefined,
       gtmOverride,
@@ -522,15 +525,27 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     return 2;
   }
 
+  const resolved = resolveRegion(args.region, loaded?.config.regions);
+  if (!resolved.ok) {
+    io.stderr(`${resolved.message}\n`);
+    return 2;
+  }
+  const region = resolved.region;
+
   let baseline: BaselineFile | undefined;
   let baselinePath = args.baseline;
   if (args.baselineDefault) {
-    baselinePath = `${DEFAULT_BASELINES}/${baselineFileName(basename(args.scenario))}`;
+    baselinePath = `${DEFAULT_BASELINES}/${regionalBaselineName(baselineFileName(basename(args.scenario)), region?.name)}`;
     defaults.push({ setting: 'baseline', path: baselinePath });
   }
   if (baselinePath !== undefined) {
     try {
       baseline = await readBaseline(baselinePath);
+      const refusal = checkBaselineRegion(baseline, region?.name, baselinePath);
+      if (refusal) {
+        io.stderr(`${refusal}\n`);
+        return 2;
+      }
     } catch (error) {
       if (!(error instanceof BaselineError)) throw error;
       io.stderr(`${error.message}\n`);
@@ -564,6 +579,7 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
       seed: args.seed,
       headed: args.headed,
       viewport: args.viewport,
+      ...(region && { region }),
       netLog: args.netLog,
       autoconsentRules,
       trackers,

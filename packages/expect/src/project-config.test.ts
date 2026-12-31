@@ -146,7 +146,7 @@ describe('refused keys', () => {
   });
 
   test('an unknown key', () => {
-    expect(errorOf(`${head}colour: red\n`)).toBe(`${FILE}: line 2, colour: unknown key, expected one of configSchemaVersion, site, out, options`);
+    expect(errorOf(`${head}colour: red\n`)).toBe(`${FILE}: line 2, colour: unknown key, expected one of configSchemaVersion, site, out, options, regions`);
   });
 
   test('all problems are listed', () => {

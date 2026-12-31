@@ -1,4 +1,5 @@
 export * from './scenario.ts';
+export * from './region.ts';
 export * from './consent-matrix.ts';
 export * from './state-table.ts';
 export * from './evaluate.ts';

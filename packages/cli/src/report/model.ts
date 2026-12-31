@@ -88,6 +88,8 @@ export interface ReportModel {
     startedAt: string;
     networkMode: string;
     viewport?: string;
+    /** `<name> (<locale>, <time zone>)`. */
+    region?: string;
     host: string;
     pingwrightVersion: string;
     schemaVersion: number;
@@ -465,6 +467,7 @@ export function buildReportModel(records: RunRecords): ReportModel {
       startedAt: new Date(run.startedAt).toISOString(),
       networkMode: run.networkMode,
       ...(run.viewport && { viewport: `${run.viewport.width}x${run.viewport.height}` }),
+      ...(run.region && { region: `${run.region.name} (${run.region.locale}, ${run.region.timezone})` }),
       host: hostOf(run.site) ?? '',
       pingwrightVersion: run.pingwrightVersion,
       schemaVersion: version,

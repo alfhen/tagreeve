@@ -132,6 +132,8 @@ export interface RecorderOptions {
   serviceWorkers?: 'allow' | 'block';
   /** Passed to `browser.newContext`. Absent keeps the Playwright default. */
   viewport?: { width: number; height: number };
+  /** Sets the context's `locale` and `timezoneId`, and is stored on the run record. Absent keeps the machine's. */
+  region?: { name: string; locale: string; timezone: string };
   headed?: boolean;
   /** Autoconsent options, such as extra rule files. */
   autoconsent?: ConsentOptions;
@@ -331,6 +333,7 @@ export class Recorder {
         userAgent: options.userAgentOverride ?? chromeUserAgent(browser.version()),
         serviceWorkers: options.serviceWorkers ?? 'allow',
         ...(options.viewport ? { viewport: options.viewport } : {}),
+        ...(options.region ? { locale: options.region.locale, timezoneId: options.region.timezone } : {}),
       });
       const recorder = new Recorder(options, browser, context, gtmOverride, testGtmOrigin, netLogPath, removeNetLogDir);
       await recorder.init();
@@ -383,6 +386,7 @@ export class Recorder {
       coverage: selfTest.coverage,
       ...(this.options.graceWindowMs !== undefined ? { graceWindowMs: this.options.graceWindowMs } : {}),
       ...(this.options.viewport ? { viewport: { ...this.options.viewport } } : {}),
+      ...(this.options.region ? { region: { name: this.options.region.name, locale: this.options.region.locale, timezone: this.options.region.timezone } } : {}),
       ...(loopbackIsHostedForTests() ? { testLoopbackHosted: true as const } : {}),
     };
     await context.exposeBinding(DATALAYER_BINDING, (source, payload: DataLayerPayload) => {
