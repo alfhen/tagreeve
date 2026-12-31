@@ -63,10 +63,31 @@ describe('Data Client', () => {
     expect(exported(r)).toEqual([{ client_id: '42', user_id: 'user-b' }]);
   });
 
-  test('behind the loader it gives the same IDs and takes no event ID', () => {
+  test('I170-1: behind the loader it gives the client ID and the event ID from the query', () => {
     const r = loader('/data?v=2&tid=G-PWTEST0001&cid=1111111111.2222222222&event=purchase&event_id=pw-eid-prefix-2&standin=data');
     expect(decodeRequest(r)[0]!.vendor).toBe('sgtm');
-    expect(exported(r)).toEqual([{ client_id: '1111111111.2222222222' }]);
+    expect(exported(r)).toEqual([{ client_id: '1111111111.2222222222', event_id: 'pw-eid-prefix-2' }]);
+  });
+
+  test('I170-1: a Data Tag POST with an event ID and no client ID gives an entry with the event ID only, direct or behind the loader', () => {
+    const postData = JSON.stringify({ event_name: 'purchase', page_location: 'http://localhost:3000/', event_id: 'pw-eid-datatag-1' });
+    expect(exported(req('http://127.0.0.1:4000/data?v=2&event=purchase', { method: 'POST', postData }))).toEqual([{ event_id: 'pw-eid-datatag-1' }]);
+    expect(exported(loader('/data?v=2&event=purchase', { postData }))).toEqual([{ event_id: 'pw-eid-datatag-1' }]);
+  });
+
+  test('I170-1: the event ID is read as the client ID is: query first, then the body, then dtdc, and a number is kept', () => {
+    const dtdc = encodeURIComponent(Buffer.from(JSON.stringify({ event_name: 'purchase', event_id: 'dt-eid' })).toString('base64'));
+    expect(exported(req(`http://127.0.0.1:4000/data?v=2&dtdc=${dtdc}`))).toEqual([{ event_id: 'dt-eid' }]);
+    const body = JSON.stringify({ event_name: 'purchase', page_location: 'http://localhost:3000/', event_id: 77 });
+    expect(exported(req(`http://127.0.0.1:4000/data?v=2&event=purchase&dtdc=${dtdc}`, { method: 'POST', postData: body }))).toEqual([{ event_id: '77' }]);
+    expect(exported(req(`http://127.0.0.1:4000/data?v=2&event=purchase&event_id=q-eid&dtdc=${dtdc}`, { method: 'POST', postData: body }))).toEqual([{ event_id: 'q-eid' }]);
+  });
+
+  test('I170-1: the decoder hit does not gain the event ID', () => {
+    const r = req('http://127.0.0.1:4000/data?v=2&cid=1.2&event=purchase&event_id=pw-eid-x');
+    const hit = decodeRequest(r)[0]!;
+    expect(hit.ids).toEqual({ client_id: true });
+    expect(JSON.stringify(hit.params)).not.toContain('pw-eid-x');
   });
 });
 
@@ -222,7 +243,7 @@ test('every ID flag a decoder sets for a table name has a value in the export', 
 test('the table is exactly the documented list', () => {
   expect(EXPORT_IDS).toEqual({
     ga4: ['client_id', 'user_id', 'gclid', 'event_id'],
-    sgtm: ['client_id', 'user_id'],
+    sgtm: ['client_id', 'user_id', 'event_id'],
     'google-ads': ['gclid', 'gbraid', 'wbraid', 'user_id', 'event_id'],
     meta: ['fbp', 'fbc', 'event_id'],
     'meta-capi': ['fbp', 'fbc', 'event_id'],

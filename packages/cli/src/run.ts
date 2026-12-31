@@ -591,14 +591,19 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     () => warnNetwork(args, parsed, io),
   );
   if (outcome.serverContainerWarning) io.stderr(`Warning: ${outcome.serverContainerWarning}\n`);
+  let identityFailure: string | undefined;
   if (args.identityOut !== undefined && outcome.path) {
     try {
       await writeIdentityOut(args.identityOut, buildIdentityOut(await readRun(outcome.path)));
       if (outcome.summary) outcome.summary.identityOut = args.identityOut;
     } catch (error) {
       // Only the error code: a message from the file system or the parser could quote a value.
-      io.stderr(`Cannot write the identity file ${args.identityOut}: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}.\n`);
-      return 2;
+      identityFailure = `Cannot write the identity file ${args.identityOut}: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}.\n`;
+      // --json keeps no stdout here, so that ok stays tied to exit 0; the text summary carries the record path.
+      if (!outcome.summary || args.json) {
+        io.stderr(identityFailure);
+        return 2;
+      }
     }
   }
   if (!outcome.summary) return outcome.code;
@@ -611,5 +616,9 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
   }
   const output = args.json ? `${JSON.stringify(outcome.summary, null, 2)}\n` : `${formatSummary(outcome.summary)}\n`;
   io.stdout(gtmOverride ? new Scrubber(gtmOverride.gtmAuth).text(output) : output);
+  if (identityFailure) {
+    io.stderr(identityFailure);
+    return 2;
+  }
   return code;
 }

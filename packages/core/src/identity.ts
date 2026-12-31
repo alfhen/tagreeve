@@ -128,6 +128,11 @@ export function hashPhone(phone: string): HashForms {
   return sha256(normalizePhone(phone));
 }
 
+/** The phone's digits only, with the country code and no plus sign: Meta's form. */
+export function hashPhoneDigits(phone: string): HashForms {
+  return sha256(phone.replace(/\D/g, ''));
+}
+
 export type LeakKind = 'email' | 'phone' | 'hash';
 
 export interface LeakMatch {
