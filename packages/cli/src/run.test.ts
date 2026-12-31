@@ -25,8 +25,6 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
         await writer.close();
         const records = await readRun(writer.path);
         if (failStart.unreadable) {
-          const { buildBaseline } = await import('./baseline.ts');
-          await writeFile(failStart.unreadable, JSON.stringify(buildBaseline(records, false)));
           // The summary is built from `records`; the file is read again afterwards and no longer parses.
           await writeFile(writer.path, 'not a record\n');
         }
@@ -965,10 +963,16 @@ describe('a write that fails after a finished run', () => {
     await writeFile(scenario, 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
     const out: string[] = [];
     const err: string[] = [];
+    const baselinePath = join(dir, 'base.json');
+    const { createIdentity, newId, RunWriter, readRun } = await import('@tagreeve/core');
+    const { buildBaseline } = await import('./baseline.ts');
+    const first = await RunWriter.create(join(dir, 'seed'), { type: 'run', id: newId('run'), scenario: 's.yaml', site: 'http://127.0.0.1:9', startedAt: 1_700_000_000_000, pingwrightVersion: '0', browser: { name: 'chromium', version: '0' }, networkMode: 'stub', gtmOverride: null, containerVersions: {}, identity: createIdentity(3) } as unknown as import('@tagreeve/core').Run);
+    await first.close();
+    await writeFile(baselinePath, JSON.stringify(buildBaseline(await readRun(first.path), false)));
     failStart.finished = true;
-    failStart.unreadable = join(dir, 'base.json');
+    failStart.unreadable = baselinePath;
     try {
-      const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), identityOut: join(dir, 'id.json'), baseline: failStart.unreadable } as unknown as RunArgs, { stdout: (t) => out.push(t), stderr: (t) => err.push(t) });
+      const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), identityOut: join(dir, 'id.json'), baseline: baselinePath } as unknown as RunArgs, { stdout: (t) => out.push(t), stderr: (t) => err.push(t) });
       expect(code).toBe(2);
     } finally {
       failStart.finished = false;
