@@ -369,6 +369,10 @@ R160C1-5 is required after publication. It cannot run before the merge, because 
 | R160F-5 | behaviour | After merge, `tagreeve@latest` serves 0.16.0 and the tag `v0.16.0` holds this commit. | `node scripts/check-npm-dist-tag.ts 0.16.0`, and the Git-tag install in `AGENTS.md` |
 | R160F-6 | regression | The `node-forge@1.5.0` exclude is gone from `pnpm-workspace.yaml` when 1.5.0 is two weeks old, or the PR says it was not due. | Read `pnpm-workspace.yaml` and the npm publish date of `node-forge` 1.5.0 |
 
+R160F-5 is required after publication. It cannot run before the merge, because CI publishes only after it, so it is not a check on this PR. Until it passes, 0.16.0 is not verified as released.
+
+**Steps after merge, run by the crew:** `node scripts/check-npm-dist-tag.ts 0.16.0`; then confirm the tag `v0.16.0` is built from the intended release source, that is, its parent is the released `main` commit; then the Git-tag install in `AGENTS.md`, into a disposable prefix, checking that `tagreeve --version` prints 0.16.0. These run after CI publishes, so they are not part of this PR's checks.
+
 **Merge.** Gated: the maintainer merges it, and CI publishes under `latest`.
 
 ## Order

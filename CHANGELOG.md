@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.16.0
+
+`npm i -g tagreeve` installs this release. 0.16.0 is a minor release after 0.15.2, with one new option and no new check or record field. Its code is the same as 0.16.0-rc.1, which the field test below found ready. Most of the planned 0.16.0 items are not in it, and the last part names them.
+
+### New in 0.16.0
+
+- **Identity file (#1871).** `run --identity-out <file>` writes, after the run, a JSON file with mode 0600. It holds the host, the run window, the fake identity with its hashes, and for each recorded hit with a listed value, its vendor, event and IDs. The table is fixed: GA4 `client_id`, `user_id`, `gclid` and `event_id`; Data Client `client_id` and `user_id`, direct or behind the Stape loader; Google Ads `gclid`, `gbraid`, `wbraid`, `user_id` and `event_id`; Meta `fbp`, `fbc` and `event_id`; Pinterest `event_id`. The export adds no value to the text output or to `--json`: they gain only the file's path and `identityOut`. A path in a missing folder, a folder, a link or an empty path exits 2 before the run starts.
+
+### Field test of 0.16.0-rc.1
+
+The candidate ran on two stores, in stub mode as a visitor with the banner accepted. Each store had two scenarios: a browse to one product page, and the same browse with planted click IDs.
+
+- The npm `next` tag served 0.16.0-rc.1, and the Git-tag install of the same tag printed 0.16.0-rc.1 and built the same files.
+- In all four runs, 0.15.2 and 0.16.0-rc.1 gave the same 15 results and the same hits by vendor and event.
+- With `--identity-out`, each store's run wrote an owner-only file with exactly the documented keys, listing 15 to 19 hits. Every ID the record marks was in the file.
+- No file value appeared in the text summary, in `--json`, in stderr or in the HTML report. Results and hits matched the same run without the option.
+- A missing folder, a folder, a link, an empty path and a path with a trailing separator each exited 2 before a run started. `suite` and `report` reject the option with exit 2.
+- On the fixture, the installed npm package wrote the fixture's own IDs.
+- No request went to a cart, checkout, log-in, contact or password path.
+- Found: no regression and no defect, so no issue was filed.
+- Not filed: the Data Client hits carry no `client_id` or `user_id`, so the file lists none of them, and their `event_id` is outside the fixed table. Widening the table is a choice for a later plan.
+
+### Upgrading from 0.15.2
+
+No configuration change. The option is off unless it is given. A 0.15.2 record, baseline, suite manifest and config read as before. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade: the server image is tagged with the version, and `run` and `suite` reject an older image.
+
+### Known in 0.16.0
+
+These planned 0.16.0 items are not in this release, and their issues stay open: #1868 (diff of two suite folders), #1869 (read-only mode), #1870 (region runs), #1898 (every item of a `[*]` path), #1899 (a JSON result for a failed run), #1902 (load answers and a baseline destination count), #1911 (a warning for a tag script that answers an error status) and #1912 (server container calls the recording missed).
+
 ## 0.16.0-rc.1
 
 `npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.15.2. 0.16.0-rc.1 is a minor release after 0.15.2, with one new option and no new check or record field. It is the first candidate for 0.16.0. Most of the planned 0.16.0 items are not in it, and the last part names them.
