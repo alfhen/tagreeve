@@ -171,7 +171,7 @@ export interface Run {
   serverContainer?: ServerContainerRecord;
   /** Set when the stand-in container of `TAGREEVE_TEST_SERVER_CONTAINER_CMD` ran in place of a real one. */
   testServerContainer?: true;
-  /** Set when the run was read-only: a write request that would leave the machine was blocked (`readOnlyBlocked` flag). */
+  /** Set when the run had read-only mode on, blocked or not. A block is a `readOnlyBlocked` flag. */
   readOnly?: true;
 }
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
-import { allowPathMatcher, blockedText, isWriteMethod, maskedLocation, PLAYWRIGHT_DISABLED_FEATURES, readOnlyLaunchArg, redirectKeepsWrite } from './read-only.ts';
+import { allowPathMatcher, blockedText, isWriteMethod, maskedLocation, PLAYWRIGHT_DISABLED_FEATURES, readOnlyLaunchArg, redirectKeepsWrite, initiatedBySite } from './read-only.ts';
 
 test('only GET, HEAD and OPTIONS are not writes', () => {
   expect(['GET', 'head', 'OPTIONS'].map(isWriteMethod)).toEqual([false, false, false]);
@@ -43,4 +43,14 @@ test("the read-only launch argument is Playwright's disabled-feature list plus I
   expect(PLAYWRIGHT_DISABLED_FEATURES).toEqual(pinned);
   expect(pinned).toContain('ThirdPartyStoragePartitioning');
   expect(readOnlyLaunchArg()).toBe(`--disable-features=${pinned.join(',')},IsolateSandboxedIframes`);
+});
+
+const siteOrigin = 'http://shop.example.test:8080';
+test('a null Origin counts as the site only when the browser says the request is same-origin', () => {
+  expect(initiatedBySite({ origin: siteOrigin }, siteOrigin)).toBe(true);
+  expect(initiatedBySite({ origin: 'null', 'sec-fetch-site': 'same-origin' }, siteOrigin)).toBe(true);
+  expect(initiatedBySite({ origin: 'null', 'sec-fetch-site': 'cross-site' }, siteOrigin)).toBe(false);
+  expect(initiatedBySite({ origin: 'null' }, siteOrigin)).toBe(false);
+  expect(initiatedBySite({ origin: 'http://127.0.0.1:9', 'sec-fetch-site': 'same-origin' }, siteOrigin)).toBe(false);
+  expect(initiatedBySite({}, siteOrigin)).toBe(false);
 });

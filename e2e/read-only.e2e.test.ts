@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -120,6 +121,20 @@ describe('a write to a host, with and without --read-only', () => {
     expect(site.receivedWrites).toEqual([]);
   }, 120_000);
 
+  test('a same-origin write from a page with a no-referrer policy still passes a listed path', async () => {
+    const file = await scenarioFile('ro-allow-no-referrer', '/read-only/no-referrer', '  - click: "#send"\n  - wait: 1s', '  readOnlyAllow:\n    - /read-only/allowed\n');
+    const on = await run(file, ['--read-only']);
+    expect(on.code, on.stderr).toBeLessThan(2);
+    expect(site.receivedWrites).toEqual(['shop POST /read-only/allowed']);
+  }, 120_000);
+
+  test('a 300 answer to an allowed write is handed back to the page, and the recorder sends no second write', async () => {
+    const file = await scenarioFile('ro-allow-300', '/read-only/allowed-307?status=300', '  - click: "#send"\n  - wait: 1s', '  readOnlyAllow:\n    - /read-only/hop-300\n    - /read-only/after-300\n');
+    const on = await run(file, ['--read-only']);
+    expect(on.code, on.stderr).toBeLessThan(2);
+    expect(site.receivedWrites).toEqual(['shop POST /read-only/hop-300']);
+  }, 120_000);
+
   test('the cart request has no exception: addToCart is blocked until readOnlyAllow lists its path', async () => {
     const steps = '  - addToCart: "#send-cart"\n  - wait: 1s';
     const blocked = await run(await scenarioFile('ro-cart-blocked', '/read-only/form', steps), ['--read-only']);
@@ -200,7 +215,67 @@ describe('prevention, guard off then on', () => {
   }
 });
 
+// O160-2: a loopback proxy stands in for the network, so what leaves Chromium for the telemetry host shows as a CONNECT.
+describe('platform telemetry in a read-only run', () => {
+  async function visit(readOnly: boolean): Promise<{ connects: string[]; result: unknown }> {
+    const connects: string[] = [];
+    const proxy: Server = createServer((_req, res) => res.writeHead(502).end());
+    proxy.on('connect', (req, socket) => {
+      connects.push(req.url ?? '');
+      socket.on('error', () => undefined);
+      socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const address = proxy.address() as { port: number };
+    const recorder = await launchRecorder({ networkMode: 'stub', outDir, site: site.url, ...(readOnly ? { readOnly: true } : {}), proxyOverride: `http://127.0.0.1:${address.port}` });
+    try {
+      const page = await recorder.context.newPage();
+      await page.goto(site.url + '/read-only/form');
+      await page.click('#send-telemetry');
+      await page.waitForFunction(() => (window as unknown as { dataLayer?: { event: string }[] }).dataLayer?.some((e) => e.event === 'telemetry_result'), undefined, { timeout: 20_000 });
+      const result = await page.evaluate(() => (window as unknown as { dataLayer: { event: string; result: string }[] }).dataLayer.find((e) => e.event === 'telemetry_result')!.result);
+      return { connects, result };
+    } finally {
+      await recorder.close();
+      await new Promise((resolve) => proxy.close(resolve));
+    }
+  }
+
+  test('without read-only the request reaches the proxy, and with it the page gets an answer and nothing leaves', async () => {
+    const control = await visit(false);
+    expect(control.connects.filter((c) => c.includes('shopifysvc.com')), 'the observer sees a request that is let out').toContain('monorail-edge.shopifysvc.com:443');
+    expect(control.result).toBe('rejected');
+    const guarded = await visit(true);
+    // The browser's own background traffic also reaches the proxy, so only the telemetry host is judged.
+    expect(guarded.connects.filter((c) => c.includes('shopifysvc.com'))).toEqual([]);
+    expect(guarded.result).toBe('resolved');
+  }, 120_000);
+});
+
 describe('a write the unload script answers in the page', () => {
+  test('the local answer of one XHR send does not outlive a reopen of the same object', async () => {
+    const recorder = await launchRecorder({ networkMode: 'stub', outDir, site: site.url, readOnly: true });
+    try {
+      const page = await recorder.context.newPage();
+      await page.goto(site.url + '/read-only/form');
+      const seen = await page.evaluate(async () => {
+        const x = new XMLHttpRequest();
+        const events: string[] = [];
+        x.onload = () => events.push('load ' + x.status);
+        window.dispatchEvent(new Event('pagehide'));
+        x.open('POST', '/read-only/receive-xhr');
+        x.send('x');
+        x.open('GET', '/read-only/form');
+        window.dispatchEvent(new Event('pageshow'));
+        await new Promise((r) => setTimeout(r, 300));
+        return { status: x.status, readyState: x.readyState, events };
+      });
+      expect(seen).toEqual({ status: 0, readyState: 1, events: [] });
+    } finally {
+      await recorder.close();
+    }
+  }, 60_000);
+
   test('a hidden-page XHR completes locally with 204 in a read-only run, in the top frame and in a sandboxed frame', async () => {
     const recorder = await launchRecorder({ networkMode: 'stub', outDir, site: site.url, readOnly: true });
     try {

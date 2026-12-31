@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Same-origin write under a no-referrer policy</title>
+</head>
+<body>
+<h1>Same-origin write under a no-referrer policy</h1>
+<p><code>#send</code> posts with <code>fetch</code> (mode <code>same-origin</code>) to <code>/read-only/allowed</code> on the shop. The no-referrer policy can make the request's Origin header read <code>null</code> although the page is the shop's.</p>
+<button id="send" type="button">Send</button>
+<script>
+  document.getElementById('send').onclick = function () {
+    fetch('/read-only/allowed', { method: 'POST', body: '{}', mode: 'same-origin' }).catch(function () {});
+  };
+</script>
+</body>
+</html>

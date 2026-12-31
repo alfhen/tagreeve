@@ -93,7 +93,7 @@ import {
 } from './gtm-override.ts';
 import { Scrubber } from './gtm-scrub.ts';
 import { loopbackIsHostedForTests } from './guard.ts';
-import { allowPathMatcher, blockedText, isWriteMethod, maskedLocation, readOnlyLaunchArg, redirectKeepsWrite } from './read-only.ts';
+import { allowPathMatcher, blockedText, initiatedBySite, isWriteMethod, maskedLocation, readOnlyLaunchArg, redirectKeepsWrite } from './read-only.ts';
 
 export const TAGREEVE_VERSION = readVersion();
 const REDACTED_VALUE = '[redacted]';
@@ -141,6 +141,8 @@ export interface RecorderOptions {
   autoconsent?: ConsentOptions;
   /** Test only: replaces the Chrome user agent. */
   userAgentOverride?: string;
+  /** Test only: sends the context's traffic through this proxy, so a test can see whether a request left the browser. */
+  proxyOverride?: string;
   /** Serves the container's workspace build in place of the published one for this run only. */
   gtmOverride?: GtmOverrideInput;
   /** Tracker entries added to the built-in list. */
@@ -349,6 +351,7 @@ export class Recorder {
     try {
       const context = await browser.newContext({
         userAgent: options.userAgentOverride ?? chromeUserAgent(browser.version()),
+        ...(options.proxyOverride ? { proxy: { server: options.proxyOverride, bypass: 'localhost,127.0.0.1' } } : {}),
         serviceWorkers: options.serviceWorkers ?? 'allow',
         ...(options.viewport ? { viewport: options.viewport } : {}),
         ...(options.region ? { locale: options.region.locale, timezoneId: options.region.timezone } : {}),
@@ -860,14 +863,14 @@ export class Recorder {
    */
   private async allowRefusal(request: PwRequest): Promise<string | undefined> {
     if (!['fetch', 'xhr'].includes(request.resourceType()) || !this.isFetchableRequest(request)) return 'only a fetch or XHR of the top frame, not a navigation or a child frame';
-    const origin = (await request.allHeaders()).origin;
+    const headers = await request.allHeaders();
     let site: string;
     try {
       site = new URL(this.options.site).origin;
     } catch {
       return 'only a request whose initiator origin is the site origin';
     }
-    return origin === site ? undefined : 'only a request whose initiator origin is the site origin';
+    return initiatedBySite(headers, site) ? undefined : 'only a request whose initiator origin is the site origin';
   }
 
   /** What a saved record of a blocked write keeps: the method, the scheme, the masked host and path. Never a query, a body or a header. */
@@ -1066,6 +1069,15 @@ export class Recorder {
   private async routeWithRedirectCheck(route: Route, first: Request): Promise<void> {
     const original = route.request();
     if (!this.isFetchableRequest(original)) {
+      if (this.options.readOnly && isWriteMethod(first.method)) {
+        // A write that reaches here after the allow check lost its frame is never handed to the browser's own send.
+        this.blockWrite(first.method, first.url, 'request', first.id);
+        this.hideBlocked(first);
+        first.outcome = 'failed';
+        first.failure = READ_ONLY_FAILURE;
+        await route.abort(READ_ONLY_ABORT);
+        return;
+      }
       this.handedToChromium.add(first.id);
       await route.continue();
       return;
@@ -1088,6 +1100,8 @@ export class Recorder {
       const location = response.headers().location;
       const status = response.status();
       if (!location || status < 300 || status >= 400) break;
+      // Chromium follows only these statuses, so a write must not be re-sent after any other 3xx.
+      if (this.options.readOnly && ![301, 302, 303, 307, 308].includes(status)) break;
       let next: URL | null = null;
       try {
         next = new URL(location, url);

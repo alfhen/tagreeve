@@ -148,15 +148,18 @@ const pages: Record<string, string> = {
   '/read-only/private': 'read-only-private.html',
   '/read-only/allowed-307': 'read-only-allowed-307.html',
   '/read-only/opaque': 'read-only-opaque.html',
+  '/read-only/no-referrer': 'read-only-no-referrer.html',
   '/read-only/unload': 'read-only-unload.html',
   '/read-only/unload-sandbox': 'read-only-unload-sandbox.html',
   '/read-only/unload-frame': 'read-only-unload.html',
 };
 
 /** Paths where a read-only page's writes arrive, on the shop and on the third-party host. Each answers 200 and is listed in `receivedWrites`. */
-const isReceiverPath = (path: string): boolean => path.startsWith('/read-only/receive') || path === '/read-only/allowed' || path === '/cart/add.js';
+const isReceiverPath = (path: string): boolean => path.startsWith('/read-only/receive') || path === '/read-only/allowed' || path === '/read-only/after-300' || path === '/cart/add.js';
 /** A write to this path answers 307 with the receiver on the other host, so the browser re-sends the write there. */
 const HOP_PATH = '/read-only/hop';
+/** A write to this path answers 300 with a same-site Location, which Chromium does not follow. */
+const MULTIPLE_PATH = '/read-only/hop-300';
 
 async function drain(req: IncomingMessage): Promise<void> {
   for await (const chunk of req) void chunk;
@@ -207,6 +210,10 @@ function shopHandler(config: string, thirdPartyUrl: string, received: string[]) 
       await drain(req);
       received.push(`shop ${req.method} ${path}`);
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{}');
+    } else if (req.method !== 'GET' && path === MULTIPLE_PATH) {
+      await drain(req);
+      received.push(`shop ${req.method} ${path}`);
+      res.writeHead(300, { location: '/read-only/after-300', 'cache-control': 'no-store' }).end();
     } else if (req.method !== 'GET' && path === HOP_PATH) {
       await drain(req);
       received.push(`shop ${req.method} ${path}`);

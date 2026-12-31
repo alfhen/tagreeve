@@ -77,3 +77,11 @@ export function blockedText(method: string, url: string): string {
   const { host, path } = maskedLocation(url);
   return `${method.toUpperCase()} ${host}${path}`;
 }
+
+/**
+ * Whether a request's headers show it was started by the site's own origin. A no-referrer policy can turn Origin into `null` for a
+ * same-origin request, which Sec-Fetch-Site still tells from an opaque origin's, whose request is cross-site.
+ */
+export function initiatedBySite(headers: Record<string, string | undefined>, siteOrigin: string): boolean {
+  return headers.origin === siteOrigin || (headers.origin === 'null' && headers['sec-fetch-site'] === 'same-origin');
+}

@@ -20,7 +20,16 @@ export interface UnloadSendPayload {
 const readOnlyPart = `
   const nativeOpen = XMLHttpRequest.prototype.open;
   const nativeSend = XMLHttpRequest.prototype.send;
+  const nativeAbort = XMLHttpRequest.prototype.abort;
+  const answered = ['readyState', 'status', 'statusText', 'responseText', 'response', 'responseURL'];
+  // A local answer belongs to one send: open and abort drop it and invalidate its queued events.
+  const reset = (xhr) => { xhr.__tagreeveToken = null; for (const name of answered) delete xhr[name]; };
+  XMLHttpRequest.prototype.abort = function () {
+    reset(this);
+    return nativeAbort.apply(this, arguments);
+  };
   XMLHttpRequest.prototype.open = function (method, url) {
+    reset(this);
     this.__tagreeveWrite = isWrite(method) ? { method: String(method).toUpperCase(), url } : null;
     return nativeOpen.apply(this, arguments);
   };
@@ -29,8 +38,10 @@ const readOnlyPart = `
     if (!write || !isLeaving()) return nativeSend.apply(this, arguments);
     enqueue(write.method, write.url, 'fetch', body, null);
     const xhr = this;
+    const token = (xhr.__tagreeveToken = {});
     const answer = { readyState: 4, status: 204, statusText: 'No Content', responseText: '', response: '', responseURL: new URL(String(write.url), location.href).href };
     setTimeout(() => {
+      if (xhr.__tagreeveToken !== token) return;
       for (const [name, value] of Object.entries(answer)) Object.defineProperty(xhr, name, { configurable: true, get: () => value });
       xhr.dispatchEvent(new Event('readystatechange'));
       xhr.dispatchEvent(new ProgressEvent('load'));
