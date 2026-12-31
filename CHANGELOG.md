@@ -6,11 +6,11 @@
 
 ### New in 0.16.0-rc.1
 
-- **Identity file (#1871).** `run --identity-out <file>` writes, after the run, a JSON file with mode 0600. It holds the host, the run window, the fake identity with its hashes, and for each recorded hit with a listed value, its vendor, event and IDs. The table is fixed: GA4 `client_id`, `user_id`, `gclid` and `event_id`; Data Client `client_id` and `user_id`, direct or behind the Stape loader; Google Ads `gclid`, `gbraid`, `wbraid`, `user_id` and `event_id`; Meta `fbp`, `fbc` and `event_id`; Pinterest `event_id`. The run prints none of these values. The text output adds the file's path, and `--json` adds `identityOut`. A path in a missing folder, a folder, a link or an empty path exits 2 before the run starts.
+- **Identity file (#1871).** `run --identity-out <file>` writes, after the run, a JSON file with mode 0600. It holds the host, the run window, the fake identity with its hashes, and for each recorded hit with a listed value, its vendor, event and IDs. The table is fixed: GA4 `client_id`, `user_id`, `gclid` and `event_id`; Data Client `client_id` and `user_id`, direct or behind the Stape loader; Google Ads `gclid`, `gbraid`, `wbraid`, `user_id` and `event_id`; Meta `fbp`, `fbc` and `event_id`; Pinterest `event_id`. The export adds no value to the text output or to `--json`: they gain only the file's path and `identityOut`. A path in a missing folder, a folder, a link or an empty path exits 2 before the run starts.
 
 ### Upgrading from 0.15.2
 
-No configuration change. The option is off unless it is given. A 0.15.2 record, baseline, suite manifest and config read as before.
+No configuration change. The option is off unless it is given. A 0.15.2 record, baseline, suite manifest and config read as before. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade: the server image is tagged with the version, and `run` and `suite` reject an older image.
 
 ### Known in 0.16.0-rc.1
 
