@@ -28,7 +28,7 @@ export interface BaselineFile {
   keys: BaselineKey[];
   /** Masked push shapes: key paths, types and classes, no value. Absent in a file saved before 0.6.0-rc.2. */
   dataLayer?: PushGroup[];
-  /** The Google destination loads the server container asked for, when every record ran a container and all agree. Absent in a file saved before 0.16.0. */
+  /** The Google destination loads the server container asked for, when every record ran a container and all agree. Absent in a file saved without the count. */
   serverContainer?: { destination: number };
 }
 

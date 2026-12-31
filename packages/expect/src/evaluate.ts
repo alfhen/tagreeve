@@ -200,7 +200,7 @@ export function evaluate(records: readonly Input[], scenario: Scenario, options:
   if (rejected && !rejected.pass) ctx.serverContainerRan = false;
 
   const silent = containerRan && rejected ? silentOf(records, ctx, scenario, rejected, runRecord) : undefined;
-  // A record from before 0.16.0 has no answers, so it gets no result.
+  // A record without answers gets no result.
   const answers = runRecord?.serverContainer?.passThroughAnswers;
   const forward = containerRan && answers ? serverContainerForward(answers, Object.keys(runRecord?.serverContainer?.diagnostics ?? {}).length > 0) : undefined;
 

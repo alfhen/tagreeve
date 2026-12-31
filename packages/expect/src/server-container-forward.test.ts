@@ -105,7 +105,7 @@ describe('as a result and on the rules', () => {
     expect(mustNotOf(results, '"sentBy":"browser"')).toMatchObject({ pass: true });
   });
 
-  test('a good record and a record from before 0.16.0 change nothing', () => {
+  test('a good record and a record without answers change nothing', () => {
     const good = evaluateRun(run(answers({ ok: 2 })));
     expect(forwardOf(good)).toEqual([expect.objectContaining({ pass: true })]);
     expect(good.every((x) => x.note !== 'serverContainerForward')).toBe(true);

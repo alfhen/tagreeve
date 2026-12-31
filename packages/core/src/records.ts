@@ -38,7 +38,7 @@ export interface CaptureCoverage {
  * 0.12.0 adds, within version 5, the optional field `Flag.realData` and the flag kind `vendorHostBlocked`.
  * 0.13.0 adds, within version 5, the flag kind `undecodedPayload`.
  * 0.15.0 adds, within version 5, the notes `exception` and `serverContainerSilent` and the optional field `ServerContainerRecord.diagnostics`.
- * 0.16.0 adds, within version 5, the note `serverContainerForward`, the optional field `ServerContainerRecord.passThroughAnswers`, and `ServerContainerRecord.diagnostics` on every container run that counted a line.
+ * A later change adds, within version 5, the note `serverContainerForward`, the optional field `ServerContainerRecord.passThroughAnswers`, and `ServerContainerRecord.diagnostics` on every container run that counted a line.
  * A new flag kind or a new optional field that an older reader of the same version reads correctly does not bump
  * the version. A new required field, or a changed meaning, does.
  * A record with no version is version 0.
@@ -82,7 +82,7 @@ export interface ServerContainerRecord {
   /** Calls the container made that were recorded. */
   requests: number;
   passThrough: ServerContainerPassThrough;
-  /** How each forward was answered, by class. Counts only: no URL, ID or status code. Absent in a record from before 0.16.0. */
+  /** How each forward was answered, by class. Counts only: no URL, ID or status code. Absent in a record written without the count. */
   passThroughAnswers?: Record<keyof ServerContainerPassThrough, ServerContainerForwardAnswers>;
   /** `407` answers the proxy sent. */
   refused: number;
@@ -92,7 +92,7 @@ export interface ServerContainerRecord {
   error?: ServerContainerErrorClass;
   /** Set when a Stape loader request was sent to the container at its real path. Counts only: the translated URL is never stored. */
   loaderUnwrapped?: { loader: 'stape'; requests: number; loses: string };
-  /** Set when the container's log had a line to count; before 0.16.0 only when no hit was decoded from its calls. Counts per fixed category, never log text. */
+  /** Set when the container's log had a line to count; an older record has it only when no hit was decoded from its calls. Counts per fixed category, never log text. */
   diagnostics?: ServerContainerDiagnostics;
 }
 
