@@ -389,6 +389,7 @@ test('J160: a cell error is scrubbed of the GTM auth of every variant, including
   expect(manifest.cells).toHaveLength(2);
   const onDisk = await readFile(join(out, manifest.id, 'suite.json'), 'utf8');
   for (const text of [c.out(), onDisk]) expect(text).not.toContain(FAKE_AUTH);
+  for (const cell of manifest.cells) expect(cell.error).toMatchObject({ reason: 'hitWaitTimeout', step: 'wait-1', wait: { vendor: ['ga4'], timeoutMs: 1000 } });
 });
 
 const DECLARED = 'start: /\nvars:\n  product: tee\n  size: m\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n';

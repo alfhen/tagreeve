@@ -174,7 +174,7 @@ Options for run:
   --baseline [<file>]        Compare the hits with a baseline file and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json
   --var <k=v>                Scenario variable (repeatable)
   --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Tagreeve prints none of its values; the report shows only the run's own host and start. Scenario entries print as written
-  --json                     Print a JSON summary on stdout, or a JSON error object when the run fails after it starts
+  --json                     Print a JSON summary on stdout, or a JSON error object { error: { reason, step?, wait? }, record? } when the run fails after it starts
 `;
 
 export const RUN_USAGE = `Usage: tagreeve run <scenario.yml> [--site <url>] [options]

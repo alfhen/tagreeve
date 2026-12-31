@@ -125,6 +125,16 @@ export class StepError extends Error {
 }
 
 /** The run finished and its JSONL is written, but the GTM override did not take effect. */
+/** The browser could not be launched because Chromium is not installed. Thrown only from the launch, so a step's own message cannot pose as it. */
+export class BrowserMissingError extends Error {
+  constructor() {
+    super('Chromium is not installed');
+    this.name = 'BrowserMissingError';
+  }
+}
+
+const MISSING_BROWSER = /Executable doesn't exist|playwright install/i;
+
 export class GtmOverrideFailure extends Error {
   constructor(
     message: string,
@@ -667,7 +677,9 @@ function warnNoMutation(result: RunResult | undefined, warn: ((text: string) => 
 /** Launches a recorder, headed when asked or when the scenario has a handoff, plays the scenario and writes the run. */
 export async function recordScenario(options: RecordScenarioOptions): Promise<RunResult> {
   const { parsed, launch = launchRecorder, ...rest } = options;
-  const recorder = await launch({ ...rest, headed: rest.headed || hasHandoff(parsed), handoffOverlay: hasHandoff(parsed), ...(hasMutation(parsed) ? { mutatePushes: true } : {}) });
+  const recorder = await launch({ ...rest, headed: rest.headed || hasHandoff(parsed), handoffOverlay: hasHandoff(parsed), ...(hasMutation(parsed) ? { mutatePushes: true } : {}) }).catch((error: unknown) => {
+    throw MISSING_BROWSER.test(error instanceof Error ? error.message : String(error)) ? new BrowserMissingError() : error;
+  });
   if (recorder.containerFailure) {
     const { message } = recorder.containerFailure;
     throw new ServerContainerFailure(message, await recorder.close());

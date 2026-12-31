@@ -13,7 +13,7 @@ import { warnIfNotIgnored } from './git-ignore.ts';
 import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
 import { checkTestPaymentGates } from './test-payment-hosts.ts';
-import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunFailure, type RunOutcome, type RunSpec } from './run.ts';
+import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, redactFailure, type Io, type RunFailure, type RunOutcome, type RunSpec } from './run.ts';
 
 export type CellStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
@@ -603,7 +603,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
             if (exitCode === 0) exitCode = 1;
           }
         }
-        const done: SuiteCell = { ...cell, status, exitCode, ...(skippedRules > 0 && { rulesSkipped: skippedRules }), ...(failed && { failed }), ...(status === 'error' && outcome.failure && { error: scrubbers.reduce((f, scrubber) => scrubber.deep(f), outcome.failure) }), ...(outcome.path && { record: basename(outcome.path) }), ...(compared && { baseline: compared }) };
+        const done: SuiteCell = { ...cell, status, exitCode, ...(skippedRules > 0 && { rulesSkipped: skippedRules }), ...(failed && { failed }), ...(status === 'error' && outcome.failure && { error: scrubbers.reduce((f, scrubber) => redactFailure(f, scrubber), outcome.failure) }), ...(outcome.path && { record: basename(outcome.path) }), ...(compared && { baseline: compared }) };
         if (expected && status === 'error') notCompared.add(done);
         const vendors = blockedVendorsOf(outcome.summary?.flags ?? []);
         if (vendors.size > 0) blockedVendors.set(done, vendors);

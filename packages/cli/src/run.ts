@@ -18,6 +18,7 @@ import {
   parseGtmOverride,
   parseTestGtmOrigin,
   recordScenario,
+  BrowserMissingError,
   Scrubber,
   StepError,
   TEST_GTM_ORIGIN_ENV,
@@ -44,7 +45,6 @@ export interface Io {
   stderr: (text: string) => void;
 }
 
-const MISSING_BROWSER = /Executable doesn't exist|playwright install/i;
 
 function allRecords(records: RunRecords): TagreeveRecord[] {
   const { run, truncatedAtLine, ...rest } = records;
@@ -130,7 +130,19 @@ export interface RunFailure {
   wait?: HitWaitFailure;
 }
 
+/** Redacts the free values of a failure. The keys and `reason` are the output's contract, so a GTM auth that matches one of them must not rewrite it. */
+export function redactFailure(failure: RunFailure, scrubber: Scrubber): RunFailure {
+  const { reason, step, wait } = failure;
+  const list = (items: string[]) => items.map((item) => scrubber.text(item));
+  return {
+    reason,
+    ...(step !== undefined && { step: scrubber.text(step) }),
+    ...(wait && { wait: { vendor: list(wait.vendor), ...(wait.event && { event: list(wait.event) }), ...(wait.host && { host: list(wait.host) }), timeoutMs: wait.timeoutMs } }),
+  };
+}
+
 function failureOf(error: unknown): RunFailure {
+  if (error instanceof BrowserMissingError) return { reason: 'browserMissing' };
   if (error instanceof StepError) {
     return error.wait ? { reason: 'hitWaitTimeout', step: error.label, wait: error.wait } : { reason: 'stepFailed', step: error.label };
   }
@@ -438,15 +450,14 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
     path = result.path;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // A step's own message can say anything, so only an error from the launch itself means a missing browser.
     const ranScenario = error instanceof StepError || error instanceof GtmOverrideFailure || error instanceof ServerContainerFailure;
-    if (!ranScenario && MISSING_BROWSER.test(message)) return { ...failed('Chromium is not installed. Run `tagreeve install-browser`.\n'), failure: { reason: 'browserMissing' } };
+    if (error instanceof BrowserMissingError) return { ...failed('Chromium is not installed. Run `tagreeve install-browser`.\n'), failure: failureOf(error) };
     const prefix = error instanceof GtmOverrideFailure ? 'GTM override: ' : error instanceof ServerContainerFailure ? 'Server container: ' : '';
     let text = `Run failed: ${prefix}${message}\n`;
     const declareHint = spec.testPayment && markerNotDetected(message) && declarationHint(spec, error instanceof StepError ? error.label : undefined);
     if (declareHint) text += `${declareHint}\n`;
     const code = error instanceof StepError && error.hitWaitTimeout ? 1 : 2;
-    const failure = scrubber ? scrubber.deep(failureOf(error)) : failureOf(error);
+    const failure = scrubber ? redactFailure(failureOf(error), scrubber) : failureOf(error);
     const written = ranScenario && error.run ? error.run.path : undefined;
     if (written) {
       try {
@@ -461,7 +472,12 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
     return { ...failed(text, code), failure };
   }
 
-  path = await labelRecord(path, { ...spec, canaries });
+  try {
+    path = await labelRecord(path, { ...spec, canaries });
+  } catch {
+    // Only a fixed sentence: a file system message can quote a path.
+    return { ...failed('Run failed: the record could not be finalized.\n'), path, failure: { reason: 'runFailed' } };
+  }
   if (spec.label !== undefined) records.run.label = spec.label;
   if (spec.store !== undefined) {
     records.run.store = spec.store;
@@ -607,11 +623,13 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     () => warnNetwork(args, parsed, io),
   );
   if (outcome.serverContainerWarning) io.stderr(`Warning: ${outcome.serverContainerWarning}\n`);
-  if (!outcome.summary && args.json && outcome.failure) {
-    const failure = { error: outcome.failure, ...(outcome.path && { record: outcome.path }) };
-    // Scrub the values, not the printed text, so a hit changes no quote and the output stays JSON.
-    io.stdout(`${JSON.stringify(gtmOverride ? new Scrubber(gtmOverride.gtmAuth).deep(failure) : failure, null, 2)}\n`);
-  }
+  const printFailure = (failure: RunFailure, record: string | undefined) => {
+    if (!args.json) return;
+    const redact = gtmOverride ? new Scrubber(gtmOverride.gtmAuth) : undefined;
+    const object = { error: redact ? redactFailure(failure, redact) : failure, ...(record && { record: redact ? redact.text(record) : record }) };
+    io.stdout(`${JSON.stringify(object, null, 2)}\n`);
+  };
+  if (!outcome.summary && outcome.failure) printFailure(outcome.failure, outcome.path);
   if (args.identityOut !== undefined && outcome.path) {
     try {
       await writeIdentityOut(args.identityOut, buildIdentityOut(await readRun(outcome.path)));
@@ -619,6 +637,7 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
     } catch (error) {
       // Only the error code: a message from the file system or the parser could quote a value.
       io.stderr(`Cannot write the identity file ${args.identityOut}: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}.\n`);
+      if (outcome.summary) printFailure({ reason: 'runFailed' }, outcome.path);
       return 2;
     }
   }

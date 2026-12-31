@@ -127,7 +127,7 @@ export function buildSuiteModel(manifest: SuiteManifest, records: SuiteRecords):
               status: cell.status,
               exitCode: cell.exitCode,
               ...(cell.failed && { failed: cell.failed }),
-              ...(cell.error && { error: cell.error }),
+              ...(cell.error && { error: errorView(cell.error) }),
               ...(cell.rulesSkipped !== undefined && { rulesSkipped: cell.rulesSkipped }),
               ...(cell.baseline && { baseline: cell.baseline }),
               model: loaded && buildReportModel(loaded),
@@ -178,12 +178,14 @@ function isErrorField(value: unknown): boolean {
   if (value === undefined) return true;
   if (typeof value !== 'object' || value === null) return false;
   const e = value as Record<string, unknown>;
-  return (
-    typeof e.reason === 'string' &&
-    (FAILURE_REASONS as readonly string[]).includes(e.reason) &&
-    (e.step === undefined || (typeof e.step === 'string' && /^[A-Za-z0-9._-]+$/.test(e.step))) &&
-    (e.wait === undefined || (typeof e.wait === 'object' && e.wait !== null && !Array.isArray(e.wait)))
-  );
+  return typeof e.reason === 'string' && (e.step === undefined || typeof e.step === 'string');
+}
+
+/** A hand-edited or redacted manifest still loads: a reason outside the fixed list reads `runFailed`, and a step that is not label-shaped is left out. */
+function errorView(error: SuiteCell['error']): SuiteCell['error'] {
+  if (!error) return undefined;
+  const reason = (FAILURE_REASONS as readonly string[]).includes(error.reason) ? error.reason : 'runFailed';
+  return { reason: reason as NonNullable<SuiteCell['error']>['reason'], ...(error.step !== undefined && /^[A-Za-z0-9._-]+$/.test(error.step) && { step: error.step }) };
 }
 
 function isStoreList(value: unknown): boolean {

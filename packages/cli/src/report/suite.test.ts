@@ -252,6 +252,16 @@ test('report on a suite directory writes the page and survives a missing and an 
   expect(html).toContain('Warning: gone (published)');
 });
 
+test('J160: a manifest whose error cell was redacted or edited still reports, with an unknown reason shown as runFailed and a non-label step left out', async () => {
+  const cells = (manifest as unknown as { cells: Record<string, unknown>[] }).cells.map((c, i) => (i === 0 ? { ...c, status: 'error', exitCode: 2, error: { reason: 'stepFailed', step: '[redacted] here' } } : i === 1 ? { ...c, status: 'error', exitCode: 1, error: { reason: 'madeUp', step: 'wait-2' } } : c));
+  await writeFile(join(dir, 'suite.json'), JSON.stringify({ ...manifest, cells }));
+  const out = join(dir, 'out', 'suite.html');
+  expect(await main(['report', dir, '--html', out], io().io)).toBe(0);
+  const html = await readFile(out, 'utf8');
+  expect(html).toContain('ERROR (exit 2, stepFailed)');
+  expect(html).toContain('ERROR (exit 1, runFailed at wait-2)');
+});
+
 test('a suite --out folder with one suite child reports that suite and says which', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'pw-suite-out-'));
   try {

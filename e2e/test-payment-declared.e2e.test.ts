@@ -109,7 +109,9 @@ test('a declared run prints no email, hash or cookie value that the run recorded
 test('a run without a declaration prints no email, hash or cookie value either', async () => {
   const r = await run('test-payment-declared-leak', allow, await config(['localhost']));
   expect(r.code).toBe(2);
-  expect(JSON.parse(r.stdout)).toMatchObject({ error: { reason: 'stepFailed' } });
+  const printed = JSON.parse(r.stdout) as { error: Record<string, unknown>; record: string };
+  expect(Object.keys(printed)).toEqual(['error', 'record']);
+  expect(printed.error).toEqual({ reason: 'stepFailed', step: 'payment-5' });
   expect(r.stderr).toContain('test mode not detected');
   const recordPath = /^Record: (.+)$/m.exec(r.stderr)?.[1];
   expect(recordPath).toBeDefined();

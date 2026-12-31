@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { hashEmail, hashPhone } from '../packages/core/src/index.ts';
@@ -129,3 +129,19 @@ test('I160-4: a missing folder, a folder, a link and an empty path exit 2 with n
   expect(suite.code).toBe(2);
   expect(suite.stderr).toContain('--identity-out is only for run');
 }, 240_000);
+
+test('J160: an identity file that cannot be written after a good run exits 2 and prints the runFailed error with the record', async () => {
+  const folder = join(outDir, 'read-only');
+  await mkdir(folder, { recursive: true });
+  await chmod(folder, 0o555);
+  try {
+    const r = await runCli([...args(join(outDir, 'unwritable'), ['--json', '--identity-out', join(folder, 'id.json')])]);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toMatch(/Cannot write the identity file .*: (EACCES|EPERM)\./);
+    const printed = JSON.parse(r.stdout) as { error: unknown; record: string };
+    expect(printed.error).toEqual({ reason: 'runFailed' });
+    expect(printed.record).toMatch(/\.jsonl$/);
+  } finally {
+    await chmod(folder, 0o755);
+  }
+}, 120_000);

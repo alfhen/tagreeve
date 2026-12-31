@@ -8,7 +8,7 @@ import { useTempDirs } from './temp-dir.test-helper.ts';
 
 const tempDir = useTempDirs();
 
-const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, ghost: false, launchFail: undefined as string | undefined, hitWait: undefined as { vendor: string[]; event?: string[]; host?: string[]; timeoutMs: number } | undefined, noRun: false }));
+const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, ghost: false, label: undefined as string | undefined, launchFail: undefined as string | undefined, hitWait: undefined as { vendor: string[]; event?: string[]; host?: string[]; timeoutMs: number } | undefined, noRun: false }));
 
 vi.mock('@tagreeve/recorder', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tagreeve/recorder')>();
@@ -18,13 +18,13 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
       failStart.seen = { start: opts.parsed.start, vars: opts.parsed.vars };
       failStart.calls++;
       failStart.atRecord?.();
-      if (failStart.launchFail) throw new Error(failStart.launchFail);
+      if (failStart.launchFail) throw new actual.BrowserMissingError();
       if (failStart.containerFail) throw new actual.ServerContainerFailure('container did not start', { path: join(opts.outDir!, 'x.jsonl') } as never);
       if (!failStart.on) return actual.recordScenario(opts);
       const path = join(opts.outDir!, 'failed-start.jsonl');
       const step = JSON.stringify({ type: 'step', index: 0, label: 'start', error: `navigation to ${opts.parsed.start} failed` });
       await writeFile(path, `{"type":"run"}\n${step}\n`);
-      const error = new actual.StepError('start', failStart.message ?? `navigation to ${opts.parsed.start} failed`, failStart.hitWait);
+      const error = new actual.StepError(failStart.label ?? 'start', failStart.message ?? `navigation to ${opts.parsed.start} failed`, failStart.hitWait);
       if (!failStart.noRun) error.run = { path: failStart.ghost ? join(opts.outDir!, 'ghost.jsonl') : path } as never;
       throw error;
     },
@@ -516,7 +516,7 @@ test('J160: --json prints one error object with a fixed reason, and no text run 
   } finally {
     failStart.containerFail = false;
   }
-  failStart.launchFail = "Executable doesn't exist at /x/chromium";
+  failStart.launchFail = 'launch';
   try {
     expect(JSON.parse((await warnRun(head, WAIT, { json: true })).out)).toEqual({ error: { reason: 'browserMissing' } });
   } finally {
@@ -565,6 +565,27 @@ test('J160: a failed identity file write still leaves the JSON error on stdout',
   } finally {
     failStart.hitWait = undefined;
   }
+});
+
+test('J160-4: a failed click step is stepFailed with its label and exits 2', async () => {
+  failStart.label = 'click-1';
+  failStart.message = 'no selector of the list matched within 10000 ms.';
+  try {
+    const r = await warnRun('start: /\n', '  - click: "#no-such-button"\n', { json: true });
+    expect(r.code).toBe(2);
+    expect(JSON.parse(r.out).error).toEqual({ reason: 'stepFailed', step: 'click-1' });
+  } finally {
+    failStart.label = undefined;
+    failStart.message = undefined;
+  }
+});
+
+test('J160: a GTM auth equal to the reason does not rewrite the reason or the keys of the printed error', async () => {
+  const dir = await tempDir('pw-run-');
+  const file = join(dir, 'override.json');
+  await writeFile(file, JSON.stringify({ container: 'GTM-PWTEST1', gtmAuth: 'stepFailed', gtmPreview: 'env-99' }));
+  const r = await warnRun('start: /\n', WAIT, { json: true, gtmOverride: file });
+  expect(JSON.parse(r.out)).toMatchObject({ error: { reason: 'stepFailed', step: 'start' } });
 });
 
 test('J160: a usage error before the run prints nothing on stdout with --json', async () => {

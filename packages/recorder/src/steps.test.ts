@@ -9,6 +9,7 @@ import {
   createCartCheck,
   fillValue,
   hasHandoff,
+  BrowserMissingError,
   playScenario,
   recordScenario,
   resolveSitePath,
@@ -927,4 +928,12 @@ describe('wait: { hit }', () => {
     expect(error.message).toBe('step "wait-1": page did not reach /never* within 200ms');
     expect(error.hitWaitTimeout).toBe(false);
   });
+});
+
+test('J160: a launch that fails because Chromium is missing throws BrowserMissingError, and a step message that says so does not', async () => {
+  const base = { networkMode: 'stub' as const, outDir: 'unused', site: 'http://localhost', parsed: parseScenario('start: /\nsteps:\n  - visit: /\n') };
+  const missing = recordScenario({ ...base, launch: (() => Promise.reject(new Error("browserType.launch: Executable doesn't exist at /x"))) as never });
+  await expect(missing).rejects.toBeInstanceOf(BrowserMissingError);
+  const other = recordScenario({ ...base, launch: (() => Promise.reject(new Error('disk full'))) as never });
+  await expect(other).rejects.toThrow('disk full');
 });
