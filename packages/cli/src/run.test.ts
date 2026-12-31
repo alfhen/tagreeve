@@ -928,11 +928,12 @@ describe('a write that fails after a finished run', () => {
     await writeFile(scenario, 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
     const out: string[] = [];
     const err: string[] = [];
+    const order: string[] = [];
     failStart.finished = true;
     failStart.writeFails = true;
     try {
-      const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), json, identityOut: join(dir, 'id.json') } as unknown as RunArgs, { stdout: (t) => out.push(t), stderr: (t) => err.push(t) });
-      return { code, out: out.join(''), err: err.join(''), dir };
+      const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), json, identityOut: join(dir, 'id.json') } as unknown as RunArgs, { stdout: (t) => { out.push(t); order.push('stdout'); }, stderr: (t) => { err.push(t); order.push('stderr'); } });
+      return { code, out: out.join(''), err: err.join(''), dir, order };
     } finally {
       failStart.finished = false;
       failStart.writeFails = false;
@@ -944,6 +945,8 @@ describe('a write that fails after a finished run', () => {
     expect(r.code).toBe(2);
     expect(r.out).toMatch(/Record: .*\.jsonl/);
     expect(r.out).not.toContain('Identity file:');
+    expect(r.out.endsWith('\n')).toBe(true);
+    expect(r.order).toEqual(['stdout', 'stderr']);
     expect(r.err).toContain('Cannot write the identity file ');
     expect(r.err).toContain(': ENOSPC.');
     expect(r.err).not.toContain('no space left');
@@ -957,25 +960,40 @@ describe('a write that fails after a finished run', () => {
   });
 });
 
-test.skipIf(process.getuid?.() === 0)('I170-4: a folder that takes no new file exits 2 before the recorder starts, names the code and leaves no file', async () => {
+const probeFault = vi.hoisted(() => ({ code: undefined as string | undefined }));
+
+// Root can write into a read-only folder, so the refusal is injected where the probe creates its file.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    open: (async (...args: Parameters<typeof actual.open>) => {
+      if (probeFault.code && String(args[0]).includes('.identity-out-')) throw Object.assign(new Error(`${probeFault.code}: cannot open ${String(args[0])}`), { code: probeFault.code });
+      return actual.open(...args);
+    }) as typeof actual.open,
+  };
+});
+
+test('I170-4: a folder that takes no new file exits 2 before the recorder starts, names the code only and leaves no file', async () => {
   const dir = await tempDir('pw-run-');
   const scenario = join(dir, 's.yaml');
   await writeFile(scenario, 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
-  const folder = join(dir, 'ro');
+  const folder = join(dir, 'dest');
   await mkdir(folder);
-  await chmod(folder, 0o555);
   const calls = failStart.calls;
   const err: string[] = [];
+  probeFault.code = 'EACCES';
   try {
     const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), identityOut: join(folder, 'id.json') } as unknown as RunArgs, { stdout: () => undefined, stderr: (t) => err.push(t) });
     expect(code).toBe(2);
-    expect(err.join('')).toContain('EACCES');
-    expect(failStart.calls).toBe(calls);
-    expect(await readdir(folder)).toEqual([]);
-    expect(await readdir(dir)).not.toContain('out');
+    expect(err.join('')).toContain('cannot take a new file: EACCES.');
+    expect(err.join('')).not.toContain('cannot open');
   } finally {
-    await chmod(folder, 0o755);
+    probeFault.code = undefined;
   }
+  expect(failStart.calls).toBe(calls);
+  expect(await readdir(folder)).toEqual([]);
+  expect(await readdir(dir)).not.toContain('out');
 });
 
 test('I160-4: --identity-out with a missing folder, a folder, a link or an empty path exits 2 before the recorder starts', async () => {

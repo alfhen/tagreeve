@@ -69,12 +69,27 @@ test('I160-1: --identity-out writes an owner-only file with the host, window, id
     ]),
   );
   for (const hit of data.hits) expect(Object.keys(hit)).toEqual(['vendor', 'event', 't', 'ids']);
-  // Each entry's t is the recorded time of the hit it came from; the two page_view hits of one vendor differ.
-  const recorded = r.records!.hits.map((h) => `${h.vendor}|${h.event}|${h.t}`);
-  for (const hit of data.hits) expect(recorded, `${hit.vendor} ${hit.event}`).toContain(`${hit.vendor}|${hit.event}|${hit.t}`);
-  const ga4Views = data.hits.filter((h) => h.vendor === 'ga4' && h.event === 'page_view');
-  expect(new Set(ga4Views.map((h) => h.t)).size).toBe(ga4Views.length);
-  expect(ga4Views.length).toBeGreaterThan(1);
+  // Each entry's t is the time of the hit its own request recorded. An entry is tied to its request by an ID that only that request holds, so swapped times fail.
+  const { hits, requests } = r.records!;
+  const timeOf = (vendor: string, event: string, needle: string) => {
+    const owner = requests.filter((q) => `${q.url} ${q.postData ?? ''}`.includes(needle));
+    const times = hits.filter((h) => h.vendor === vendor && h.event === event && owner.some((q) => q.id === h.requestId)).map((h) => h.t);
+    expect(times, `${vendor} ${event} ${needle}`).toHaveLength(1);
+    return times[0]!;
+  };
+  const owned = [['ga4', 'page_view', 'pw-eid-prefix-1'], ['sgtm', 'purchase', 'pw-eid-prefix-2'], ['sgtm', 'purchase', DATA_TAG_EID], ['meta-gateway', 'PageView', GATEWAY.event_id]] as const;
+  const seen = new Set<number>();
+  for (const [vendor, event, id] of owned) {
+    const entry = data.hits.find((h) => h.vendor === vendor && h.event === event && Object.values(h.ids).includes(id))!;
+    expect(entry.t, `${vendor} ${id}`).toBe(timeOf(vendor, event, id));
+    seen.add(entry.t);
+  }
+  expect(seen.size, 'the four owned hits have four different times').toBe(owned.length);
+  // The control page_view has no ID of its own: its time is the one ga4 page_view hit that no ID above owns.
+  const prefixTime = timeOf('ga4', 'page_view', 'pw-eid-prefix-1');
+  const control = data.hits.find((h) => h.vendor === 'ga4' && h.event === 'page_view' && h.ids.client_id === CID && h.ids.event_id === undefined)!;
+  expect(control.t).not.toBe(prefixTime);
+  expect(hits.filter((h) => h.vendor === 'ga4' && h.event === 'page_view').map((h) => h.t)).toContain(control.t);
 }, 240_000);
 
 test('I160-2: stdout, stderr and the HTML report hold none of the file values, in --json and in text mode', async () => {
@@ -89,14 +104,20 @@ test('I160-2: stdout, stderr and the HTML report hold none of the file values, i
     expect(await report(join(dir, record), html)).toBe(0);
     const text = await readFile(html, 'utf8');
     const written = data.hits.flatMap((h) => Object.values(h.ids));
+    const { identity } = data;
     const protectedValues = [
-      data.identity.email, data.identity.phone, ...forms(data.identity.email.trim().toLowerCase()), ...forms('+' + data.identity.phone.replace(/\D/g, '')), ...forms(data.identity.phone.replace(/\D/g, '')),
-      CID, 'pw-eid-prefix-2', DATA_TAG_EID, FBP_CONTROL, 'pw-eid-prefix-1', ...Object.values(GATEWAY), ...written,
+      identity.email, identity.phone, identity.emailSha256, identity.phoneSha256, identity.phoneDigitsSha256,
+      ...forms(identity.email.trim().toLowerCase()), ...forms('+' + identity.phone.replace(/\D/g, '')), ...forms(identity.phone.replace(/\D/g, '')),
+      ...written,
     ];
-    // Controls: the IDs are in the record the report reads and in the file, so an absence below means something.
+    // Controls: every value is in this run's file and the two Data Client IDs are among the written IDs, so an absence below means something.
+    expect(written).toEqual(expect.arrayContaining([CID, FBP_CONTROL, 'pw-eid-prefix-1', 'pw-eid-prefix-2', DATA_TAG_EID, ...Object.values(GATEWAY)]));
+    expect(identity.phoneDigitsSha256).toBe(sha256Hex(identity.phone.replace(/\D/g, '')));
     expect(await readFile(join(dir, record), 'utf8')).toContain(GATEWAY.event_id);
-    expect(written).toEqual(expect.arrayContaining([CID, FBP_CONTROL, ...Object.values(GATEWAY)]));
-    for (const [name, body] of Object.entries({ stdout: r.stdout, stderr: r.stderr, html: text })) for (const value of protectedValues) expect(body.includes(value), `${mode} ${name} holds a protected value`).toBe(false);
+    const leaks = (body: string) => protectedValues.filter((value) => body.includes(value));
+    expect(leaks(`${r.stdout}${DATA_TAG_EID}`), 'the scan catches a Data Client event ID').toEqual([DATA_TAG_EID]);
+    expect(leaks(`${text}${identity.phoneDigitsSha256}`)).toContain(identity.phoneDigitsSha256);
+    for (const [name, body] of Object.entries({ stdout: r.stdout, stderr: r.stderr, html: text })) expect(leaks(body), `${mode} ${name} holds protected values`).toEqual([]);
     if (mode === 'json') expect((JSON.parse(r.stdout) as { identityOut: string }).identityOut).toBe(file);
     else expect(r.stdout).toContain(`Identity file: ${file}`);
     const runLine = JSON.parse((await readFile(join(dir, record), 'utf8')).split('\n')[0]!) as { site: string; startedAt: number };

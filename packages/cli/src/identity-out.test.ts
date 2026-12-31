@@ -8,7 +8,7 @@ import { parseCli } from './args.ts';
 import { buildIdentityOut, checkIdentityOutPath, writeIdentityOut } from './identity-out.ts';
 import { useTempDirs } from './temp-dir.test-helper.ts';
 
-const probe = vi.hoisted(() => ({ code: undefined as string | undefined }));
+const probe = vi.hoisted(() => ({ code: undefined as string | undefined, closeFails: false, opened: [] as string[] }));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -16,7 +16,16 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...actual,
     open: (async (...args: Parameters<typeof actual.open>) => {
       if (probe.code) throw Object.assign(new Error(`${probe.code}: cannot open ${String(args[0])}`), { code: probe.code });
-      return actual.open(...args);
+      const handle = await actual.open(...args);
+      probe.opened.push(String(args[0]));
+      if (probe.closeFails) {
+        const close = handle.close.bind(handle);
+        handle.close = async () => {
+          await close();
+          throw Object.assign(new Error('EIO'), { code: 'EIO' });
+        };
+      }
+      return handle;
     }) as typeof actual.open,
   };
 });
@@ -153,6 +162,28 @@ test('I170-4: a folder that stats fine but takes no new file is refused with the
   expect(await readdir(dir)).toEqual([]);
   expect(await checkIdentityOutPath(join(dir, 'new.json'))).toBeUndefined();
   expect(await readdir(dir)).toEqual([]);
+});
+
+test('I170-4: the probe goes into the folder a link points to, and a failed close still removes the probe file', async () => {
+  const dir = await tempDir('identity-out-');
+  await mkdir(join(dir, 'real', 'deep'), { recursive: true });
+  await mkdir(join(dir, 'other'));
+  await symlink(join(dir, 'real', 'deep'), join(dir, 'link'));
+  // `link/..` is `real` on disk, and `dir` once the link is folded away; the probe must be created in the first.
+  const path = `${join(dir, 'link')}/../new.json`;
+  probe.opened.length = 0;
+  expect(await checkIdentityOutPath(path)).toBeUndefined();
+  expect(probe.opened).toHaveLength(1);
+  expect(probe.opened[0]!.startsWith(`${join(dir, 'link')}/../.identity-out-`)).toBe(true);
+  probe.closeFails = true;
+  try {
+    expect(await checkIdentityOutPath(path)).toBeUndefined();
+  } finally {
+    probe.closeFails = false;
+  }
+  expect(await readdir(join(dir, 'real'))).toEqual(['deep']);
+  expect(await readdir(dir)).toEqual(expect.arrayContaining(['real', 'other', 'link']));
+  expect((await readdir(dir)).filter((n) => n.startsWith('.identity-out-'))).toEqual([]);
 });
 
 test('I160-4: --identity-out is a run option and every other command, suite included, refuses it', () => {

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, open, rename, stat, unlink } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, sep } from 'node:path';
 import { hashEmail, hashPhone, hashPhoneDigits, type Hit, type Request, type RunRecords } from '@tagreeve/core';
 import { exportIdsOf } from '@tagreeve/decoders';
 
@@ -59,7 +59,8 @@ export function buildIdentityOut(records: Pick<RunRecords, 'run' | 'steps' | 're
   };
 }
 
-const tempPath = (path: string): string => join(dirname(path), `.identity-out-${randomBytes(6).toString('hex')}.tmp`);
+// Not path.join: it folds `link/..` before the filesystem follows the link, which would pick a different folder than the one the destination is in.
+const tempPath = (path: string): string => `${dirname(path)}${dirname(path).endsWith(sep) ? '' : sep}.identity-out-${randomBytes(6).toString('hex')}.tmp`;
 
 /** The reason the path cannot be written, or undefined. Names no value. */
 export async function checkIdentityOutPath(path: string): Promise<string | undefined> {
@@ -78,12 +79,22 @@ export async function checkIdentityOutPath(path: string): Promise<string | undef
     return `--identity-out ${path}: the folder ${dirname(path)} does not exist.`;
   }
   // The same create-and-remove that writeIdentityOut does, so a folder that stats fine but takes no file fails before the run.
+  const probe = tempPath(path);
+  let created;
   try {
-    const probe = tempPath(path);
-    await (await open(probe, 'wx', 0o600)).close();
-    await unlink(probe);
+    created = await open(probe, 'wx', 0o600);
   } catch (error) {
     return `--identity-out ${path}: the folder ${dirname(path)} cannot take a new file: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}.`;
+  }
+  try {
+    await created.close();
+  } catch {
+    // The unlink below still runs, so a failed close leaves no probe file.
+  }
+  try {
+    await unlink(probe);
+  } catch (error) {
+    return `--identity-out ${path}: the folder ${dirname(path)} took a test file but it could not be removed: ${(error as NodeJS.ErrnoException).code ?? 'unknown error'}.`;
   }
   return undefined;
 }

@@ -87,7 +87,7 @@ export interface DataClientHitIds {
 
 const idText = (v: unknown): string | undefined => str(v) ?? (typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined);
 
-/** The client ID, user ID and event ID of the one hit `decode` returns for `req`, directly or behind the Stape custom loader, read as `decode` reads them. */
+/** The client ID, user ID and event ID of the one hit `decode` returns for `req`, directly or behind the Stape custom loader. The client and user IDs are read as `decode` reads them; the event ID is read only here, because `decode` deliberately leaves it out of the hit. */
 export function sgtmDataClientHitIds(req: Request): DataClientHitIds[] {
   const real = dataRequest(req, false) ? req : unwrapStapeLoader(req);
   const url = real && dataRequest(real, real !== req);

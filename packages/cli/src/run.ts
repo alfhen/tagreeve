@@ -592,9 +592,11 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
   );
   if (outcome.serverContainerWarning) io.stderr(`Warning: ${outcome.serverContainerWarning}\n`);
   let identityFailure: string | undefined;
+  let finishedRecord: ReturnType<typeof readRun> | undefined;
   if (args.identityOut !== undefined && outcome.path) {
     try {
-      await writeIdentityOut(args.identityOut, buildIdentityOut(await readRun(outcome.path)));
+      finishedRecord = readRun(outcome.path);
+      await writeIdentityOut(args.identityOut, buildIdentityOut(await finishedRecord));
       if (outcome.summary) outcome.summary.identityOut = args.identityOut;
     } catch (error) {
       // Only the error code: a message from the file system or the parser could quote a value.
@@ -611,7 +613,12 @@ export async function runCommand(args: RunArgs, io: Io): Promise<number> {
   if (listed.length) outcome.summary.defaults = listed;
   let code: 0 | 1 = outcome.code === 1 ? 1 : 0;
   if (baseline && outcome.path) {
-    applyBaseline(outcome.summary, compareBaseline(baseline, await readRun(outcome.path)));
+    // A record that could not be read for the identity file fails the same way here: the summary and the code-only line stay.
+    const compared = await (finishedRecord ?? readRun(outcome.path)).then((r) => compareBaseline(baseline, r), (error: unknown) => {
+      if (!identityFailure) throw error;
+      return undefined;
+    });
+    if (compared) applyBaseline(outcome.summary, compared);
     if (outcome.summary.baseline?.drift) code = 1;
   }
   const output = args.json ? `${JSON.stringify(outcome.summary, null, 2)}\n` : `${formatSummary(outcome.summary)}\n`;
