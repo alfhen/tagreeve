@@ -45,6 +45,11 @@ export interface RecordingProxyOptions {
   readonly forward: ProxyHandler;
   /** Called for a call to the server report path, which is answered 204 and never reaches `handler`. */
   readonly report?: (request: ProxyRequest) => void;
+  /**
+   * Called for a request bound for `handler` whose connection closed before its body was read, so no handler saw it.
+   * Not called once `close()` has begun.
+   */
+  readonly onIncomplete?: () => void;
   readonly idleTimeoutMs?: number;
   readonly maxBodyBytes?: number;
 }
@@ -177,11 +182,22 @@ export async function createRecordingProxy(options: RecordingProxyOptions): Prom
 
   async function dispatch(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     const receivedAt = Date.now();
-    const { body, complete } = await readBody(req);
+    const method = req.method ?? 'GET';
+    const isReport = Boolean(options.report) && isServerReportUrl(url);
+    const forwardClass = isReport ? undefined : classifyForward(method, url);
+    let read: { body: Buffer; complete: boolean };
+    try {
+      read = await readBody(req);
+      if (!req.complete) throw new Error('closed before the end of the request');
+    } catch (error) {
+      if (!isReport && !forwardClass && !closed) options.onIncomplete?.();
+      throw error;
+    }
+    const { body, complete } = read;
     const headers = { ...req.headers };
     delete headers['proxy-authorization'];
     const request: ProxyRequest = {
-      method: req.method ?? 'GET',
+      method,
       url: url.href,
       headers,
       body,
@@ -190,7 +206,7 @@ export async function createRecordingProxy(options: RecordingProxyOptions): Prom
     };
     let answer: ProxyResponse;
     try {
-      if (options.report && isServerReportUrl(url)) {
+      if (options.report && isReport) {
         try {
           options.report(request);
         } catch {
@@ -199,7 +215,6 @@ export async function createRecordingProxy(options: RecordingProxyOptions): Prom
         res.writeHead(204).end();
         return;
       }
-      const forwardClass = classifyForward(request.method, url);
       if (forwardClass) {
         counts[forwardClass] += 1;
         try {

@@ -69,8 +69,16 @@ interface HitFields {
 }
 
 /** What the stand-in sends for a hit: everything (the default), nothing, one GA4 call, or one call no decoder reads. */
-type SendMode = 'all' | 'none' | 'ga4' | 'custom';
-const SEND_MODES: readonly SendMode[] = ['none', 'ga4', 'custom'];
+type SendMode = 'all' | 'none' | 'ga4' | 'custom' | 'late' | 'lateforward';
+const SEND_MODES: readonly SendMode[] = ['none', 'ga4', 'custom', 'late', 'lateforward'];
+/**
+ * `send=late` and `send=lateforward` keep calling every `LATE_EVERY_MS` until the container is killed, for at most `LATE_FOR_MS`.
+ * With `late` each round is one vendor call and one Google load, so the calls never go quiet for the recorder's 1 s, it stops
+ * recording at its 5 s limit, and the rounds that follow arrive after the recording stopped. With `lateforward` each round is a
+ * Google load only, which is a forward and never a recorded call.
+ */
+export const LATE_EVERY_MS = 40;
+export const LATE_FOR_MS = 12_000;
 export const CUSTOM_URL = 'https://collect.pw-custom.example.invalid/hit';
 /** Free text that the container logs on a silent hit, which no category pattern reads. The record and the reports must not hold it. */
 export const SILENT_FREE_TEXT = 'pw-free-text-marker /private/pw-path?token=pw-fixture-access-token';
@@ -252,6 +260,15 @@ export function createStandIn(env: StandInEnv, options: StandInOptions = {}): { 
         silentLogged += 1;
         console.error(SILENT_DIAGNOSTIC_LINE);
         console.error(`${SILENT_FREE_TEXT} config=${FIXTURE_CONFIG} credential=${SILENT_CREDENTIAL_MARKER}`);
+      }
+      return;
+    }
+    if (fields.send === 'late' || fields.send === 'lateforward') {
+      const until = Date.now() + LATE_FOR_MS;
+      while (!closing && Date.now() < until) {
+        if (fields.send === 'late') await viaProxy('POST', CUSTOM_URL, '{}').catch(() => undefined);
+        await viaProxy('GET', `${DESTINATION_BASE}${DEFAULT_DESTINATION}`).catch(() => undefined);
+        await new Promise((resolve) => setTimeout(resolve, LATE_EVERY_MS));
       }
       return;
     }

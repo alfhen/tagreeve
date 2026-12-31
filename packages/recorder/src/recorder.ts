@@ -33,6 +33,7 @@ import {
   type ServerContainerErrorClass,
   type ServerContainerDiagnostics,
   type ServerContainerForwardAnswers,
+  type ServerContainerUnrecorded,
   type ServerContainerPassThrough,
   type Step,
   type TagReport,
@@ -892,7 +893,7 @@ export class Recorder {
   private recordServerContainer(
     requests: readonly Request[],
     hits: readonly Hit[],
-    counts: { passThrough: ServerContainerPassThrough; passThroughAnswers: Record<keyof ServerContainerPassThrough, ServerContainerForwardAnswers>; refused: number; diagnostics: ServerContainerDiagnostics } | undefined,
+    counts: { passThrough: ServerContainerPassThrough; passThroughAnswers: Record<keyof ServerContainerPassThrough, ServerContainerForwardAnswers>; refused: number; diagnostics: ServerContainerDiagnostics; unrecorded: ServerContainerUnrecorded } | undefined,
     flags: Flag[],
   ): void {
     const options = this.options.serverContainer;
@@ -907,6 +908,7 @@ export class Recorder {
       passThrough: counts?.passThrough ?? { serverjs: 0, config: 0, destination: 0 },
       ...(counts ? { passThroughAnswers: counts.passThroughAnswers } : {}),
       refused: counts?.refused ?? 0,
+      ...(counts ? { unrecorded: counts.unrecorded } : { unrecorded: { late: 0, incomplete: 0 } }),
       unlinked: hits.filter((h) => fromContainer.has(h.requestId) && h.via === undefined).length,
       ...(failure ? { error: failure.errorClass } : {}),
       ...(diagnostics ? { diagnostics } : {}),
@@ -1284,6 +1286,7 @@ export class Recorder {
     await Promise.allSettled([...this.pending]);
     const containerCounts = this.session && { passThrough: this.session.passThrough(), passThroughAnswers: this.session.passThroughAnswers(), refused: this.session.refused(), diagnostics: this.session.diagnostics() };
     await this.stopSession();
+    const unrecorded = this.session?.unrecorded();
 
     const netLog = await this.readNetLog();
     if (netLog) {
@@ -1324,7 +1327,7 @@ export class Recorder {
     const notHooked = buildDataLayerNotHookedFlag({ runId: this.runId, loaders: this.loaderLayers, hooked: this.options.dataLayerNames ?? [], untrapped: this.untrappedLayerNames });
     if (notHooked) flags.push(notHooked);
     flags.push(...tallyFlags);
-    this.recordServerContainer(requests, hits, containerCounts, flags);
+    this.recordServerContainer(requests, hits, containerCounts && unrecorded && { ...containerCounts, unrecorded }, flags);
     let records: RunRecords = {
       run: this.run,
       steps: this.steps,

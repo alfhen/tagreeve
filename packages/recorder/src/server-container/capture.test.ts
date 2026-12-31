@@ -351,6 +351,28 @@ describe('the session taps', () => {
     expect(reports).toHaveLength(1);
   });
 
+  test('a call after stopRecording is answered, records nothing and counts late until the container stops', () => {
+    const { taps, captured } = setup();
+    taps.handler(call());
+    expect(taps.unrecorded()).toEqual({ late: 0, incomplete: 0 });
+    taps.stopRecording();
+    expect(taps.handler(call()).status).toBe(200);
+    expect(captured).toHaveLength(1);
+    expect(taps.captured()).toBe(1);
+    expect(taps.unrecorded()).toEqual({ late: 1, incomplete: 0 });
+    taps.stopCountingLate();
+    taps.handler(call());
+    expect(taps.unrecorded()).toEqual({ late: 1, incomplete: 0 });
+  });
+
+  test('a request cut off counts incomplete, but not once the session has begun to stop', () => {
+    const { taps } = setup();
+    taps.incomplete();
+    taps.stopCountingIncomplete();
+    taps.incomplete();
+    expect(taps.unrecorded()).toEqual({ late: 0, incomplete: 1 });
+  });
+
   test('an incomplete body is an invalid report', () => {
     const { taps, reports, captured } = setup();
     taps.report(call({ url: REPORT, body, bodyComplete: false }));

@@ -40,6 +40,8 @@ export interface ServerContainerSummary {
   error?: ServerContainerErrorClass;
   /** Stape loader requests sent to the container at their real path. */
   loaderUnwrapped?: number;
+  /** Calls the recording missed. Absent for a record written before the count. */
+  unrecorded?: { late: number; incomplete: number };
 }
 
 export interface NotExactCounts {
@@ -149,6 +151,7 @@ function serverContainerOf(records: RunRecords): ServerContainerSummary | undefi
     notExact: notExactCounts(sent),
     ...(container.error && { error: container.error }),
     ...(container.loaderUnwrapped && { loaderUnwrapped: container.loaderUnwrapped.requests }),
+    ...(container.unrecorded && { unrecorded: { ...container.unrecorded } }),
   };
 }
 
@@ -315,7 +318,9 @@ function serverContainerLines(summary: Summary): string[] {
   const error = testServerContainer && c.error ? `, failed (${c.error})` : '';
   const calls = `${c.calls} vendor call${c.calls === 1 ? '' : 's'}, ${c.exact} linked exactly, ${c.probable} probable, ${c.unlinked} unlinked`;
   const loader = c.loaderUnwrapped ? `; ${c.loaderUnwrapped} Stape loader request${c.loaderUnwrapped === 1 ? '' : 's'} sent as their real path` : '';
-  return [`Server container: ${head}${error}; ${calls}; ${c.forwarded} request${c.forwarded === 1 ? '' : 's'} forwarded to Google${c.error ? '' : rejectedSuffix(summary)}${loader}`, SERVER_CONTAINER_LIMITS];
+  const late = c.unrecorded?.late ? `; ${c.unrecorded.late} call${c.unrecorded.late === 1 ? '' : 's'} after the recording stopped, not recorded` : '';
+  const cut = c.unrecorded?.incomplete ? `; ${c.unrecorded.incomplete} call${c.unrecorded.incomplete === 1 ? '' : 's'} cut off before ${c.unrecorded.incomplete === 1 ? 'it' : 'they'} ${c.unrecorded.incomplete === 1 ? 'was' : 'were'} read` : '';
+  return [`Server container: ${head}${error}; ${calls}; ${c.forwarded} request${c.forwarded === 1 ? '' : 's'} forwarded to Google${c.error ? '' : rejectedSuffix(summary)}${loader}${late}${cut}`, SERVER_CONTAINER_LIMITS];
 }
 
 const DATALAYER_EVENTS_SHOWN = 3;

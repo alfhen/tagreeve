@@ -39,6 +39,7 @@ export interface CaptureCoverage {
  * 0.13.0 adds, within version 5, the flag kind `undecodedPayload`.
  * 0.15.0 adds, within version 5, the notes `exception` and `serverContainerSilent` and the optional field `ServerContainerRecord.diagnostics`.
  * A later change adds, within version 5, the note `serverContainerForward`, the optional field `ServerContainerRecord.passThroughAnswers`, and `ServerContainerRecord.diagnostics` on every container run that counted a line.
+ * A later change adds, within version 5, the optional field `ServerContainerRecord.unrecorded`.
  * A new flag kind or a new optional field that an older reader of the same version reads correctly does not bump
  * the version. A new required field, or a changed meaning, does.
  * A record with no version is version 0.
@@ -74,6 +75,14 @@ export const SERVER_CONTAINER_DIAGNOSTIC_CATEGORIES = ['unclaimedRequest', 'tlsE
 export type ServerContainerDiagnosticCategory = (typeof SERVER_CONTAINER_DIAGNOSTIC_CATEGORIES)[number];
 export type ServerContainerDiagnostics = Partial<Record<ServerContainerDiagnosticCategory, number>>;
 
+/** Calls the recording missed. Counts only: no URL, method or body. */
+export interface ServerContainerUnrecorded {
+  /** Vendor calls the proxy answered after the recording stopped, counted until the container stopped. */
+  late: number;
+  /** Vendor-call requests whose connection closed before the proxy read them. The session's own stop is not counted. */
+  incomplete: number;
+}
+
 /** Counts and the image only. Never the config, a container ID or a host name of the container. */
 export interface ServerContainerRecord {
   /** The image reference, with its digest or ID. */
@@ -94,6 +103,8 @@ export interface ServerContainerRecord {
   loaderUnwrapped?: { loader: 'stape'; requests: number; loses: string };
   /** Set when the container's log had a line to count; an older record has it only when no hit was decoded from its calls. Counts per fixed category, never log text. */
   diagnostics?: ServerContainerDiagnostics;
+  /** Present on every container run of 0.16.0 or later; an older record has none. */
+  unrecorded?: ServerContainerUnrecorded;
 }
 
 export interface GtmOverrideTag {

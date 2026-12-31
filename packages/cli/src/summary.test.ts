@@ -457,6 +457,32 @@ describe('the rejected requests suffix', () => {
   });
 });
 
+test.each([
+  [{ late: 1, incomplete: 0 }, '; 1 call after the recording stopped, not recorded'],
+  [{ late: 2, incomplete: 0 }, '; 2 calls after the recording stopped, not recorded'],
+  [{ late: 0, incomplete: 1 }, '; 1 call cut off before it was read'],
+  [{ late: 0, incomplete: 3 }, '; 3 calls cut off before they were read'],
+  [{ late: 2, incomplete: 1 }, '; 2 calls after the recording stopped, not recorded; 1 call cut off before it was read'],
+])('the Server container line names the unrecorded counts %j', (unrecorded, text) => {
+  const records = serverRecords();
+  records.run.serverContainer!.unrecorded = unrecorded;
+  const summary = buildSummary(records, [], 'run.jsonl');
+  expect(summary.serverContainer?.unrecorded).toEqual(unrecorded);
+  expect(JSON.parse(JSON.stringify(summary)).serverContainer.unrecorded).toEqual(unrecorded);
+  expect(formatSummary(summary).split('\n').find((l) => l.startsWith('Server container:'))).toContain(text);
+});
+
+test('the Server container line has no unrecorded part for zero counts or a record without them', () => {
+  for (const unrecorded of [{ late: 0, incomplete: 0 }, undefined]) {
+    const records = serverRecords();
+    if (unrecorded) records.run.serverContainer!.unrecorded = unrecorded;
+    const line = formatSummary(buildSummary(records, [], 'run.jsonl')).split('\n').find((l) => l.startsWith('Server container:'))!;
+    expect(line).not.toContain('recording stopped');
+    expect(line).not.toContain('cut off');
+  }
+  expect(buildSummary(serverRecords(), [], 'run.jsonl').serverContainer).not.toHaveProperty('unrecorded');
+});
+
 test('a run without a container has no serverContainer field and no line', () => {
   const plain = buildSummary({ run: { id: 'run_x' }, hits: [], requests: [], consentEpochs: [], flags: [], steps: [] } as unknown as RunRecords, [], 'run.jsonl');
   expect(plain).not.toHaveProperty('serverContainer');

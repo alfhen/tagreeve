@@ -418,6 +418,66 @@ describe('recording proxy', () => {
   });
 });
 
+describe('requests cut off before they were read', () => {
+  /** Sends the head of a request that promises 100 body bytes and 4 of them, then closes the connection. */
+  async function cut(p: RecordingProxy, method: string, url: string): Promise<void> {
+    const u = new URL(url);
+    const { socket } = await connect(p, `${u.hostname}:443`, basic(p));
+    const secure = tls.connect({ socket, host: u.hostname, servername: u.hostname, ca: ca.certPem });
+    await new Promise<void>((resolve) => {
+      secure.once('secureConnect', () => {
+        secure.write(`${method} ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.hostname}\r\nContent-Length: 100\r\n\r\nabcd`);
+        setTimeout(() => {
+          secure.destroy();
+          setTimeout(resolve, 100);
+        }, 50);
+      });
+      secure.once('error', () => resolve());
+    });
+  }
+
+  it('counts a vendor call whose connection closed mid-body, and the handler never sees it', async () => {
+    const onIncomplete = vi.fn();
+    const p = await start({ onIncomplete });
+    await cut(p, 'POST', 'https://graph.facebook.com/hit');
+    expect(onIncomplete).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('counts nothing for a cut forward, a cut server report, or a request read in full', async () => {
+    const onIncomplete = vi.fn();
+    const p = await start({ onIncomplete, report: () => undefined });
+    await cut(p, 'GET', 'https://www.googletagmanager.com/server.js?id=GTM-PWTEST1');
+    await cut(p, 'POST', 'https://collector.tagreeve.invalid/server-tag-report');
+    await viaTunnel(p, 'https://graph.facebook.com/hit', { method: 'POST', body: 'abcd' });
+    expect(onIncomplete).not.toHaveBeenCalled();
+    expect(seen).toHaveLength(1);
+  });
+
+  it('counts a cut POST to a forward URL, because only a GET or HEAD there is a forward', async () => {
+    const onIncomplete = vi.fn();
+    const p = await start({ onIncomplete });
+    await cut(p, 'POST', 'https://www.googletagmanager.com/server.js?id=GTM-PWTEST1');
+    expect(onIncomplete).toHaveBeenCalledTimes(1);
+    expect(forwarded).toHaveLength(0);
+  });
+
+  it('counts nothing for a connection that the proxy itself closes', async () => {
+    const onIncomplete = vi.fn();
+    const p = await start({ onIncomplete });
+    const u = new URL('https://graph.facebook.com/hit');
+    const { socket } = await connect(p, `${u.hostname}:443`, basic(p));
+    const secure = tls.connect({ socket, host: u.hostname, servername: u.hostname, ca: ca.certPem });
+    await new Promise<void>((resolve) => secure.once('secureConnect', () => resolve()));
+    secure.write(`POST ${u.pathname} HTTP/1.1\r\nHost: ${u.hostname}\r\nContent-Length: 100\r\n\r\nabcd`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await p.close();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    secure.destroy();
+    expect(onIncomplete).not.toHaveBeenCalled();
+  });
+});
+
 describe('the server report path', () => {
   const REPORT = 'https://collector.tagreeve.invalid/server-tag-report';
   const body = JSON.stringify({ v: 1, container: 'GTM-PWTEST1', event: 'purchase', client: 'GA4 (App)', tags: [] });

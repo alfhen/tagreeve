@@ -104,12 +104,14 @@ describe('a stand-in container that answers most requests with 400', () => {
     expect(failing(summaryOf(strict))).toEqual([NAME]);
   }, 120_000);
 
-  test('the record gains passThroughAnswers and diagnostics, and the summary no field', () => {
+  test('the record and the summary carry the unrecorded counts, and a loopback run counts none', () => {
     expect(json.records!.run.recordSchemaVersion).toBe(5);
-    expect(Object.keys(json.records!.run.serverContainer!).sort()).toEqual(['diagnostics', 'image', 'passThrough', 'passThroughAnswers', 'refused', 'requests', 'startedAt', 'unlinked']);
+    expect(Object.keys(json.records!.run.serverContainer!).sort()).toEqual(['diagnostics', 'image', 'passThrough', 'passThroughAnswers', 'refused', 'requests', 'startedAt', 'unlinked', 'unrecorded']);
+    expect(json.records!.run.serverContainer!.unrecorded).toEqual({ late: 0, incomplete: 0 });
     const summary = summaryOf(json);
     expect(Object.keys(summary).sort()).toEqual(['epochs', 'flags', 'hits', 'ok', 'pass', 'path', 'results', 'runId', 'serverContainer', 'skippedFields', 'testServerContainer']);
-    expect(Object.keys(summary.serverContainer as object).sort()).toEqual(['calls', 'exact', 'forwarded', 'notExact', 'probable', 'unlinked']);
+    expect(Object.keys(summary.serverContainer as object).sort()).toEqual(['calls', 'exact', 'forwarded', 'notExact', 'probable', 'unlinked', 'unrecorded']);
+    expect(summary.serverContainer).toMatchObject({ unrecorded: { late: 0, incomplete: 0 } });
   });
 });
 
