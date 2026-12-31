@@ -7,10 +7,11 @@ import { DEFAULT_BASELINES, DEFAULT_CONFIG, DEFAULT_RUNS, DEFAULT_SCENARIOS } fr
 export const IGNORE_LINE = `/${DEFAULT_RUNS}/`;
 const FOLDERS = [DEFAULT_SCENARIOS, DEFAULT_BASELINES];
 const STARTER_CONFIG = `configSchemaVersion: 1
-# Allowed keys: site, out, options. See docs/cli.md, "Project config".
+# Allowed keys: site, out, options, regions. See docs/cli.md, "Project config".
 # site:
 # out:
 # options:
+# regions:
 `;
 
 class NotAFolder extends Error {

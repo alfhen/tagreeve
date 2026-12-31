@@ -177,6 +177,8 @@ The diff groups hits by epoch, vendor and event. A changed hit is a paired hit w
 
 A baseline saved from several records, with `tagreeve baseline save <run.jsonl> --with <run.jsonl>`, marks a key that is missing from any of them as optional. A later run that lacks an optional key gets a note, not drift. A key that the run adds is still drift, even in an optional key's group. A key that every record has stays strict.
 
+A baseline from a `run --region <name>` record holds `region: <name>`. A run whose region differs from its baseline's, with a region or without, exits 2 before the browser starts. See the [CLI page](../cli.md).
+
 A scenario step that changes `dataLayer` pushes (`mutatePushes`) exists to prove that a suite catches a break. If the step changed no push, the run warns `mutatePushes changed no push`, and the record holds `mutatedPushes: 0`. That makes the mutation check inconclusive, and the other checks still run. `tagreeve baseline save` refuses its record. See the [CLI page](../cli.md) for the step.
 
 ## A request to your own host was not stubbed

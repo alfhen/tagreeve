@@ -185,6 +185,8 @@ function shopHandler(config: string) {
     } else if (path === '/stub-bypass/hop') {
       const query = new URL(req.url ?? '/', 'http://localhost').search.slice(1);
       res.writeHead(302, { location: `/g/collect?v=2&tid=G-PWTEST0001&en=page_view&${query}`, 'cache-control': 'no-store' }).end();
+    } else if (path === '/region') {
+      await sendFile(res, 'region.html', (html) => html.replace('__ACCEPT_LANGUAGE__', JSON.stringify(String(req.headers['accept-language'] ?? '')).replace(/</g, '\\u003c')));
     } else if (path === '/session/start') {
       res.writeHead(204, { 'set-cookie': '_pwid=pwfake-0001; Path=/; Max-Age=3600; SameSite=Lax', 'cache-control': 'no-store' }).end();
     } else if (path === '/session/unstored') {

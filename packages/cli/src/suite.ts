@@ -473,6 +473,7 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
     const missing: string[] = [];
     const invalid: string[] = [];
     const unreadable: string[] = [];
+    const regional: string[] = [];
     const owners = new Map<string, string>();
     for (const s of scenarios) {
       for (const { store } of targets) {
@@ -487,7 +488,12 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
           }
           owners.set(file, owner);
           try {
-            baselines.set(file, await readBaseline(join(baselineDir, file)));
+            const read = await readBaseline(join(baselineDir, file));
+            if (read.region !== undefined) {
+              regional.push(`${join(baselineDir, file)} is a baseline for region ${read.region}. suite runs without a region and takes no regional baseline.`);
+              continue;
+            }
+            baselines.set(file, read);
           } catch (error) {
             if (!(error instanceof BaselineError)) throw error;
             if (error.code === 'missing') missing.push(join(baselineDir, file));
@@ -497,12 +503,13 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
         }
       }
     }
-    if (missing.length || invalid.length || unreadable.length) {
-      const lines = [...(missing.length ? ['Baseline files missing:', ...missing.map((m) => `  ${m}`)] : []), ...invalid, ...unreadable];
+    if (missing.length || invalid.length || unreadable.length || regional.length) {
+      const lines = [...(missing.length ? ['Baseline files missing:', ...missing.map((m) => `  ${m}`)] : []), ...invalid, ...unreadable, ...regional];
       const hints = [
         ...(missing.length ? ['Save missing files with "tagreeve baseline save <record>".'] : []),
         ...(invalid.length ? ['Fix an invalid file, or save it again with "tagreeve baseline save <record>".'] : []),
         ...(unreadable.length ? ['Make the unreadable files readable.'] : []),
+        ...(regional.length ? ['Give suite a folder of plain baselines.'] : []),
         'Or run the suite without --baseline.',
       ];
       io.stderr(`${lines.join('\n')}\n${hints.join(' ')}\n`);

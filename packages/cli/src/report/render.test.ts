@@ -179,6 +179,14 @@ test('the header shows the viewport only when the run asked for one', () => {
   expect(html).toContain('Viewport</dt><dd>390x844</dd>');
 });
 
+// G160-1
+test('the header shows the region with its locale and time zone only when the run set one', () => {
+  const base = records();
+  expect(renderReport(buildReportModel(base))).not.toContain('Region');
+  const html = renderReport(buildReportModel({ ...base, run: { ...base.run, region: { name: 'eu', locale: 'de-DE', timezone: 'Europe/Berlin' } } }));
+  expect(html).toContain('Region</dt><dd>eu (de-DE, Europe/Berlin)</dd>');
+});
+
 test('a stub-mode cookie pass shows the caveat, a cannot-evaluate result is not a plain FAIL', () => {
   const results: Result[] = [
     { type: 'result', id: newId('result'), runId, expectation: 'mustNot: {"cookie":"_pwid"}', pass: true, evidence: [], note: 'stubNoCookies' },

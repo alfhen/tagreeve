@@ -128,6 +128,18 @@ test('reader rejects a run record with no required fields', async () => {
   await expect(readRun(path)).rejects.toThrow(`${path}:1: run record is missing id, scenario, site, startedAt`);
 });
 
+// G160-4: an imported record with a malformed region is refused, a record with none is read as before.
+test('reader refuses a run record whose region is not a name, locale and timezone', async () => {
+  for (const [name, region] of [['empty', {}], ['array', []], ['missing zone', { name: 'eu', locale: 'de-DE' }], ['number', { name: 'eu', locale: 5, timezone: 'Europe/Berlin' }]] as const) {
+    const path = join(dir, `region-${name}.jsonl`);
+    await writeFile(path, JSON.stringify({ ...makeRun(), region }) + '\n');
+    await expect(readRun(path), name).rejects.toThrow(`${path}:1: run record is missing a valid region`);
+  }
+  const ok = join(dir, 'region-ok.jsonl');
+  await writeFile(ok, JSON.stringify({ ...makeRun(), region: { name: 'eu', locale: 'de-DE', timezone: 'Europe/Berlin' } }) + '\n');
+  expect((await readRun(ok)).run.region).toEqual({ name: 'eu', locale: 'de-DE', timezone: 'Europe/Berlin' });
+});
+
 test('reader reports the line of a non-object JSON record', async () => {
   const path = join(dir, 'scalar.jsonl');
   await writeFile(path, JSON.stringify(makeRun()) + '\nnull\n');

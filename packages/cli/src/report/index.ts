@@ -3,7 +3,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { ReportArgs } from '../args.ts';
 import type { Io } from '../run.ts';
-import { buildReportModel } from './model.ts';
+import { buildReportModel, regionNameProblem } from './model.ts';
 import { renderReport } from './render.ts';
 import { buildSuiteModel, loadSuite, renderSuiteReport, resolveSuiteDir } from './suite.ts';
 
@@ -13,7 +13,10 @@ export * from './suite.ts';
 
 async function load(path: string): Promise<RunRecords> {
   try {
-    return await readRun(path);
+    const records = await readRun(path);
+    const problem = regionNameProblem(records, path);
+    if (problem) throw new Error(problem);
+    return records;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(message.includes(path) ? message : `Cannot read ${path}: ${message}`);

@@ -1,6 +1,6 @@
 import type { ConsentEpoch, ConsentState, Flag, FlagRoute, Hit, Result, ResultNote, RunRecords } from '@tagreeve/core';
 import { guardFieldName, identifierClass, identifierSignal } from '@tagreeve/decoders';
-import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, hasNotJudgedNote, SERVER_CONTAINER_IDLE_MESSAGE, TAG_REPORTER_HINT, SERVER_TAG_REPORTER_HINT } from '@tagreeve/expect';
+import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, hasNotJudgedNote, SERVER_CONTAINER_IDLE_MESSAGE, TAG_REPORTER_HINT, SERVER_TAG_REPORTER_HINT, REGION_NAME, REGION_NAME_HINT } from '@tagreeve/expect';
 
 export type Mark = 'full' | 'ping' | 'nothing' | 'leak' | 'unchecked' | 'mixed' | 'early';
 export type EpochLabel = ConsentEpoch['label'] | 'unlinked';
@@ -88,6 +88,8 @@ export interface ReportModel {
     startedAt: string;
     networkMode: string;
     viewport?: string;
+    /** `<name> (<locale>, <time zone>)`. */
+    region?: string;
     host: string;
     pingwrightVersion: string;
     schemaVersion: number;
@@ -382,6 +384,13 @@ function routesView(records: RunRecords, epochs: ConsentEpoch[], graceMs: number
   return { rows, search: searchView(search) };
 }
 
+/** The refusal for an imported record whose region name `baseline save` would also refuse, or undefined. The report would otherwise show it as a region. */
+export function regionNameProblem(records: RunRecords, path: string): string | undefined {
+  const region = records.run.region;
+  if (region === undefined || REGION_NAME.test(region.name)) return undefined;
+  return `${path} is from a region whose name is not a region name (${REGION_NAME_HINT}).`;
+}
+
 export function buildReportModel(records: RunRecords): ReportModel {
   const { run } = records;
   const graceMs = run.graceWindowMs ?? DEFAULT_GRACE_MS;
@@ -465,6 +474,7 @@ export function buildReportModel(records: RunRecords): ReportModel {
       startedAt: new Date(run.startedAt).toISOString(),
       networkMode: run.networkMode,
       ...(run.viewport && { viewport: `${run.viewport.width}x${run.viewport.height}` }),
+      ...(run.region && { region: `${run.region.name} (${run.region.locale}, ${run.region.timezone})` }),
       host: hostOf(run.site) ?? '',
       pingwrightVersion: run.pingwrightVersion,
       schemaVersion: version,

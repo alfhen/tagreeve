@@ -134,12 +134,19 @@ function upsert<T extends { id: string }>(list: T[], record: T): void {
   else list[at] = record;
 }
 
+function validRegion(region: unknown): boolean {
+  if (typeof region !== 'object' || region === null || Array.isArray(region)) return false;
+  const { name, locale, timezone } = region as Record<string, unknown>;
+  return [name, locale, timezone].every((part) => typeof part === 'string' && part !== '');
+}
+
 function missingRunFields(run: Run): string[] {
   const missing: string[] = [];
   if (typeof run.id !== 'string' || !isId(run.id, 'run')) missing.push('id');
   if (typeof run.scenario !== 'string') missing.push('scenario');
   if (typeof run.site !== 'string') missing.push('site');
   if (typeof run.startedAt !== 'number') missing.push('startedAt');
+  if (run.region !== undefined && !validRegion(run.region)) missing.push('a valid region (name, locale and timezone as text)');
   return missing;
 }
 

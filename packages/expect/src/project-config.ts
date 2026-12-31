@@ -1,4 +1,5 @@
 import { LineCounter, Scalar, isAlias, isMap as isYamlMap, isPair, isScalar, parseDocument, visit, type Node } from 'yaml';
+import { parseRegionSpec, REGION_NAME, REGION_NAME_HINT, type RegionSpec } from './region.ts';
 import { parseOptions, type Path, type ScenarioOptions } from './scenario.ts';
 
 export const configSchemaVersion = 1;
@@ -7,6 +8,8 @@ export interface ProjectConfig {
   site?: string;
   out?: string;
   options: ScenarioOptions;
+  /** Region presets by name. `run --region <name>` picks one. */
+  regions?: Record<string, RegionSpec>;
 }
 
 export class ProjectConfigError extends Error {
@@ -19,7 +22,7 @@ export class ProjectConfigError extends Error {
   }
 }
 
-const CONFIG_KEYS = ['configSchemaVersion', 'site', 'out', 'options'];
+const CONFIG_KEYS = ['configSchemaVersion', 'site', 'out', 'options', 'regions'];
 /** The scenario options a project may share. The rest (`network`, `seed`, timeouts, `cartRequest`, `viewport`) stay in the scenario or on the command line. */
 const CONFIG_OPTION_KEYS = ['allowUnknownDestination', 'builtins', 'firstPartyHosts', 'platformHosts', 'serverHosts', 'unloadGapIgnore', 'dataLayerNames', 'identifierFields', 'exceptions'];
 /** Refused at the top level and in `options`: each widens what a run may do or holds a secret. */
@@ -125,6 +128,21 @@ export function parseProjectConfig(text: string, file: string, settings: { today
       const known = Object.fromEntries(Object.entries(raw.options).filter(([k]) => CONFIG_OPTION_KEYS.includes(k)));
       config.options = parseOptions(known, ['options'], fail, { keys: CONFIG_OPTION_KEYS, echo: false, source: 'config', ...(settings.today && { today: settings.today }) });
     } else fail(['options'], 'must be a mapping');
+  }
+
+  if (raw.regions !== undefined) {
+    if (isMap(raw.regions)) {
+      const regions: Record<string, RegionSpec> = {};
+      for (const [name, value] of Object.entries(raw.regions)) {
+        if (!REGION_NAME.test(name)) {
+          report(keyLine(['regions'], name), 'regions', `a region name must be ${REGION_NAME_HINT}`);
+          continue;
+        }
+        const spec = parseRegionSpec(value, (message, key) => report(keyLine(key === undefined ? ['regions'] : ['regions', name], key ?? name), ['regions', name, ...(key === undefined ? [] : [key])].join('.'), message));
+        if (spec) regions[name] = spec;
+      }
+      config.regions = regions;
+    } else fail(['regions'], 'must be a mapping of region names to { locale, timezone }');
   }
 
   if (issues.length) throw new ProjectConfigError(issues);

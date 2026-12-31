@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { readRun, type RunRecords } from '@tagreeve/core';
 import { maskValuePath } from '@tagreeve/decoders';
-import { diffPushes, isConsentState, diffShapes, hitShape, kindChangeWarning, kindsMerged, PUSH_FRAME_KINDS, VALUE_CLASSES, pushGroups, type DiffKey, type PushGroup, type ShapeDiff, type ShapeKey, type ShapeMove } from '@tagreeve/expect';
+import { diffPushes, isConsentState, diffShapes, hitShape, kindChangeWarning, kindsMerged, PUSH_FRAME_KINDS, REGION_NAME, REGION_NAME_HINT, VALUE_CLASSES, pushGroups, type DiffKey, type PushGroup, type ShapeDiff, type ShapeKey, type ShapeMove } from '@tagreeve/expect';
 import { PUBLISHED_VARIANT, VARIANT_NAME, type BaselineArgs } from './args.ts';
 import { describePushDiff } from './diff.ts';
 import { DEFAULT_BASELINES } from './defaults.ts';
@@ -22,6 +22,8 @@ export interface BaselineFile {
   scenario: string;
   /** The host of the site, without scheme, port or path. */
   site: string;
+  /** The preset name of the region the records came from. Absent for a file saved without a region. */
+  region?: string;
   byPage: boolean;
   keys: BaselineKey[];
   /** Masked push shapes: key paths, types and classes, no value. Absent in a file saved before 0.6.0-rc.2. */
@@ -99,6 +101,7 @@ export function buildBaseline(records: RunRecords, byPage: boolean, merge?: Shap
     baselineSchemaVersion: BASELINE_SCHEMA_VERSION,
     scenario: records.run.scenario,
     site: hostOf(records.run.site),
+    ...(records.run.region && { region: records.run.region.name }),
     byPage,
     keys,
     dataLayer: pushGroups(records),
@@ -159,6 +162,9 @@ export function parseBaseline(text: string, label: string): BaselineFile {
   if (typeof json.scenario !== 'string' || typeof json.site !== 'string' || typeof json.byPage !== 'boolean' || !Array.isArray(json.keys) || !json.keys.every(validKey)) {
     throw new BaselineError(`${label} is not a valid baseline file`, 'invalid');
   }
+  if (json.region !== undefined && !(typeof json.region === 'string' && REGION_NAME.test(json.region))) {
+    throw new BaselineError(`${label} is not a valid baseline file`, 'invalid');
+  }
   if (json.dataLayer !== undefined && !(Array.isArray(json.dataLayer) && json.dataLayer.every(validPushGroup) && uniformKinds(json.dataLayer))) {
     throw new BaselineError(`${label} has an invalid dataLayer section`, 'invalid');
   }
@@ -210,6 +216,22 @@ export function baselineFileName(scenario: string, store?: string, variant?: str
   return [scenarioName(scenario), store, variant === PUBLISHED_VARIANT ? undefined : variant].filter(Boolean).join('.') + '.json';
 }
 
+/** Where a regional baseline lives under the baselines folder. A plain file name never starts with this folder, so a region cannot hide a plain file. */
+export const REGION_FOLDER = 'region';
+
+/** The name of a baseline file as `run` and `baseline save` find it: regional records go to `region/<name>/`. */
+export function regionalBaselineName(plain: string, region: string | undefined): string {
+  return region === undefined ? plain : join(REGION_FOLDER, region, plain);
+}
+
+const regionLabel = (region: string | undefined) => (region === undefined ? 'no region' : `region ${region}`);
+
+/** The refusal for a baseline of one region given to a run of another, or undefined. It runs before a browser starts. */
+export function checkBaselineRegion(baseline: BaselineFile, runRegion: string | undefined, path: string): string | undefined {
+  if (baseline.region === runRegion) return undefined;
+  return `${path} is a baseline for ${regionLabel(baseline.region)}, and this run is for ${regionLabel(runRegion)}. Use the baseline of the run's region, or run with the same --region.`;
+}
+
 export function defaultBaselineName(run: RunRecords['run']): string {
   if (run.variant !== undefined && (run.recordSchemaVersion ?? 0) < 4) {
     throw new BaselineError('This record is from a suite and was made before record schema version 4, so it does not name its store. Give the baseline path.', 'usage');
@@ -220,11 +242,12 @@ export function defaultBaselineName(run: RunRecords['run']): string {
     !name || unsafe(name) ? 'scenario'
     : unsafe(run.store ?? '') || (run.store !== undefined && !STORE_NAME.test(run.store)) ? 'store'
     : unsafe(run.variant ?? '') || (run.variant !== undefined && !VARIANT_NAME.test(run.variant)) ? 'variant'
+    : run.region !== undefined && (unsafe(run.region.name) || !REGION_NAME.test(run.region.name)) ? 'region'
     : run.consentCell !== undefined && !isConsentState(run.consentCell) ? 'consent state'
     : undefined;
   if (bad) throw new BaselineError(`The ${bad} in this record cannot name a baseline file. Give the baseline path.`, 'usage');
   const plain = baselineFileName(run.scenario, run.store, run.variant);
-  return run.consentCell === undefined ? plain : join('consent', run.consentCell, plain);
+  return regionalBaselineName(run.consentCell === undefined ? plain : join('consent', run.consentCell, plain), run.region?.name);
 }
 
 export function insideBaselines(path: string): boolean {
@@ -311,7 +334,7 @@ async function readRecord(path: string): Promise<RunRecords> {
 
 /** The cell a record belongs to. Records of one baseline must agree on all of it. A run without a store name is told apart by its site. */
 function cellOf(run: RunRecords['run']): string[] {
-  return [scenarioName(run.scenario), run.store ?? `site:${hostOf(run.site)}`, run.variant ?? '', run.consentCell ?? ''];
+  return [scenarioName(run.scenario), run.store ?? `site:${hostOf(run.site)}`, run.variant ?? '', run.consentCell ?? '', run.region?.name ?? ''];
 }
 
 export async function baselineCommand(args: BaselineArgs, io: Io): Promise<number> {
@@ -323,6 +346,9 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
   const saveWarnings: string[] = [];
   for (const [i, path] of paths.entries()) {
     const read = await readRecord(path);
+    if (read.run.region !== undefined && !REGION_NAME.test(read.run.region.name)) {
+      throw new BaselineError(`${path} is from a region whose name is not a region name (${REGION_NAME_HINT}). A baseline cannot hold it.`, 'usage');
+    }
     if (read.run.mutatedPushes !== undefined) {
       throw new BaselineError(`${path} is from a run with a mutatePushes step, which can change what the page pushes, also when it changed no push. A baseline saved from it could hold changed pushes. Save the baseline from a run without the step.`, 'usage');
     }
@@ -331,7 +357,11 @@ export async function baselineCommand(args: BaselineArgs, io: Io): Promise<numbe
       cell = cellOf(read.run);
     } else {
       merge ??= new ShapeMerge(hitShape(records!, { byPage: args.byPage }));
-      if (cellOf(read.run).some((part, n) => part !== cell[n])) {
+      const here = cellOf(read.run);
+      if (here.slice(0, 4).every((part, n) => part === cell[n]) && here[4] !== cell[4]) {
+        throw new BaselineError(`${path} is from ${regionLabel(read.run.region?.name)}, and ${args.input} is from ${regionLabel(records!.run.region?.name)}. Save one baseline from records of one region.`, 'usage');
+      }
+      if (here.some((part, n) => part !== cell[n])) {
         throw new BaselineError(`${path} is not from the same scenario, store, variant and consent cell as ${args.input}. Save one baseline from records of one cell.`, 'usage');
       }
       merge.add(hitShape(read, { byPage: args.byPage }), saveWarnings);

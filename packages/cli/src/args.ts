@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { LABEL_PATTERN } from './out-dir.ts';
-import { CONSENT_STATES, parseDuration, isConsentState, parseViewportText, VIEWPORT_HINT, type ConsentState, type Viewport } from '@tagreeve/expect';
+import { CONSENT_STATES, parseDuration, isConsentState, parseViewportText, REGION_NAME, REGION_NAME_HINT, VIEWPORT_HINT, type ConsentState, type Viewport } from '@tagreeve/expect';
 
 export class UsageError extends Error {
   command: string | undefined;
@@ -32,6 +32,8 @@ export interface RunArgs {
   seed: number | undefined;
   headed: boolean;
   viewport?: Viewport;
+  /** From `--region`: a preset name from the project config's `regions`. */
+  region?: string;
   allowTestPayment?: string;
   netLog: boolean;
   /** Where `run` writes the owner-only identity file. */
@@ -164,6 +166,7 @@ Options for run:
   --seed <n>                 Seed for the fake identity
   --headed                   Show the browser window
   --viewport <W>x<H>         Browser viewport in CSS pixels, such as 390x844. Overrides options.viewport. The user agent stays desktop
+  --region <name>            Run as a visitor from a region preset of the project config's regions: sets the browser's locale and time zone, never the IP address. A bare --baseline then reads tagreeve/baselines/region/<name>/<scenario>.json
   --allow-test-payment <host> Let a payment step type a provider's documented test card. The host must equal the --site host and be in the test-payment-hosts.json allowlist
   --net-log                  Capture collection requests no browser hook reports (unload sends, early sandboxed srcdoc sends) from Chromium's net log (needs --network live)
   --autoconsent-rules <file> Extra autoconsent rules (repeatable). Default: tagreeve/autoconsent/*.json
@@ -171,7 +174,7 @@ Options for run:
   --tracker-list <file>      Extra tracker hosts to stub and decode (JSON array of entries). Default: tagreeve/trackers.json
   --server-container         Run your own server container in Docker and record the calls it makes to vendors. Needs --network server and options.serverHosts. See docs/cli.md
   --server-container-config <file> The container config (mode 0600). Or set TAGREEVE_SERVER_CONTAINER_CONFIG
-  --baseline [<file>]        Compare the hits with a baseline file and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json
+  --baseline [<file>]        Compare the hits with a baseline file and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json, or tagreeve/baselines/region/<name>/<scenario>.json with --region
   --var <k=v>                Scenario variable (repeatable)
   --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Tagreeve prints none of its values; the report shows only the run's own host and start. Scenario entries print as written
   --json                     Print a JSON summary on stdout
@@ -191,6 +194,7 @@ Options:
   --seed <n>                 Seed for the fake identity
   --headed                   Show the browser window
   --viewport <W>x<H>         Browser viewport in CSS pixels, such as 390x844. Overrides options.viewport. The user agent stays desktop
+  --region <name>            Run as a visitor from a region preset of the project config's regions: sets the browser's locale and time zone, never the IP address. A bare --baseline then reads tagreeve/baselines/region/<name>/<scenario>.json
   --allow-test-payment <host> Let a payment step type a provider's documented test card. The host must equal the --site host and be in the test-payment-hosts.json allowlist
   --net-log                  Capture collection requests no browser hook reports (unload sends, early sandboxed srcdoc sends) from Chromium's net log (needs --network live)
   --autoconsent-rules <file> Extra autoconsent rules (repeatable). Default: tagreeve/autoconsent/*.json
@@ -198,7 +202,7 @@ Options:
   --tracker-list <file>      Extra tracker hosts to stub and decode (JSON array of entries). Default: tagreeve/trackers.json
   --server-container         Run your own server container in Docker and record the calls it makes to vendors. Needs --network server and options.serverHosts. See docs/cli.md
   --server-container-config <file> The container config (mode 0600). Or set TAGREEVE_SERVER_CONTAINER_CONFIG
-  --baseline [<file>]        Compare the hits with a baseline file made by "tagreeve baseline save" and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json
+  --baseline [<file>]        Compare the hits with a baseline file made by "tagreeve baseline save" and fail on drift. Bare, put it last: tagreeve/baselines/<scenario>.json, or tagreeve/baselines/region/<name>/<scenario>.json with --region
   --var <k=v>                Scenario variable (repeatable)
   --identity-out <file>      After the run, write the fake identity and a fixed list of the hits' IDs to this file (mode 0600). Keep it out of the repository. Tagreeve prints none of its values; the report shows only the run's own host and start. Scenario entries print as written
   --json                     Print a JSON summary on stdout
@@ -233,11 +237,11 @@ Options:
 
 const BASELINE_USAGE = `Usage: tagreeve baseline save <run.jsonl> [<baseline.json>] [options]
 
-Saves the hit tuples of a run as a baseline file. Without <baseline.json> the file is tagreeve/baselines/<scenario>[.<store>][.<variant>].json. Pass it to "tagreeve run --baseline" or "tagreeve suite --baseline".
+Saves the hit tuples of a run as a baseline file. Without <baseline.json> the file is tagreeve/baselines/<scenario>[.<store>][.<variant>].json. A record made with --region goes to region/<name>/<file>. Pass it to "tagreeve run --baseline"; "tagreeve suite --baseline" reads plain files only.
 
 Options:
   --by-page                  Add the page path to each key
-  --with <run.jsonl>         Add a record of the same scenario, store, variant and consent cell. Repeatable. A key missing from any record is saved with optional: true
+  --with <run.jsonl>         Add a record of the same scenario, store, region, variant and consent cell. Repeatable. A key missing from any record is saved with optional: true
   -h, --help                 Show this help
 `;
 
@@ -347,6 +351,7 @@ const OPTIONS = {
   seed: { type: 'string' },
   headed: { type: 'boolean' },
   viewport: { type: 'string' },
+  region: { type: 'string' },
   'net-log': { type: 'boolean' },
   'identity-out': { type: 'string' },
   'autoconsent-rules': { type: 'string', multiple: true },
@@ -451,6 +456,7 @@ function parseCommand(argv: string[]): Command {
   if (values['across-frames'] && command !== 'diff') throw new UsageError('--across-frames is only for diff.');
   if (values['event-map'] !== undefined && command !== 'diff') throw new UsageError('--event-map is only for diff.');
   if (values.with !== undefined && command !== 'baseline') throw new UsageError('--with is only for baseline save.');
+  if (values.region !== undefined && command !== 'run') throw new UsageError('--region is only for run.');
   if (values['identity-out'] !== undefined && command !== 'run') throw new UsageError('--identity-out is only for run.');
   if (command === 'init') {
     if (rest.length) throw new UsageError('init takes no arguments');
@@ -524,6 +530,9 @@ function parseCommand(argv: string[]): Command {
   if (values['server-container-config'] !== undefined && !values['server-container']) {
     throw new UsageError('--server-container-config needs --server-container');
   }
+  if (values.region !== undefined && !REGION_NAME.test(values.region)) {
+    throw new UsageError(`--region must be a region name: ${REGION_NAME_HINT}.`);
+  }
   const vars: Record<string, string> = {};
   for (const entry of values.var ?? []) {
     const eq = entry.indexOf('=');
@@ -582,6 +591,7 @@ function parseCommand(argv: string[]): Command {
     seed,
     headed: values.headed ?? false,
     ...(viewport && { viewport }),
+    ...(values.region !== undefined && { region: values.region }),
     ...(values['allow-test-payment'] !== undefined && { allowTestPayment: values['allow-test-payment'] }),
     netLog: values['net-log'] ?? false,
     ...(values['identity-out'] !== undefined && { identityOut: values['identity-out'] }),

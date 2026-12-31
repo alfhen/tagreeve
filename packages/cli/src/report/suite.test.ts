@@ -297,6 +297,17 @@ test('a folder whose suite_* child has no suite.json keeps the no readable suite
   }
 });
 
+test('a suite record whose region name baseline save would refuse is left out beside a readable one', async () => {
+  const bad = records('checkout', 'published', ['page_view']);
+  bad.run = { ...bad.run, region: { name: 'EU', locale: 'de-DE', timezone: 'Europe/Berlin' } };
+  await writeRecord(bad, 'checkout.published.jsonl');
+  await writeRecord(loaded.get(recordKey('checkout', 'workspace'))!, 'checkout.workspace.jsonl');
+  await writeFile(join(dir, 'suite.json'), JSON.stringify(manifest));
+  const { records: r } = await loadSuite(dir);
+  expect(r.get(recordKey('checkout', 'published'))).toBeUndefined();
+  expect(r.get(recordKey('checkout', 'workspace'))).toBeDefined();
+});
+
 test('a record name that is a path is not read', async () => {
   await writeFile(join(dir, 'suite.json'), JSON.stringify({ ...manifest, cells: manifest.cells.map((c) => ({ ...c, record: `../${c.record ?? 'x'}` })) }));
   const out = join(dir, 'traversal.html');
