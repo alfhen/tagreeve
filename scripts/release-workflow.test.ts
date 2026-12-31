@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -706,18 +706,27 @@ describe('release workflow', () => {
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
     // Time is simulated: sleep adds its seconds to CLOCK, and node passes once CLOCK reaches LAG, the seconds npm takes to show the version.
+    // PATH holds only the stand-ins, seq and cat, so a step that calls npm cannot reach the registry; the timeout stops a loop that never ends.
     const sleepStandIn = '#!/bin/sh\nt=$(cat "$CLOCK" 2>/dev/null || echo 0)\necho $((t + $1)) > "$CLOCK"\n';
     const nodeStandIn = '#!/bin/sh\nt=$(cat "$CLOCK" 2>/dev/null || echo 0)\necho "$t $*" >> "$TRIES"\n[ -n "$LAG" ] && [ "$t" -ge "$LAG" ]\n';
+
+    const toolPath = (name: string): string => {
+      const found = spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim();
+      if (!found.startsWith('/')) throw new Error(`${name} is not on PATH`);
+      return found;
+    };
+    const bash = toolPath('bash');
 
     const runVerify = (n: number, lag?: number) => {
       const bin = join(dir, `bin${n}`);
       mkdirSync(bin);
       writeFileSync(join(bin, 'sleep'), sleepStandIn, { mode: 0o755 });
       writeFileSync(join(bin, 'node'), nodeStandIn, { mode: 0o755 });
+      for (const tool of ['seq', 'cat']) symlinkSync(toolPath(tool), join(bin, tool));
       const CLOCK = join(dir, `clock${n}`);
       const TRIES = join(dir, `tries${n}`);
-      const env = { PATH: `${bin}:${process.env.PATH}`, VERSION: '0.15.2', CLOCK, TRIES, LAG: lag === undefined ? '' : String(lag) };
-      const status = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', verify!.run!], { env, encoding: 'utf8' }).status;
+      const env = { PATH: bin, VERSION: '0.15.2', CLOCK, TRIES, LAG: lag === undefined ? '' : String(lag) };
+      const status = spawnSync(bash, ['--noprofile', '--norc', '-eo', 'pipefail', '-c', verify!.run!], { env, encoding: 'utf8', timeout: 15_000 }).status;
       const tries = readFileSync(TRIES, 'utf8').trim().split('\n').map((line) => {
         const [at, ...args] = line.split(' ');
         return { at: Number(at), args: args.join(' ') };
@@ -730,7 +739,7 @@ describe('release workflow', () => {
       expect(run.status).toBe(0);
       expect(run.tries.filter((t) => t.at >= 301)).toHaveLength(1);
       expect(run.tries.every((t) => t.args === 'scripts/check-npm-dist-tag.ts 0.15.2')).toBe(true);
-    });
+    }, 20_000);
 
     it('turns red after about 10 minutes when npm never shows the version, with no sleep after the last try', () => {
       const run = runVerify(2);
@@ -738,6 +747,6 @@ describe('release workflow', () => {
       expect(run.waited).toBeGreaterThanOrEqual(9 * 60);
       expect(run.waited).toBeLessThanOrEqual(10 * 60);
       expect(run.tries.at(-1)!.at).toBe(run.waited);
-    });
+    }, 20_000);
   });
 });
