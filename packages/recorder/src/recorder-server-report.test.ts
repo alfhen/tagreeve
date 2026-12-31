@@ -279,3 +279,41 @@ describe('a read-only write whose frame is lost while its headers are read', () 
     expect((r as unknown as { takeReadOnlyFailure(): string | undefined }).takeReadOnlyFailure()).toContain('read-only mode blocked POST shop.example.test/read-only/allowed');
   });
 });
+
+describe('where a read-only run decides to send an allowed write', () => {
+  function allowedRoute(headers: Record<string, string>) {
+    const url = 'http://shop.example.test/read-only/allowed';
+    const request = {
+      url: () => url,
+      method: () => 'POST',
+      resourceType: () => 'fetch',
+      headers: () => ({}),
+      allHeaders: async () => headers,
+      postData: () => 'x',
+      postDataBuffer: () => Buffer.from('x'),
+      frame: () => ({ url: () => 'http://shop.example.test/page', parentFrame: () => null }),
+      isNavigationRequest: () => false,
+      redirectedFrom: () => null,
+      redirectedTo: () => null,
+      serviceWorker: () => null,
+      failure: () => null,
+    };
+    const response = { status: () => 200, headers: () => ({}), headersArray: () => [], body: async () => Buffer.from('ok'), url: () => url };
+    return { request: () => request, fulfill: vi.fn(async () => undefined), abort: vi.fn(async () => undefined), continue: vi.fn(), fetch: vi.fn(async () => response) };
+  }
+  const readOnlyRecorder = () => recorder({ networkMode: 'stub', readOnly: true, readOnlyAllow: ['/read-only/allowed'], site: 'http://shop.example.test' });
+
+  it('sends a request whose Origin is null when the browser says it is same-origin', async () => {
+    const route = allowedRoute({ origin: 'null', 'sec-fetch-site': 'same-origin' });
+    await readOnlyRecorder().handleRoute(route);
+    expect(route.fetch).toHaveBeenCalledTimes(1);
+    expect(route.abort).not.toHaveBeenCalled();
+  });
+
+  it('blocks a request whose Origin is null and which the browser says is cross-site', async () => {
+    const route = allowedRoute({ origin: 'null', 'sec-fetch-site': 'cross-site' });
+    await readOnlyRecorder().handleRoute(route);
+    expect(route.fetch).not.toHaveBeenCalled();
+    expect(route.abort).toHaveBeenCalledTimes(1);
+  });
+});

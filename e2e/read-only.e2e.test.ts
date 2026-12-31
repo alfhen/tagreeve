@@ -127,6 +127,7 @@ describe('a write to a host, with and without --read-only', () => {
     const on = await run(file, ['--read-only']);
     expect(on.code, on.stderr).toBeLessThan(2);
     expect(site.receivedWrites).toEqual(['shop POST /read-only/hop-300']);
+    expect(on.records!.dataLayerEvents.filter((e) => e.event === 'fetch_status').map((e) => e.args)).toEqual([[{ event: 'fetch_status', status: 300 }]]);
   }, 120_000);
 
   test('a 300 that follows a POST turned into a GET reaches the page as a 300, and its Location is not requested', async () => {
