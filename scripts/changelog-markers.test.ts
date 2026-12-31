@@ -190,7 +190,7 @@ describe('CHANGELOG.md', () => {
       expect(candidate).not.toBe('');
       expect(text.indexOf('## 0.16.0-rc.1\n')).toBeLessThan(text.indexOf('## 0.15.2\n'));
       const opening = candidate.slice(0, candidate.indexOf('\n### '));
-      expect(opening).toContain('`npm i -g tagreeve@next` installs this release candidate');
+      expect(opening).toContain('`npm i -g tagreeve@next` installed this release candidate');
     });
 
     it('has the three parts, in order', () => {

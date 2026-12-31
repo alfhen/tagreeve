@@ -15,7 +15,7 @@ The candidate ran on two stores, in stub mode as a visitor with the banner accep
 - The npm `next` tag served 0.16.0-rc.1, and the Git-tag install of the same tag printed 0.16.0-rc.1 and built the same files.
 - In all four runs, 0.15.2 and 0.16.0-rc.1 gave the same 15 results and the same hits by vendor and event.
 - With `--identity-out`, each store's run wrote an owner-only file with exactly the documented keys, listing 15 to 19 hits. Every ID the record marks was in the file.
-- No file value appeared in the text summary, in `--json`, in stderr or in the HTML report. Results and hits matched the same run without the option.
+- In these runs, no exported identity value or ID appeared in the text summary, in `--json`, in stderr or in the HTML report. Results and hits matched the same run without the option.
 - A missing folder, a folder, a link, an empty path and a path with a trailing separator each exited 2 before a run started. `suite` and `report` reject the option with exit 2.
 - On the fixture, the installed npm package wrote the fixture's own IDs.
 - No request went to a cart, checkout, log-in, contact or password path.
@@ -32,7 +32,7 @@ These planned 0.16.0 items are not in this release, and their issues stay open: 
 
 ## 0.16.0-rc.1
 
-`npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.15.2. 0.16.0-rc.1 is a minor release after 0.15.2, with one new option and no new check or record field. It is the first candidate for 0.16.0. Most of the planned 0.16.0 items are not in it, and the last part names them.
+When 0.16.0-rc.1 was published, `npm i -g tagreeve@next` installed this release candidate, and `npm i -g tagreeve` still installed 0.15.2. 0.16.0-rc.1 is a minor release after 0.15.2, with one new option and no new check or record field. It is the first candidate for 0.16.0. Most of the planned 0.16.0 items are not in it, and the last part names them.
 
 ### New in 0.16.0-rc.1
 
@@ -72,10 +72,10 @@ No configuration change. A 0.15.1 record, baseline and config read as before. Th
 
 ### Known in 0.15.2
 
-- On the fixture, a page that sends one GA4 page view and loads two scripts that answer 404 gives `Flags: none` and `Result: pass`, with exit 0. A warning for such a script is planned as V160 for 0.16.0.
-- In 1 of 6 accept runs of the field test, the record holds no request for the container's Meta AddToCart call, which the other 5 runs had. The cause is not known. L160 for 0.16.0 is planned to count late or incomplete requests, and it will not count every absent call.
+- On the fixture, a page that sends one GA4 page view and loads two scripts that answer 404 gives `Flags: none` and `Result: pass`, with exit 0. A warning for such a script was planned as V160 for 0.16.0. Superseded: 0.16.0 does not ship this, see its Known list.
+- In 1 of 6 accept runs of the field test, the record holds no request for the container's Meta AddToCart call, which the other 5 runs had. The cause is not known. L160 for 0.16.0 is planned to count late or incomplete requests, and it will not count every absent call. Superseded: 0.16.0 does not ship this, see its Known list.
 - A whole config URL that is percent-encoded in a query or form value is not decoded, so its build hash stays reported (#1882).
-- For `types` and `classes`, every item must hold the path from 0.16.0, not only the items that hold the key (#1898).
+- For `types` and `classes`, every item must hold the path from 0.16.0, not only the items that hold the key (#1898). Superseded: 0.16.0 does not ship this, see its Known list.
 - `--json` on a failed hit wait still prints nothing on stdout (#1899).
 - A partly silent server container can pass `serverContainerSilent` with no warning (#1902).
 - The `node-forge` 1.5.0 exception in `pnpm-workspace.yaml` ends on 2027-01-10. Removing the exclude is tracked in #1914.
@@ -109,9 +109,9 @@ No configuration change. A 0.15.0 record, baseline and config read as before. Th
 
 ### Known in 0.15.1
 
-- A server container that loads only one of its destinations can pass `serverContainerSilent` with no warning. The cause is not proven. A study comes first, and a warning would come in 0.16.0 (#1902).
-- For `types` and `classes`, every item must hold the path from 0.16.0, not only the items that hold the key (#1898).
-- `--json` on a failed hit wait still prints nothing on stdout, and a suite cell reads `ERROR (exit 1)`. The JSON result of a failed hit wait is planned for 0.16.0 (#1899).
+- A server container that loads only one of its destinations can pass `serverContainerSilent` with no warning. The cause is not proven. A study comes first, and a warning would come in 0.16.0 (#1902). Superseded: 0.16.0 does not ship this, see its Known list.
+- For `types` and `classes`, every item must hold the path from 0.16.0, not only the items that hold the key (#1898). Superseded: 0.16.0 does not ship this, see its Known list.
+- `--json` on a failed hit wait still prints nothing on stdout, and a suite cell reads `ERROR (exit 1)`. The JSON result of a failed hit wait is planned for 0.16.0 (#1899). Superseded: 0.16.0 does not ship this, see its Known list.
 - A whole config URL that is percent-encoded in a query or form value is not decoded, so its build hash stays reported (#1882 stays open).
 
 ## 0.15.0
@@ -158,7 +158,7 @@ No configuration change. A run with none of the new options, steps, keys or flag
 ### Known in 0.15.0
 
 - A server container that fails to load one destination can pass `serverContainerSilent` with no warning. The cause is not proven, and it is not fixed in 0.15.0.
-- A `[*]` path in `has`, `types` or `classes` reads only the items that hold the key. The docs say so in 0.15.1, and every item must hold the path for `types` and `classes` from 0.16.0.
+- A `[*]` path in `has`, `types` or `classes` reads only the items that hold the key. The docs say so in 0.15.1, and every item must hold the path for `types` and `classes` from 0.16.0. Superseded: 0.16.0 does not ship this, see its Known list.
 - `--json` on a failed hit wait prints nothing on stdout. A suite cell reads `ERROR (exit 1)`, and `suite.json` does not name the step. Not fixed in 0.15.0.
 - `docs/cli.md` describes an `evaluate` command that does not exist. Corrected in 0.15.1.
 

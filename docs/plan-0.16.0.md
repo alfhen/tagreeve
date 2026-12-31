@@ -350,6 +350,8 @@ R160C1-5 is required after publication. It cannot run before the merge, because 
 | FT160-5 | behaviour | Each `tagScriptFailed` warning on each store is counted, and each false one is an issue in fixture terms before R160F. | The count of V160's warnings on each store, and the issues filed |
 | FT160-6 | behaviour | `run.serverContainer.unrecorded` is read on each loopback container run, and each count above 0 is a finding for the field test. | The loopback container runs of FT160 |
 
+**Decision 12 outcome (ALFH-139, 0.16.0-rc.1).** Decision 12 left C160, A160, J160, D160, G160, O160, V160 and L160 out of 0.16.0-rc.1, so this field test covered I160 only. ALFH-139 compared 0.15.2 with 0.16.0-rc.1 through their existing suite results, not 0.15.1 and not D160's diff, and it skipped the checks above for the excluded builds. So R160F's prerequisite does not imply that those builds or the D160 comparison passed. The rows above stay as the plan's record of what FT160 was to check.
+
 ## R160F Release prep for 0.16.0
 
 **R160F Release prep for 0.16.0.** Round cap 2. Starts after FT160 (and any later candidate's check) passes.
@@ -362,16 +364,16 @@ R160C1-5 is required after publication. It cannot run before the merge, because 
 
 | ID | Kind | Statement | Check |
 | --- | --- | --- | --- |
-| R160F-1 | behaviour | `scripts/bump-version.sh 0.16.0` sets the version to 0.16.0 and refuses a version that is not higher than 0.16.0-rc.1. | Run the script on the branch and read the printed files |
+| R160F-1 | behaviour | `scripts/bump-version.sh 0.16.0` sets the version to 0.16.0 and refuses a version that is not higher than 0.16.0-rc.1. | In a disposable copy of the pre-bump 0.16.0-rc.1 source (commit 3f55e54), a request for 0.16.0-rc.1 is refused with no file changed; then `scripts/bump-version.sh 0.16.0` changes the four files, and the diff matches the release-prep commit |
 | R160F-2 | behaviour | The README `In 0.16.0` line, and the `## 0.16.0` section with its `Field test of 0.16.0-rc.1` block, name what 0.16.0 ships and what FT160 found. | Read of `README.md` and `CHANGELOG.md` |
 | R160F-3 | regression | Each `tldts` version is the newest one at least two weeks old, or the PR says none was due. | Read the lockfile and the npm publish dates of `tldts` |
 | R160F-4 | regression | `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm docs:test` pass on the release-prep branch. | Those commands |
-| R160F-5 | behaviour | After merge, `tagreeve@latest` serves 0.16.0 and the tag `v0.16.0` holds this commit. | `node scripts/check-npm-dist-tag.ts 0.16.0`, and the Git-tag install in `AGENTS.md` |
+| R160F-5 | behaviour | After merge and publish, `tagreeve@latest` serves 0.16.0, and the tag `v0.16.0` points to a release build commit whose parent is the merged `main` commit. | `node scripts/check-npm-dist-tag.ts 0.16.0`; the tag's parent; `tagreeve --version` from a disposable install of `tagreeve@latest` and from the Git-tag install in `AGENTS.md`, each in its own prefix |
 | R160F-6 | regression | The `node-forge@1.5.0` exclude is gone from `pnpm-workspace.yaml` when 1.5.0 is two weeks old, or the PR says it was not due. | Read `pnpm-workspace.yaml` and the npm publish date of `node-forge` 1.5.0 |
 
 R160F-5 is required after publication. It cannot run before the merge, because CI publishes only after it, so it is not a check on this PR. Until it passes, 0.16.0 is not verified as released.
 
-**Steps after merge, run by the crew:** `node scripts/check-npm-dist-tag.ts 0.16.0`; then confirm the tag `v0.16.0` is built from the intended release source, that is, its parent is the released `main` commit; then the Git-tag install in `AGENTS.md`, into a disposable prefix, checking that `tagreeve --version` prints 0.16.0. These run after CI publishes, so they are not part of this PR's checks.
+**Steps after merge, run by the crew:** `node scripts/check-npm-dist-tag.ts 0.16.0`; then confirm the tag `v0.16.0` points to a release build commit whose parent is the merged `main` commit; then install `tagreeve@latest` into a disposable prefix and check that `tagreeve --version` prints 0.16.0; then the Git-tag install in `AGENTS.md`, into its own disposable prefix, checking the same. These run after CI publishes, so they are not part of this PR's checks.
 
 **Merge.** Gated: the maintainer merges it, and CI publishes under `latest`.
 
