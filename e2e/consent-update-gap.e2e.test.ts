@@ -16,11 +16,12 @@ async function gap(name: string) {
   const hit = records.hits.find((h: Hit) => h.vendor === 'ga4' && h.event === 'page_view');
   const update = records.dataLayerEvents.find((e: DataLayerEvent) => e.frame?.main === true && e.args[0] === 'consent' && e.args[1] === 'update');
   const granted = records.consentEpochs.find((e) => e.label === 'granted');
-  return { code: r.code, stdout: r.stdout, result: summary.results.find((x) => x.expectation === NAME), records, hit, update, granted };
+  const sent = records.dataLayerEvents.find((e: DataLayerEvent) => e.event === 'hit_sent');
+  return { code: r.code, stdout: r.stdout, result: summary.results.find((x) => x.expectation === NAME), records, hit, update, granted, sent };
 }
 
 test('a denied hit sent inside the accept handler warns for the update gap', async () => {
-  const { code, result, hit, update, granted } = await gap('consent-update-gap-sync');
+  const { code, result, hit, update, granted, sent } = await gap('consent-update-gap-sync');
   expect(hit, 'a GA4 page_view hit').toBeDefined();
   expect(hit!.params.tid).toBe('G-PWTEST0001');
   expect(Object.values(hit!.consent).some((v) => v === 'denied')).toBe(true);
@@ -28,7 +29,10 @@ test('a denied hit sent inside the accept handler warns for the update gap', asy
   expect(granted, 'a granted epoch').toBeDefined();
   expect(granted!.decisionT).toBeDefined();
   expect(granted!.decisionT!).toBeLessThanOrEqual(hit!.t);
-  expect(hit!.t).toBeLessThan(granted!.startT);
+  // The hit's time is when its request reached Tagreeve, a few ms after the send, so it can land after the action end, which is read on the page clock.
+  // The push right after the send is on the page clock too.
+  expect(sent, 'the hit_sent push').toBeDefined();
+  expect(sent!.t).toBeLessThan(granted!.startT);
   expect(hit!.t).toBeLessThan(update!.t);
   expect(code).toBe(0);
   expect(result).toBeDefined();

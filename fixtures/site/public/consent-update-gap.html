@@ -6,7 +6,7 @@
 </head>
 <body>
 <h1>Consent update gap</h1>
-<p>Pushes a <code>consent default</code> that denies all four signals and a <code>config</code> command for the fake tag <code>G-PWTEST0001</code>. It sends no hit at load. The accept handler sends one GA4 <code>page_view</code> image hit with a denied <code>gcs</code> and <code>gcd</code>, and pushes a <code>consent update</code> that grants all four signals about 600 ms after the click. With <code>hit=sync</code> the hit is sent inside the handler. With <code>hit=delay</code> it is sent 100 ms after the click. With <code>hit=after</code> it is sent after the update push.</p>
+<p>Pushes a <code>consent default</code> that denies all four signals and a <code>config</code> command for the fake tag <code>G-PWTEST0001</code>. It sends no hit at load. The accept handler sends one GA4 <code>page_view</code> image hit with a denied <code>gcs</code> and <code>gcd</code>, pushes a <code>hit_sent</code> event right after the hit, and pushes a <code>consent update</code> that grants all four signals about 600 ms after the click. With <code>hit=sync</code> the hit is sent inside the handler. With <code>hit=delay</code> it is sent 100 ms after the click. With <code>hit=after</code> it is sent after the update push.</p>
 <div id="pw-consent-banner">
   <p>We use cookies for analytics and ads.</p>
   <button id="pw-accept" type="button">Accept</button>
@@ -23,6 +23,7 @@ gtag('config', 'G-PWTEST0001', { send_page_view: false });
 
 function sendHit() {
   new Image().src = 'https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=7777777777.8888888888&en=page_view&gcs=G100&gcd=11p1p1p1p5';
+  window.dataLayer.push({ event: 'hit_sent' });
 }
 
 var when = q.get('hit') || 'sync';
