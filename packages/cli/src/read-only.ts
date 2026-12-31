@@ -16,4 +16,4 @@ export const readOnlyNetworkRefusal = (mode: string): string =>
 
 /** What a read-only run judges and what it does not. Printed before the browser starts. */
 export const READ_ONLY_COVERAGE =
-  'Read-only run: HTTP writes that a page sends are judged. Not judged: WebSocket and WebRTC messages, reports the browser sends on its own, and a page that works around the hooks.';
+  'Read-only run: HTTP requests with a method other than GET, HEAD or OPTIONS that a page sends are judged. Not judged: GET requests that change state on the store, traffic of a service worker, WebSocket and WebRTC messages, reports the browser sends on its own, and a page that works around the hooks.';

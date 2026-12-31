@@ -143,12 +143,11 @@ const pages: Record<string, string> = {
   '/datalayer-classes': 'datalayer-classes.html',
   '/read-only/form': 'read-only-form.html',
   '/read-only/hop-navigation': 'read-only-hop-navigation.html',
-  '/read-only/hop-frame': 'read-only-hop-frame.html',
-  '/read-only/hop-frame-child': 'read-only-hop-frame-child.html',
-  '/read-only/hop-cross': 'read-only-hop-cross.html',
+  '/read-only/hop-fetch': 'read-only-hop-fetch.html',
   '/read-only/srcdoc': 'read-only-srcdoc.html',
   '/read-only/private': 'read-only-private.html',
   '/read-only/allowed-307': 'read-only-allowed-307.html',
+  '/read-only/opaque': 'read-only-opaque.html',
   '/read-only/unload': 'read-only-unload.html',
   '/read-only/unload-sandbox': 'read-only-unload-sandbox.html',
   '/read-only/unload-frame': 'read-only-unload.html',
@@ -185,12 +184,12 @@ function listen(server: Server): Promise<number> {
 
 const testModeMarker = '<p id="pw-test-mode">Test mode</p>';
 
-async function sendFile(res: ServerResponse, file: string, transform?: (html: string) => string): Promise<void> {
+async function sendFile(res: ServerResponse, file: string, transform?: (html: string) => string, headers: Record<string, string> = {}): Promise<void> {
   const ext = file.slice(file.lastIndexOf('.'));
   try {
     const raw = await readFile(new URL(file, publicDir));
     const body = transform ? transform(raw.toString('utf8')) : raw;
-    res.writeHead(200, { 'content-type': contentTypes[ext] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': contentTypes[ext] ?? 'application/octet-stream', 'cache-control': 'no-store', ...headers });
     res.end(body);
   } catch {
     res.writeHead(404).end('not found');
@@ -211,9 +210,9 @@ function shopHandler(config: string, thirdPartyUrl: string, received: string[]) 
     } else if (req.method !== 'GET' && path === HOP_PATH) {
       await drain(req);
       received.push(`shop ${req.method} ${path}`);
-      res.writeHead(307, { location: `${thirdPartyUrl}/read-only/receive`, 'cache-control': 'no-store' }).end();
+      res.writeHead(307, { location: `${thirdPartyUrl}/read-only/receive?email=fake.person@example.test`, 'cache-control': 'no-store' }).end();
     } else if (path.startsWith('/read-only/') && page) {
-      await sendFile(res, page, (html) => html.replaceAll('__THIRD__', thirdPartyUrl));
+      await sendFile(res, page, (html) => html.replaceAll('__THIRD__', thirdPartyUrl), path === '/read-only/opaque' ? { 'content-security-policy': 'sandbox allow-scripts' } : undefined);
     } else if (path === '/stub-bypass/hop') {
       const query = new URL(req.url ?? '/', 'http://localhost').search.slice(1);
       res.writeHead(302, { location: `/g/collect?v=2&tid=G-PWTEST0001&en=page_view&${query}`, 'cache-control': 'no-store' }).end();

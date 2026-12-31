@@ -304,5 +304,51 @@ test('suite: a store with readOnly: true refuses --allow-test-payment, and --rea
   const { specs, run } = stubRun();
   expect(await suiteCommand({ ...suiteArgs, readOnly: true }, capture().io, { run })).toBe(0);
   expect(specs.map((s) => s.readOnly)).toEqual([true]);
-  expect(await usageMessage(suiteCommand({ ...suiteArgs, readOnly: true, network: 'live' }, capture().io, { run: stubRun().run }))).toContain('--read-only needs network mode "stub", not "live"');
+});
+
+test('suite --read-only: a payment step, a handoff step and --allow-test-payment exit 2 before any cell starts', async () => {
+  await writeFile(join(root, 'tagreeve/config.yml'), CONFIG);
+  await mkdir(join(root, 'tagreeve/scenarios'));
+  await writeFile(join(root, 'tagreeve/scenarios/ok.yml'), PLAIN);
+  for (const [scenario, extra, message] of [
+    [PAYMENT, {}, 'cannot play a payment step'],
+    [HANDOFF, {}, 'cannot play a handoff step'],
+    [PLAIN, { allowTestPayment: '127.0.0.1' }, '--allow-test-payment'],
+  ] as const) {
+    await writeFile(join(root, 'tagreeve/scenarios/bad.yml'), scenario);
+    const { specs, run } = stubRun();
+    const out = await usageMessage(suiteCommand({ ...suiteArgs, readOnly: true, ...extra }, capture().io, { run }));
+    expect(out).toContain(message);
+    expect(specs).toEqual([]);
+  }
+});
+
+test('suite: a store setting readOnly: true with network live is refused with exit 2', async () => {
+  await writeFile(join(root, 'tagreeve/config.yml'), CONFIG);
+  await mkdir(join(root, 'tagreeve/scenarios'));
+  await writeFile(join(root, 'tagreeve/scenarios/a.yml'), PLAIN);
+  await writeFile(join(root, 'stores.json'), JSON.stringify({ storesSchemaVersion: 1, stores: [{ name: 'a', site: 'http://127.0.0.1:9', readOnly: true }] }));
+  const err = capture();
+  const { specs, run } = stubRun();
+  expect(await suiteCommand({ ...suiteArgs, stores: join(root, 'stores.json'), network: 'live' }, err.io, { run })).toBe(2);
+  expect(err.text()).toContain('--read-only needs network mode "stub", not "live"');
+  expect(specs).toEqual([]);
+});
+
+test('suite: the coverage notice prints once before the first read-only cell, whatever the store order', async () => {
+  await writeFile(join(root, 'tagreeve/config.yml'), CONFIG);
+  await mkdir(join(root, 'tagreeve/scenarios'));
+  await writeFile(join(root, 'tagreeve/scenarios/a.yml'), PLAIN);
+  await writeFile(join(root, 'stores.json'), JSON.stringify({ storesSchemaVersion: 1, stores: [{ name: 'plain', site: 'http://127.0.0.1:9' }, { name: 'ro', site: 'http://127.0.0.1:9', readOnly: true }] }));
+  const err = capture();
+  const { run } = stubRun();
+  const order: string[] = [];
+  const wrapped = async (spec: RunSpec, io: Parameters<typeof suiteCommand>[1], beforeRecord?: () => void): Promise<RunOutcome> => {
+    beforeRecord?.();
+    order.push(spec.readOnly ? 'ro-cell' : 'plain-cell');
+    return run(spec);
+  };
+  await suiteCommand({ ...suiteArgs, stores: join(root, 'stores.json') }, err.io, { run: wrapped });
+  expect(order).toEqual(['plain-cell', 'ro-cell']);
+  expect(err.text().match(/Read-only run:/g)).toHaveLength(1);
 });

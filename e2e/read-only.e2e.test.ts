@@ -81,6 +81,10 @@ describe('a write to a host, with and without --read-only', () => {
     expect(on.records!.run.readOnly).toBe(true);
     const telemetry = on.records!.requests.filter((r) => r.url.includes('monorail-edge.shopifysvc.com'));
     expect(telemetry.map((r) => r.outcome)).toEqual(['stubbed']);
+    // The browser got an answer: a request that failed or was blocked would reject the page's fetch.
+    expect(on.records!.dataLayerEvents.filter((e) => e.event === 'telemetry_result').map((e) => e.args)).toEqual([[{ event: 'telemetry_result', result: 'resolved' }]]);
+    expect(on.records!.responses.filter((r) => r.requestId === telemetry[0]!.id).map((r) => r.status)).not.toEqual([]);
+    expect(on.records!.responses.filter((r) => r.requestId === telemetry[0]!.id).every((r) => r.status === 204)).toBe(true);
     const ONLY_THIS_RUN = ['id', 'requestId', 'runId', 'stepId', 't'];
     const contents = (r: RunRecords) => r.hits.map((h) => Object.fromEntries(Object.entries(h).filter(([key]) => !ONLY_THIS_RUN.includes(key))));
     expect(contents(on.records!)).toEqual(contents(off.records!));
@@ -100,6 +104,19 @@ describe('a write to a host, with and without --read-only', () => {
     const on = await run(file, ['--read-only']);
     expect(on.code).toBe(2);
     expect(on.stderr).toContain('read-only mode blocked POST localhost/read-only/allowed (readOnlyAllow lets through only a fetch or XHR of the top frame');
+    expect(site.receivedWrites).toEqual([]);
+  }, 120_000);
+
+  test('a listed path sent from a top-level page with an opaque origin is blocked, and the message names the origin', async () => {
+    const file = await scenarioFile('ro-allow-opaque', '/read-only/opaque', '  - click: "#send"\n  - wait: 1s', '  readOnlyAllow:\n    - /read-only/allowed\n');
+    const off = await run(file);
+    expect(off.code, off.stderr).toBeLessThan(2);
+    expect(site.receivedWrites, 'the case is live without the guard').toContain('shop POST /read-only/allowed');
+
+    site.receivedWrites.length = 0;
+    const on = await run(file, ['--read-only']);
+    expect(on.code).toBe(2);
+    expect(on.stderr).toContain('(readOnlyAllow lets through only a request whose initiator origin is the site origin)');
     expect(site.receivedWrites).toEqual([]);
   }, 120_000);
 
@@ -133,19 +150,20 @@ async function plainBrowserVisit(page: string): Promise<string[]> {
 
 // O160-3: each case is live without the guard, and the receiver gets nothing with it.
 describe('prevention, guard off then on', () => {
-  const cases: { name: string; page: string; allow: string; arrives: string; click?: string }[] = [
-    { name: 'an early write from a sandboxed srcdoc frame', page: '/read-only/srcdoc', allow: '', arrives: write('third', RECEIVE) },
-    { name: 'a 307 from an allowed path', page: '/read-only/allowed-307', allow: '/read-only/hop', arrives: write('third', RECEIVE), click: '#send' },
-    { name: 'a redirect hop after a navigation', page: '/read-only/hop-navigation', allow: '/read-only/hop', arrives: write('third', RECEIVE), click: '#send' },
-    { name: 'a redirect hop from a child frame', page: '/read-only/hop-frame', allow: '/read-only/hop', arrives: write('third', RECEIVE) },
-    { name: 'a redirect hop from a cross-origin start', page: '/read-only/hop-cross', allow: '/read-only/hop', arrives: write('shop', RECEIVE), click: '#send' },
+  // `reaches` is what the shop and the third-party host receive with the guard on: the allowed first write may arrive, never the redirect's destination.
+  const cases: { name: string; page: string; allow: string; arrives: string; click?: string; reaches: string[] }[] = [
+    { name: 'an early write from a sandboxed srcdoc frame', page: '/read-only/srcdoc', allow: '', arrives: write('third', RECEIVE), reaches: [] },
+    { name: 'a 307 from an allowed path', page: '/read-only/allowed-307', allow: '/read-only/hop', arrives: write('third', RECEIVE), click: '#send', reaches: ['shop POST /read-only/hop'] },
+    { name: 'a redirect hop after a navigation', page: '/read-only/hop-navigation', allow: '/read-only/hop', arrives: write('third', RECEIVE), click: '#send', reaches: [] },
+    { name: 'a redirect hop from a child frame, sent by fetch', page: '/read-only/hop-fetch?via=frame', allow: '/read-only/hop', arrives: write('third', RECEIVE), reaches: [] },
+    { name: 'a redirect hop from a cross-origin start, sent by fetch', page: '/read-only/hop-fetch?via=cross', allow: '/read-only/hop', arrives: write('shop', RECEIVE), reaches: [] },
   ];
 
   for (const c of cases) {
     test(`${c.name}: with the guard off the write reaches the receiver, with it on the receiver gets nothing`, async () => {
       const steps = c.click === undefined ? '  - wait: 3s' : `  - click: ${JSON.stringify(c.click)}\n  - wait: 1s`;
       const options = c.allow ? `  readOnlyAllow:\n    - ${c.allow}\n` : '';
-      const file = await scenarioFile(`ro-path-${c.page.split('/').pop()}`, c.page, steps, options);
+      const file = await scenarioFile(`ro-path-${c.page.split('/').pop()!.replace(/\W/g, '-')}`, c.page, steps, options);
 
       const off = await run(file);
       expect(off.code).toBeLessThan(2);
@@ -154,7 +172,7 @@ describe('prevention, guard off then on', () => {
       site.receivedWrites.length = 0;
       const on = await run(file, ['--read-only']);
       expect(on.code, on.stderr).toBe(2);
-      expect(received()).toEqual([]);
+      expect(site.receivedWrites).toEqual(c.reaches);
       expect(blockedFlags(await recordOfFailure(on.stderr)).length).toBeGreaterThan(0);
     }, 120_000);
   }
@@ -163,6 +181,7 @@ describe('prevention, guard off then on', () => {
   for (const frame of ['top', 'sandboxed']) {
     const page = frame === 'top' ? '/read-only/unload' : '/read-only/unload-sandbox';
     test(`unload writes from a ${frame} frame (beacon, keepalive, fetch, XHR) and fetchLater: a plain browser sends them, a read-only run does not`, async () => {
+      // beacon and keepalive come from the real unload, fetch and XHR from the page's own pagehide before it, and fetchLater from the top frame.
       const wanted = [...KINDS, ...(frame === 'top' ? ['later'] : [])].map((k) => write('third', `${RECEIVE}-${k}`));
       const live = await plainBrowserVisit(page);
       for (const w of wanted) expect(live, `${w} is live in a plain browser`).toContain(w);
@@ -179,6 +198,24 @@ describe('prevention, guard off then on', () => {
       }
     }, 120_000);
   }
+});
+
+describe('a write the unload script answers in the page', () => {
+  test('a hidden-page XHR completes locally with 204 in a read-only run, in the top frame and in a sandboxed frame', async () => {
+    const recorder = await launchRecorder({ networkMode: 'stub', outDir, site: site.url, readOnly: true });
+    try {
+      for (const [path, inFrame] of [['/read-only/unload', false], ['/read-only/unload-sandbox', true]] as const) {
+        const page = await recorder.context.newPage();
+        await page.goto(site.url + path);
+        await page.waitForTimeout(1500);
+        const title = inFrame ? await page.frames().find((f) => f !== page.mainFrame())!.title() : await page.title();
+        expect(title, path).toBe('xhr 204');
+      }
+      expect(received()).toEqual([]);
+    } finally {
+      await recorder.close();
+    }
+  }, 60_000);
 });
 
 // O160-4: the last --disable-features argument is the one Chromium reads, so it must keep Playwright's whole list.
@@ -205,18 +242,23 @@ describe('the browser setting', () => {
 });
 
 describe('what a block keeps, and where a write may go next', () => {
-  test('a blocked write leaves no query value and no body in the record, the message or the flag', async () => {
+  test('a blocked write leaves no query value and no body in the record, the message, the flag or stdout, in either output mode', async () => {
     const file = await scenarioFile('ro-private', '/read-only/private', '  - click: "#send"\n  - wait: 1s');
-    const on = await run(file, ['--read-only']);
-    expect(on.code).toBe(2);
-    expect(on.stderr).toContain(`read-only mode blocked POST localhost${RECEIVE}`);
-    expect(on.stderr).not.toContain('fake.person');
-    const path = /^Record: (.+)$/m.exec(on.stderr)![1]!;
-    const text = await readFile(path, 'utf8');
-    expect(text).not.toContain('fake.person');
-    expect(text).not.toContain('email=');
-    expect(received()).toEqual([]);
-  }, 120_000);
+    for (const mode of [['--json'], []]) {
+      const on = await runCli(['run', file, '--site', site.url, '--out', outDir, ...mode, '--read-only']);
+      expect(on.code).toBe(2);
+      expect(on.stderr).toContain(`read-only mode blocked POST localhost${RECEIVE}`);
+      for (const text of [on.stderr, on.stdout]) {
+        expect(text).not.toContain('fake.person');
+        expect(text).not.toContain('email=');
+      }
+      const path = /^Record: (.+)$/m.exec(on.stderr)![1]!;
+      const record = await readFile(path, 'utf8');
+      expect(record).not.toContain('fake.person');
+      expect(record).not.toContain('email=');
+      expect(received()).toEqual([]);
+    }
+  }, 180_000);
 
   // O160-7
   test('a redirect that keeps the write is blocked, and its message names the destination without its query', async () => {
@@ -225,6 +267,10 @@ describe('what a block keeps, and where a write may go next', () => {
     expect(on.code).toBe(2);
     expect(on.stderr).toContain(`read-only mode blocked a redirect to POST 127.0.0.1${RECEIVE}`);
     expect(received()).toEqual([]);
+    // The hop's Location carries a fake email query: it must appear nowhere the run writes.
+    expect(on.stderr + on.stdout).not.toContain('fake.person');
+    expect(on.stderr + on.stdout).not.toContain('email=');
+    expect(await readFile(/^Record: (.+)$/m.exec(on.stderr)![1]!, 'utf8')).not.toContain('fake.person');
   }, 120_000);
 });
 

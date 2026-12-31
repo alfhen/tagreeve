@@ -22,6 +22,7 @@ test('a redirect keeps a write method on 307 and 308, never on 303, and on 301 a
   expect([301, 302].map((s) => redirectKeepsWrite(s, 'POST'))).toEqual([false, false]);
   expect([301, 302].map((s) => redirectKeepsWrite(s, 'PUT'))).toEqual([true, true]);
   expect(redirectKeepsWrite(307, 'GET')).toBe(false);
+  expect([300, 304, 305].map((s) => redirectKeepsWrite(s, 'PUT'))).toEqual([false, false, false]);
 });
 
 test('a block message has the method, the host and the masked path, and never a query or a port', () => {

@@ -14,7 +14,7 @@ import { resolveRunFolder } from './out-dir.ts';
 import { readStores, StoresError, type Store } from './stores.ts';
 import { checkTestPaymentGates } from './test-payment-hosts.ts';
 import { executeRun, loadConfigOrReport, prepareServerContainer, readGtmOverride, readTrackerList, refuseSiteHostEntry, resolveNetwork, warnNetwork, warnTestGtmOrigin, warnTestLoopbackHosted, type Io, type RunOutcome, type RunSpec } from './run.ts';
-import { READ_ONLY_COVERAGE, READ_ONLY_WITH_TEST_PAYMENT, readOnlyNetworkRefusal, readOnlyScenarioRefusal } from './read-only.ts';
+import { READ_ONLY_COVERAGE, READ_ONLY_WITH_TEST_PAYMENT, readOnlyScenarioRefusal } from './read-only.ts';
 
 export type CellStatus = 'pass' | 'warn' | 'fail' | 'error' | 'skipped';
 
@@ -429,26 +429,22 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
     }
   }
 
+  const isReadOnly = (store: Store | undefined): boolean => args.readOnly === true || store?.readOnly === true;
+  const anyReadOnly = stores.length ? stores.some((store) => isReadOnly(store)) : isReadOnly(undefined);
   const networks = new Map<string, Network>();
   for (const s of scenarios) {
-    const network = resolveNetwork({ network: args.network, netLog: false, serverContainer: args.serverContainer }, s.parsed, io, loaded?.path);
+    const network = resolveNetwork({ network: args.network, netLog: false, serverContainer: args.serverContainer, readOnly: anyReadOnly }, s.parsed, io, loaded?.path);
     if (!network) return 2;
     networks.set(s.name, network);
   }
   const serverHosts = [...new Set(scenarios.flatMap((s) => s.parsed.options.serverHosts ?? []))];
   const targets: { store: Store | undefined; site: string }[] = stores.length ? stores.map((store) => ({ store, site: store.site })) : [{ store: undefined, site: site! }];
   // Before any payment check: the refusal must not print a host or open the allowlist.
-  const isReadOnly = (store: Store | undefined): boolean => args.readOnly === true || store?.readOnly === true;
-  if (targets.some((t) => isReadOnly(t.store))) {
+  if (anyReadOnly) {
     if (args.allowTestPayment !== undefined) throw new UsageError(READ_ONLY_WITH_TEST_PAYMENT, 'suite');
     for (const s of scenarios) {
-      const mode = args.network ?? s.parsed.options.network ?? 'stub';
-      if (mode !== 'stub') throw new UsageError(`${s.name}: ${readOnlyNetworkRefusal(mode)}`, 'suite');
-    }
-    const handoff = args.withHandoff ? scenarios.find((x) => x.handoff) : undefined;
-    if (handoff) {
-      const store = targets.find((t) => isReadOnly(t.store))?.store;
-      throw new UsageError(`${handoff.name}${store ? ` on ${store.name}` : ''}: ${readOnlyScenarioRefusal(handoff.parsed)}`, 'suite');
+      const refusal = readOnlyScenarioRefusal(s.parsed);
+      if (refusal) throw new UsageError(`${s.name}: ${refusal}`, 'suite');
     }
   }
 
@@ -601,13 +597,13 @@ export async function suiteCommand(args: SuiteArgs, io: Io, deps: SuiteDeps = { 
           },
           io,
           () => {
-            if (warned.has(s.name)) return;
-            warned.add(s.name);
-            warnNetwork({ network: args.network, serverContainer: args.serverContainer }, s.parsed, io);
             if (isReadOnly(store) && !readOnlyNoted) {
               readOnlyNoted = true;
               io.stderr(`${READ_ONLY_COVERAGE}\n`);
             }
+            if (warned.has(s.name)) return;
+            warned.add(s.name);
+            warnNetwork({ network: args.network, serverContainer: args.serverContainer }, s.parsed, io);
           },
         );
         for (const f of outcome.summary?.flags ?? []) {

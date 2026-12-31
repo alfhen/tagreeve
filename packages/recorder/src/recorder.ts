@@ -835,11 +835,15 @@ export class Recorder {
       // An unparsable address matches no glob and is blocked below.
     }
     const listed = this.readOnlyAllowed?.(pathname) === true && this.isSameOriginUrl(request.url());
-    if (record && listed && ['fetch', 'xhr'].includes(request.resourceType()) && this.isFetchableRequest(request)) {
-      await this.routeWithRedirectCheck(route, record);
-      return;
+    let why = '';
+    if (listed) {
+      const reason = await this.allowRefusal(request);
+      if (reason === undefined && record) {
+        await this.routeWithRedirectCheck(route, record);
+        return;
+      }
+      why = ` (readOnlyAllow lets through ${reason ?? 'only a recorded request'})`;
     }
-    const why = listed ? ' (readOnlyAllow lets through only a fetch or XHR of the top frame, not a navigation or a child frame)' : '';
     this.blockWrite(request.method(), request.url(), 'request', record?.id, why);
     if (record) {
       this.hideBlocked(record);
@@ -847,6 +851,23 @@ export class Recorder {
       record.failure = READ_ONLY_FAILURE;
     }
     await route.abort(READ_ONLY_ABORT);
+  }
+
+  /**
+   * Why a request that matches `readOnlyAllow` may not be sent, or undefined when it may: it must be a fetch or XHR of the top
+   * frame whose initiator origin is the site's. The browser's own Origin header names that origin, so an inherited `about:blank`
+   * document of another origin or a sandboxed document (origin `null`) is refused, whatever its URL says.
+   */
+  private async allowRefusal(request: PwRequest): Promise<string | undefined> {
+    if (!['fetch', 'xhr'].includes(request.resourceType()) || !this.isFetchableRequest(request)) return 'only a fetch or XHR of the top frame, not a navigation or a child frame';
+    const origin = (await request.allHeaders()).origin;
+    let site: string;
+    try {
+      site = new URL(this.options.site).origin;
+    } catch {
+      return 'only a request whose initiator origin is the site origin';
+    }
+    return origin === site ? undefined : 'only a request whose initiator origin is the site origin';
   }
 
   /** What a saved record of a blocked write keeps: the method, the scheme, the masked host and path. Never a query, a body or a header. */

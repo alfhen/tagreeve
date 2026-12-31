@@ -121,6 +121,17 @@ export class GtmOverrideFailure extends Error {
   }
 }
 
+/** A read-only block that happened while the browser closed. It belongs to the run, not to the last step that passed. The run's JSONL is written. */
+export class ReadOnlyFailure extends Error {
+  constructor(
+    message: string,
+    readonly run: RunResult,
+  ) {
+    super(message);
+    this.name = 'ReadOnlyFailure';
+  }
+}
+
 /** The server container did not start or ended during the run. The run's JSONL is written, with `Run.serverContainer.error` and the `serverContainerFailed` flag. */
 export class ServerContainerFailure extends Error {
   constructor(
@@ -685,10 +696,7 @@ export async function recordScenario(options: RecordScenarioOptions): Promise<Ru
   // Closing the browser can send or block a last write: a block then fails the run and never sits beside a passing step.
   const blocked = recorder.takeReadOnlyFailure();
   if (blocked !== undefined) {
-    const last = parsed.steps[parsed.steps.length - 1]?.label ?? 'start';
-    const error = new StepError(last, blocked);
-    error.run = result;
-    throw error;
+    throw new ReadOnlyFailure(rest.gtmOverride ? new Scrubber(rest.gtmOverride.gtmAuth).text(blocked) : blocked, result);
   }
   if (result.gtmOverrideFailure) throw new GtmOverrideFailure(result.gtmOverrideFailure, result);
   // close() sets containerFailure when the container ended during the run; TypeScript still narrows it to undefined from the check above.

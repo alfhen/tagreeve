@@ -13,6 +13,7 @@ import {
   resolveUpstreamOrigin,
   checkServerContainerHost,
   ServerContainerError,
+  ReadOnlyFailure,
   ServerContainerFailure,
   ServerContainerUsageError,
   parseGtmOverride,
@@ -434,7 +435,7 @@ export async function executeRun(spec: RunSpec, rawIo: Io, beforeRecord?: () => 
     let text = `Run failed: ${prefix}${message}\n`;
     const declareHint = spec.testPayment && markerNotDetected(message) && declarationHint(spec, error instanceof StepError ? error.label : undefined);
     if (declareHint) text += `${declareHint}\n`;
-    const written = (error instanceof StepError || error instanceof GtmOverrideFailure || error instanceof ServerContainerFailure) && error.run ? error.run.path : undefined;
+    const written = (error instanceof StepError || error instanceof GtmOverrideFailure || error instanceof ServerContainerFailure || error instanceof ReadOnlyFailure) && error.run ? error.run.path : undefined;
     if (written) {
       const kept = await labelRecord(written, { ...spec, canaries });
       if (canaries) await scrubStepErrors(kept, canaries);

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write from a top-level page with an opaque origin</title>
+</head>
+<body>
+<h1>Write from a top-level page with an opaque origin</h1>
+<p>This page is served with a sandbox policy, so its origin is opaque although its URL is the shop's. <code>#send</code> posts to <code>/read-only/allowed</code> on the shop with <code>fetch</code>. The request starts in the top frame and its Origin header reads <code>null</code>.</p>
+<button id="send" type="button">Send</button>
+<script>
+  document.getElementById('send').onclick = function () {
+    fetch('/read-only/allowed', { method: 'POST', body: 'x', mode: 'no-cors' });
+  };
+</script>
+</body>
+</html>

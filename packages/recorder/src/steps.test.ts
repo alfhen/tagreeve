@@ -15,6 +15,7 @@ import {
   ServerContainerFailure,
   stderrPrint,
   stdinResolver,
+  ReadOnlyFailure,
   StepError,
 } from './steps.ts';
 
@@ -628,9 +629,10 @@ describe('a server container that did not run', () => {
   });
 });
 
-// O160: a block during close fails the run.
+// O160: a block during close fails the run, not the last step that passed, and the error is scrubbed like a step's.
 describe('a read-only block while the browser closes', () => {
   const written = { path: 'run.jsonl', records: { run: {} } };
+  const auth = 'pwfake-auth-0002';
   const fake = (afterClose: string | undefined) => {
     let closed = false;
     return {
@@ -648,13 +650,21 @@ describe('a read-only block while the browser closes', () => {
       context: { pages: () => [{ goto: () => Promise.resolve() }] },
     };
   };
-  const play = (recorder: unknown) => recordScenario({ networkMode: 'stub', outDir: 'unused', site: 'http://localhost', parsed: parseScenario('start: /\nsteps:\n  - checkpoint: done\n'), launch: (() => Promise.resolve(recorder)) as never });
+  const play = (recorder: unknown, extra: object = {}) =>
+    recordScenario({ networkMode: 'stub', outDir: 'unused', site: 'http://localhost', parsed: parseScenario('start: /\nsteps:\n  - checkpoint: done\n'), launch: (() => Promise.resolve(recorder)) as never, ...extra });
 
-  test('a block seen after close fails the last step and carries the written run', async () => {
+  test('a block seen after close is a ReadOnlyFailure that carries the written run and names no step', async () => {
     const error = await play(fake('read-only mode blocked POST forms.example.test/send')).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(StepError);
-    expect((error as StepError).message).toContain('read-only mode blocked POST forms.example.test/send');
-    expect((error as StepError).run).toBe(written);
+    expect(error).toBeInstanceOf(ReadOnlyFailure);
+    expect(error).not.toBeInstanceOf(StepError);
+    expect((error as ReadOnlyFailure).message).toBe('read-only mode blocked POST forms.example.test/send');
+    expect((error as ReadOnlyFailure).run).toBe(written);
+  });
+
+  test('with a GTM override its message does not repeat the gtmAuth', async () => {
+    const error = await play(fake(`read-only mode blocked POST forms.example.test/${auth}`), { gtmOverride: { container: 'GTM-PWTEST1', gtmAuth: auth, gtmPreview: 'env-99' } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ReadOnlyFailure);
+    expect((error as ReadOnlyFailure).message).not.toContain(auth);
   });
 
   test('a run with no block returns the result', async () => {
@@ -972,33 +982,4 @@ describe('wait: { hit }', () => {
     expect(error.message).toBe('step "wait-1": page did not reach /never* within 200ms');
     expect(error.hitWaitTimeout).toBe(false);
   });
-});
-
-test('a write blocked while the browser closes fails the run on its last step and keeps the written run', async () => {
-  const written = { path: 'run.jsonl', records: {} };
-  let closed = false;
-  const recorder = {
-    site: 'http://localhost',
-    setIdentity: () => undefined,
-    takeReadOnlyFailure: () => (closed ? 'read-only mode blocked POST example.test/beacon' : undefined),
-    beginStep: () => ({}),
-    endStep: () => undefined,
-    checkpoint: () => Promise.resolve(),
-    wait: () => Promise.resolve(),
-    close: () => {
-      closed = true;
-      return Promise.resolve(written);
-    },
-    context: { pages: () => [{ goto: () => Promise.resolve(), url: () => 'http://localhost/' }] },
-  };
-  const error = await recordScenario({
-    networkMode: 'stub',
-    outDir: 'unused',
-    site: 'http://localhost',
-    parsed: parseScenario('start: /\nsteps:\n  - visit: /next\n'),
-    launch: (() => Promise.resolve(recorder)) as never,
-  }).then(() => new Error('no error'), (e: Error & { run?: unknown }) => e);
-  expect(error.name).toBe('StepError');
-  expect(error.message).toContain('read-only mode blocked POST example.test/beacon');
-  expect((error as { run?: unknown }).run).toBe(written);
 });

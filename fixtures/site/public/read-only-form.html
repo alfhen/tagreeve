@@ -6,7 +6,7 @@
 </head>
 <body>
 <h1>Read-only form</h1>
-<p>Each button sends a write. <code>#send-own</code> posts a form to the shop itself and <code>#send-third</code> posts one to the third-party host, a stand-in for a form service. <code>#send-ga4</code> posts a GA4 hit, <code>#send-telemetry</code> posts to a Shopify telemetry host, <code>#send-cart</code> posts a Shopify-shaped cart request, <code>#send-allowed</code> posts to <code>/read-only/allowed</code> with <code>fetch</code>, and <code>#send-allowed-form</code> posts a form to the same path. No banner, no tags.</p>
+<p>Each button sends a write. <code>#send-own</code> posts a form to the shop itself and <code>#send-third</code> posts one to the third-party host, a stand-in for a form service. <code>#send-ga4</code> posts a GA4 hit, <code>#send-telemetry</code> posts to a Shopify telemetry host and pushes <code>telemetry_result</code> with <code>resolved</code> when the browser got an answer and <code>rejected</code> when the request failed, <code>#send-cart</code> posts a Shopify-shaped cart request, <code>#send-allowed</code> posts to <code>/read-only/allowed</code> with <code>fetch</code>, and <code>#send-allowed-form</code> posts a form to the same path. No banner, no tags.</p>
 <form method="post" action="/read-only/receive"><input type="hidden" name="note" value="fixture"><button id="send-own" type="submit">Send to the shop</button></form>
 <form method="post" action="__THIRD__/read-only/receive"><input type="hidden" name="note" value="fixture"><button id="send-third" type="submit">Send to the third party</button></form>
 <form method="post" action="/read-only/allowed"><input type="hidden" name="note" value="fixture"><button id="send-allowed-form" type="submit">Send a form to the allowed path</button></form>
@@ -17,7 +17,10 @@
 <script>
   var post = function (url) { return fetch(url, { method: 'POST', body: '{}', mode: 'no-cors' }); };
   document.getElementById('send-ga4').onclick = function () { post('https://www.google-analytics.com/g/collect?v=2&tid=G-PWTEST0001&cid=1.2&en=fixture_event'); };
-  document.getElementById('send-telemetry').onclick = function () { post('https://monorail-edge.shopifysvc.com/unstable/produce_batch'); };
+  document.getElementById('send-telemetry').onclick = function () {
+    var report = function (result) { (window.dataLayer = window.dataLayer || []).push({ event: 'telemetry_result', result: result }); };
+    post('https://monorail-edge.shopifysvc.com/unstable/produce_batch').then(function () { report('resolved'); }, function () { report('rejected'); });
+  };
   document.getElementById('send-cart').onclick = function () { post('/cart/add.js'); };
   document.getElementById('send-allowed').onclick = function () { post('/read-only/allowed'); };
 </script>

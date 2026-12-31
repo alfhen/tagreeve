@@ -48,15 +48,14 @@ export function allowPathMatcher(globs: readonly string[] | undefined): (pathnam
 }
 
 /**
- * A redirect from a request answers with a method of its own. A 307 or 308 keeps the method. A 303 becomes GET. A 301 or 302
- * becomes GET only for POST. Chromium follows a handed-back redirect without routing the next hop, so a hop that keeps a write
- * method is the one the guard must stop.
+ * Only 301, 302, 307 and 308 are redirects that can keep a write method. A 307 or 308 keeps the method, a 301 or 302 keeps it for
+ * any method but POST, and a 303 becomes GET. Every other 3xx status (300, 304, 305) is not followed, so it is no hop.
+ * Chromium follows a handed-back redirect without routing the next hop, so a hop that keeps a write method is the one the guard must stop.
  */
 export function redirectKeepsWrite(status: number, method: string): boolean {
   if (!isWriteMethod(method)) return false;
   if (status === 307 || status === 308) return true;
-  if (status === 303) return false;
-  return method.toUpperCase() !== 'POST';
+  return (status === 301 || status === 302) && method.toUpperCase() !== 'POST';
 }
 
 /** The host and path of a URL for a message or a saved record: a label or segment that reads as a value prints as (hidden). Never a query or a fragment. */
