@@ -152,9 +152,11 @@ describe('CHANGELOG.md', () => {
       expect(headings).toEqual(['Fixes', 'Field test of 0.15.1', 'Upgrading from 0.15.1', 'Known in 0.15.2']);
     });
 
-    it('names the pinned versions in Fixes', () => {
+    it('names the pinned versions and the audit rationale in Fixes', () => {
       expect(partOf('Fixes')).toContain('**`node-forge` 1.5.0.**');
       expect(partOf('Fixes')).toContain('**`tldts` 7.6.9.**');
+      expect(partOf('Fixes')).toContain('reports 14 advisories for 1.4.5');
+      expect(partOf('Fixes')).toContain('npm reports no fix because the version is pinned');
     });
 
     it('names the confirmed fixes of the field test by issue number, and no other', () => {
@@ -162,7 +164,7 @@ describe('CHANGELOG.md', () => {
     });
 
     it('names the open items across Known, the two planned warnings among them', () => {
-      expect(issuesIn(partOf('Known in 0.15.2'))).toEqual(['#1882', '#1898', '#1899', '#1902']);
+      expect(issuesIn(partOf('Known in 0.15.2'))).toEqual(['#1882', '#1898', '#1899', '#1902', '#1914']);
       expect(partOf('Known in 0.15.2')).toContain('V160');
       expect(partOf('Known in 0.15.2')).toContain('L160');
     });

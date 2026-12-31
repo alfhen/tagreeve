@@ -13,9 +13,9 @@
 
 The field test compared 0.15.1 with 0.15.0 on local pages, a server container and stores. The stores are not named here.
 
-- **No regression.** The rule results and the consent matrix checks of the field test match 0.15.0, and no regression was found.
-- **Newline-separated JSON (#1880).** A body of two or more lines that each parse as JSON, sent with `fetch` or `sendBeacon`, gave 4 false `possibleRealData` failures on 0.15.0 and none on 0.15.1. A hash on a line, a line that does not parse and a blank line are still reported.
-- **Prefetch of a file (#1881).** A `<link rel="prefetch">` of a `.js`, `.css` or `.woff2` file gave 5 false failures on 0.15.0 and none on 0.15.1, with and without `as`. A prefetch of an `.html` file and a hash in the query are still reported.
+- **No regression on the stores.** The rule results and the consent matrix checks on the stores match 0.15.0, with no baseline drift, and no regression was found. The two items below marked as local probes were run on local pages.
+- **Newline-separated JSON (#1880), local probe.** A body of two or more lines that each parse as JSON, sent with `fetch` or `sendBeacon`, gave 4 false `possibleRealData` failures on 0.15.0 and none on 0.15.1. A hash on a line, a line that does not parse and a blank line are still reported.
+- **Prefetch of a file (#1881), local probe.** A `<link rel="prefetch">` of a `.js`, `.css` or `.woff2` file gave 5 false failures on 0.15.0 and none on 0.15.1, with and without `as`. A prefetch of an `.html` file and a hash in the query are still reported.
 - **Save warning (#1900).** The sentence about the hit wait appears for a record that lost a consent race, and not for a record made with the hit wait. The saved baseline is the same as 0.15.0's.
 - **Docs (#1897, #1901).** The docs of `[*]` paths are clearer, and the `evaluate` command is gone from the docs.
 - **Not tested:** checkout, purchases, log-in, live network mode, Linux and Windows.
@@ -32,6 +32,7 @@ No configuration change. A 0.15.1 record, baseline and config read as before. Th
 - For `types` and `classes`, every item must hold the path from 0.16.0, not only the items that hold the key (#1898).
 - `--json` on a failed hit wait still prints nothing on stdout (#1899).
 - A partly silent server container can pass `serverContainerSilent` with no warning (#1902).
+- The `node-forge` 1.5.0 exception in `pnpm-workspace.yaml` ends on 2027-01-10. Removing the exclude is tracked in #1914.
 
 ## 0.15.1
 
