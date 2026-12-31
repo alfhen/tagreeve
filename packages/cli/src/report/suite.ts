@@ -4,7 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { countChangeText, flagChangeLabel } from '../diff.ts';
 import { cellText, type CellBaseline, type ConsentMatrixEntry, type SuiteCell, type SuiteManifest } from '../suite.ts';
-import { buildReportModel, type ReportModel } from './model.ts';
+import { buildReportModel, regionNameProblem, type ReportModel } from './model.ts';
 import { addFindings, emptyFindings, findingsSentence } from './verdict.ts';
 import { definitionList, escapeHtml, page, runHeader, runSections } from './render.ts';
 
@@ -263,7 +263,7 @@ export async function loadSuite(dir: string): Promise<{ manifest: SuiteManifest;
   for (const cell of manifest.cells) {
     const name = cell.record;
     if (typeof name !== 'string' || name !== basename(name)) continue;
-    records.set(recordKey(cell.scenario, cell.variant, cell.labels.store, cell.labels.consent), await readRun(join(dir, name)).catch(() => undefined));
+    records.set(recordKey(cell.scenario, cell.variant, cell.labels.store, cell.labels.consent), await readRun(join(dir, name)).then((read) => (regionNameProblem(read, name) ? undefined : read), () => undefined));
   }
   return { manifest, records };
 }
