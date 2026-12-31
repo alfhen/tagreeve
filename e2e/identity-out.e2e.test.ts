@@ -129,3 +129,15 @@ test('I160-4: a missing folder, a folder, a link and an empty path exit 2 with n
   expect(suite.code).toBe(2);
   expect(suite.stderr).toContain('--identity-out is only for run');
 }, 240_000);
+
+test('a run that fails after it starts still writes the owner-only identity file and exits 1', async () => {
+  const dir = await folder('failed-run');
+  const file = join(dir, 'identity.json');
+  const r = await runCli(['run', scenario('wait-hit-timeout'), '--site', site.url, '--out', dir, '--seed', '1', '--identity-out', file]);
+  expect(r.code, r.stderr).toBe(1);
+  expect(r.stderr).toContain('no hit ga4 page_view within 1s');
+  expect((await stat(file)).mode & 0o777).toBe(0o600);
+  const data = JSON.parse(await readFile(file, 'utf8')) as IdentityFile;
+  expect(data.host).toBe(new URL(site.url).hostname);
+  expect(data.window.endedAt).toBeGreaterThanOrEqual(data.window.startedAt);
+}, 90_000);
