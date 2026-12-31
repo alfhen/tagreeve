@@ -21,9 +21,12 @@ const readOnlyPart = `
   const nativeOpen = XMLHttpRequest.prototype.open;
   const nativeSend = XMLHttpRequest.prototype.send;
   const nativeAbort = XMLHttpRequest.prototype.abort;
-  const answered = ['readyState', 'status', 'statusText', 'responseText', 'response', 'responseURL'];
   // A local answer belongs to one send: open and abort drop it and invalidate its queued events.
-  const reset = (xhr) => { xhr.__tagreeveToken = null; for (const name of answered) delete xhr[name]; };
+  const reset = (xhr) => {
+    xhr.__tagreeveToken = null;
+    for (const name of xhr.__tagreeveInstalled || []) delete xhr[name];
+    xhr.__tagreeveInstalled = [];
+  };
   XMLHttpRequest.prototype.abort = function () {
     reset(this);
     return nativeAbort.apply(this, arguments);
@@ -44,7 +47,9 @@ const readOnlyPart = `
     const live = () => xhr.__tagreeveToken === token;
     setTimeout(() => {
       if (!live()) return;
-      for (const [name, value] of Object.entries(answer)) Object.defineProperty(xhr, name, { configurable: true, get: () => value });
+      // A property the page defined on this object stays its own, and reset leaves it alone.
+      xhr.__tagreeveInstalled = Object.keys(answer).filter((name) => !Object.prototype.hasOwnProperty.call(xhr, name));
+      for (const name of xhr.__tagreeveInstalled) Object.defineProperty(xhr, name, { configurable: true, get: () => answer[name] });
       xhr.dispatchEvent(new Event('readystatechange'));
       if (live()) xhr.dispatchEvent(new ProgressEvent('load'));
       if (live()) xhr.dispatchEvent(new ProgressEvent('loadend'));

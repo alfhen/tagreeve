@@ -11,7 +11,11 @@
 <script>
   document.getElementById('send').onclick = function () {
     var path = location.search === '?status=300' ? '/read-only/hop-300' : location.search === '?status=302-300' ? '/read-only/hop-302' : '/read-only/hop';
-    fetch(path, { method: 'POST', body: '{}' }).catch(function () {});
+    fetch(path, { method: 'POST', body: '{}' }).then(function (r) {
+      (window.dataLayer = window.dataLayer || []).push({ event: 'fetch_status', status: r.status });
+    }, function () {
+      (window.dataLayer = window.dataLayer || []).push({ event: 'fetch_status', status: 0 });
+    });
   };
 </script>
 </body>

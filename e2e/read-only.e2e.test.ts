@@ -134,6 +134,7 @@ describe('a write to a host, with and without --read-only', () => {
     const on = await run(file, ['--read-only']);
     expect(on.code, on.stderr).toBeLessThan(2);
     expect(site.receivedWrites).toEqual(['shop POST /read-only/hop-302']);
+    expect(on.records!.dataLayerEvents.filter((e) => e.event === 'fetch_status').map((e) => e.args)).toEqual([[{ event: 'fetch_status', status: 300 }]]);
   }, 120_000);
 
   test('the cart request has no exception: addToCart is blocked until readOnlyAllow lists its path', async () => {
@@ -218,8 +219,10 @@ describe('prevention, guard off then on', () => {
 
 // O160-2: a loopback proxy stands in for the network, so what leaves Chromium for the telemetry host shows as a CONNECT.
 describe('platform telemetry in a read-only run', () => {
-  async function visit(readOnly: boolean): Promise<{ connects: string[]; result: unknown }> {
+  async function visit(readOnly: boolean): Promise<{ connects: string[]; result: unknown; saved: RunRecords }> {
     const connects: string[] = [];
+    let result: unknown;
+    let saved: RunRecords | undefined;
     const proxy: Server = createServer((_req, res) => res.writeHead(502).end());
     proxy.on('connect', (req, socket) => {
       connects.push(req.url ?? '');
@@ -234,12 +237,12 @@ describe('platform telemetry in a read-only run', () => {
       await page.goto(site.url + '/read-only/form');
       await page.click('#send-telemetry');
       await page.waitForFunction(() => (window as unknown as { dataLayer?: { event: string }[] }).dataLayer?.some((e) => e.event === 'telemetry_result'), undefined, { timeout: 20_000 });
-      const result = await page.evaluate(() => (window as unknown as { dataLayer: { event: string; result: string }[] }).dataLayer.find((e) => e.event === 'telemetry_result')!.result);
-      return { connects, result };
+      result = await page.evaluate(() => (window as unknown as { dataLayer: { event: string; result: string }[] }).dataLayer.find((e) => e.event === 'telemetry_result')!.result);
     } finally {
-      await recorder.close();
+      saved = (await recorder.close()).records;
       await new Promise((resolve) => proxy.close(resolve));
     }
+    return { connects, result, saved };
   }
 
   test('without read-only the request reaches the proxy, and with it the page gets an answer and nothing leaves', async () => {
@@ -250,6 +253,12 @@ describe('platform telemetry in a read-only run', () => {
     // The browser's own background traffic also reaches the proxy, so only the telemetry host is judged.
     expect(guarded.connects.filter((c) => c.includes('shopifysvc.com'))).toEqual([]);
     expect(guarded.result).toBe('resolved');
+    // The recorder's own record agrees: the request was stubbed and answered 204.
+    const saved = guarded.saved.requests.filter((r) => r.url.includes('monorail-edge.shopifysvc.com'));
+    expect(saved.map((r) => r.outcome)).toEqual(['stubbed']);
+    const statuses = guarded.saved.responses.filter((r) => r.requestId === saved[0]!.id).map((r) => r.status);
+    expect(statuses).not.toEqual([]);
+    expect(statuses.every((status) => status === 204)).toBe(true);
   }, 120_000);
 });
 
@@ -286,6 +295,19 @@ describe('a write the unload script answers in the page', () => {
         return events;
       });
       expect(reentered).toEqual([]);
+      const owned = await page.evaluate(async () => {
+        const x = new XMLHttpRequest();
+        Object.defineProperty(x, 'responseURL', { value: 'page-owned', configurable: true });
+        window.dispatchEvent(new Event('pagehide'));
+        x.open('POST', '/read-only/receive-xhr');
+        x.send('x');
+        await new Promise((r) => setTimeout(r, 200));
+        const status = x.status;
+        x.open('GET', '/read-only/form');
+        window.dispatchEvent(new Event('pageshow'));
+        return { status, responseURL: x.responseURL, afterReopen: x.status };
+      });
+      expect(owned).toEqual({ status: 204, responseURL: 'page-owned', afterReopen: 0 });
     } finally {
       await recorder.close();
     }
