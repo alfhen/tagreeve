@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tag scripts</title>
+<script src="/fixture-config.js"></script>
+</head>
+<body>
+<h1>Tag scripts</h1>
+<p>Loads one script for each status in <code>s</code> (default <code>404,404,200</code>) from <code>http://tags.localhost:&lt;third-party port&gt;/pwtag/&lt;status&gt;/&lt;p&gt;?&lt;q&gt;&amp;pwi=&lt;index&gt;</code>. <code>own=1</code> loads them from the shop's own origin instead, where the shop answers 404 for every one. Sends no data.</p>
+<script>
+(function () {
+  var query = new URLSearchParams(location.search);
+  var statuses = (query.get('s') || '404,404,200').split(',');
+  var file = query.get('p') || 'lib.js';
+  var extra = query.get('q') ? query.get('q') + '&' : '';
+  var origin = query.get('own') === '1' ? location.origin : 'http://tags.localhost:' + new URL(window.__PW_FIXTURE.thirdPartyUrl).port;
+  statuses.forEach(function (status, i) {
+    var el = document.createElement('script');
+    el.src = origin + '/pwtag/' + status + '/' + file + '?' + extra + 'pwi=' + i;
+    el.onerror = function () {};
+    document.head.appendChild(el);
+  });
+  document.body.setAttribute('data-scripts', String(statuses.length));
+})();
+</script>
+</body>
+</html>
