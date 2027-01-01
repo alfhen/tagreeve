@@ -7,7 +7,7 @@
 </head>
 <body>
 <h1>Server container Data Tag</h1>
-<p>Posts a Stape Data Tag style <code>purchase</code> body to the mock server container. The values are hashes of the identity typed in the checkout form. <code>?form=top</code> (default) sends them as top-level fields with an empty phone and hashed postal code and country, <code>?form=list</code> sends <code>user_data</code> with lists, <code>?form=nested</code> sends the email hash as <code>customerHashed.email</code>, <code>?form=flat-email</code> sends it as a top-level <code>email</code>. <code>?wrong=postal</code> or <code>?wrong=country</code> hashes a different value for that field.</p>
+<p>Posts a Stape Data Tag style <code>purchase</code> body to the mock server container. The values are hashes of the identity typed in the checkout form. <code>?form=top</code> (default) sends them as top-level fields with an empty phone and hashed postal code and country, <code>?form=list</code> sends <code>user_data</code> with lists, <code>?form=nested</code> sends the email hash as <code>customerHashed.email</code>, <code>?form=flat-email</code> sends it as a top-level <code>email</code>. <code>?eid=&lt;id&gt;</code> adds a top-level <code>event_id</code>, as a Data Tag does when the site's tag sets one; the body never has a client ID. <code>?wrong=postal</code> or <code>?wrong=country</code> hashes a different value for that field.</p>
 <script>
 (function () {
   var query = new URLSearchParams(location.search);
@@ -64,6 +64,7 @@
         country: h.country
       };
     }
+    if (query.get('eid')) body.event_id = query.get('eid');
     fetch(window.__PW_FIXTURE.sgtmUrl + '/data?v=2&event=purchase', { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }).catch(function () {});
   });
 })();

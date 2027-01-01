@@ -13,7 +13,7 @@ import { unwrapStapeLoader } from './stape-custom-loader.ts';
 /** The IDs `run --identity-out` writes for each vendor, and nothing else. Hashed user data is not listed: the file's identity block holds the hashes. */
 export const EXPORT_IDS: Readonly<Record<string, readonly string[]>> = {
   ga4: ['client_id', 'user_id', 'gclid', 'event_id'],
-  sgtm: ['client_id', 'user_id'],
+  sgtm: ['client_id', 'user_id', 'event_id'],
   'google-ads': ['gclid', 'gbraid', 'wbraid', 'user_id', 'event_id'],
   meta: ['fbp', 'fbc', 'event_id'],
   'meta-capi': ['fbp', 'fbc', 'event_id'],

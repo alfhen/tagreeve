@@ -82,18 +82,19 @@ function isCutDataBody(req: Request): boolean {
 export interface DataClientHitIds {
   client_id?: string;
   user_id?: string;
+  event_id?: string;
 }
 
 const idText = (v: unknown): string | undefined => str(v) ?? (typeof v === 'number' && Number.isFinite(v) ? String(v) : undefined);
 
-/** The client ID and user ID of the one hit `decode` returns for `req`, directly or behind the Stape custom loader, read as `decode` reads them. */
+/** The client ID, user ID and event ID of the one hit `decode` returns for `req`, directly or behind the Stape custom loader. The client and user IDs are read as `decode` reads them; the event ID is read only here, because `decode` deliberately leaves it out of the hit. */
 export function sgtmDataClientHitIds(req: Request): DataClientHitIds[] {
   const real = dataRequest(req, false) ? req : unwrapStapeLoader(req);
   const url = real && dataRequest(real, real !== req);
   if (!real || !url) return [];
   const body = real.method === 'POST' ? parseObject(real.postData) : {};
   const dtdc = parseDtdc(url.searchParams.get('dtdc'));
-  return [{ client_id: url.searchParams.get('cid') || idText(body.client_id) || idText(dtdc.client_id), user_id: url.searchParams.get('uid') || idText(body.user_id) || idText(dtdc.user_id) }];
+  return [{ client_id: url.searchParams.get('cid') || idText(body.client_id) || idText(dtdc.client_id), user_id: url.searchParams.get('uid') || idText(body.user_id) || idText(dtdc.user_id), event_id: url.searchParams.get('event_id') || idText(body.event_id) || idText(dtdc.event_id) }];
 }
 
 export const sgtmDataClient: Decoder = {

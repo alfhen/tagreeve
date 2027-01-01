@@ -4,9 +4,11 @@ steps:
   - wait: 3s
   - visit: /loader-prefix
   - wait: 2s
+  - visit: /sgtm-data-tag?eid=pw-eid-datatag-1
+  - wait: 2s
   - visit: /meta-gateway
   - wait: 2s
 expect:
   must: []
   mustNot: []
-options: { seed: 1, network: stub, serverHosts: [127.0.0.1], allowUnknownDestination: true, builtins: { possibleRealData: warn } }
+options: { seed: 1, network: stub, serverHosts: [127.0.0.1], allowUnknownDestination: true, builtins: { possibleRealData: warn, deniedIdentifiers: warn } }

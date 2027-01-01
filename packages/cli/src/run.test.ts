@@ -1,4 +1,4 @@
-import { chmod, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import type { RunArgs } from './args.ts';
@@ -8,7 +8,7 @@ import { useTempDirs } from './temp-dir.test-helper.ts';
 
 const tempDir = useTempDirs();
 
-const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, hitWait: false, noRun: false }));
+const failStart = vi.hoisted(() => ({ on: false, message: undefined as string | undefined, seen: undefined as unknown as { start: string; vars: Record<string, string> } | undefined, calls: 0, atRecord: undefined as (() => void) | undefined, containerFail: false, hitWait: false, noRun: false, finished: false, writeFails: false, unreadable: undefined as string | undefined }));
 
 vi.mock('@tagreeve/recorder', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tagreeve/recorder')>();
@@ -18,6 +18,18 @@ vi.mock('@tagreeve/recorder', async (importOriginal) => {
       failStart.seen = { start: opts.parsed.start, vars: opts.parsed.vars };
       failStart.calls++;
       failStart.atRecord?.();
+      if (failStart.finished) {
+        const { createIdentity, newId, RunWriter, readRun } = await import('@tagreeve/core');
+        const run = { type: 'run', id: newId('run'), scenario: 's.yaml', site: opts.site, startedAt: 1_700_000_000_000, pingwrightVersion: '0', browser: { name: 'chromium', version: '0' }, networkMode: 'stub', gtmOverride: null, containerVersions: {}, identity: createIdentity(3) } as unknown as import('@tagreeve/core').Run;
+        const writer = await RunWriter.create(opts.outDir!, run);
+        await writer.close();
+        const records = await readRun(writer.path);
+        if (failStart.unreadable) {
+          // The summary is built from `records`; the file is read again afterwards and no longer parses.
+          await writeFile(writer.path, 'not a record\n');
+        }
+        return { records, path: writer.path } as never;
+      }
       if (failStart.containerFail) throw new actual.ServerContainerFailure('container did not start', { path: join(opts.outDir!, 'x.jsonl') } as never);
       if (!failStart.on) return actual.recordScenario(opts);
       const path = join(opts.outDir!, 'failed-start.jsonl');
@@ -901,6 +913,118 @@ describe('network warnings come after the startup checks', () => {
     expect(r.err).toContain('Run failed: Server container: ');
     expect(r.err.indexOf(line)).toBeLessThan(r.err.indexOf('Run failed: Server container: '));
   });
+});
+
+vi.mock('./identity-out.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./identity-out.ts')>();
+  return {
+    ...actual,
+    writeIdentityOut: async (...args: Parameters<typeof actual.writeIdentityOut>) => {
+      if (failStart.writeFails) throw Object.assign(new Error(`ENOSPC: no space left, write ${args[0]}`), { code: 'ENOSPC' });
+      return actual.writeIdentityOut(...args);
+    },
+  };
+});
+
+describe('a write that fails after a finished run', () => {
+  async function lateFailure(json: boolean) {
+    const dir = await tempDir('pw-run-');
+    const scenario = join(dir, 's.yaml');
+    await writeFile(scenario, 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
+    const out: string[] = [];
+    const err: string[] = [];
+    const order: string[] = [];
+    failStart.finished = true;
+    failStart.writeFails = true;
+    try {
+      const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), json, identityOut: join(dir, 'id.json') } as unknown as RunArgs, { stdout: (t) => { out.push(t); order.push('stdout'); }, stderr: (t) => { err.push(t); order.push('stderr'); } });
+      return { code, out: out.join(''), err: err.join(''), dir, order };
+    } finally {
+      failStart.finished = false;
+      failStart.writeFails = false;
+    }
+  }
+
+  test('I170-5: the text summary with its record path is printed, then the stderr line with the code only, and exit is 2', async () => {
+    const r = await lateFailure(false);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(/Record: .*\.jsonl/);
+    expect(r.out).not.toContain('Identity file:');
+    expect(r.out.endsWith('\n')).toBe(true);
+    expect(r.order).toEqual(['stdout', 'stderr']);
+    expect(r.err).toContain('Cannot write the identity file ');
+    expect(r.err).toContain(': ENOSPC.');
+    expect(r.err).not.toContain('no space left');
+  });
+
+  test('I170-5: with --baseline, a record that cannot be read again keeps the text summary and the code-only line, and exit is 2', async () => {
+    const dir = await tempDir('pw-run-');
+    const scenario = join(dir, 's.yaml');
+    await writeFile(scenario, 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
+    const out: string[] = [];
+    const err: string[] = [];
+    const baselinePath = join(dir, 'base.json');
+    const { createIdentity, newId, RunWriter, readRun } = await import('@tagreeve/core');
+    const { buildBaseline } = await import('./baseline.ts');
+    const first = await RunWriter.create(join(dir, 'seed'), { type: 'run', id: newId('run'), scenario: 's.yaml', site: 'http://127.0.0.1:9', startedAt: 1_700_000_000_000, pingwrightVersion: '0', browser: { name: 'chromium', version: '0' }, networkMode: 'stub', gtmOverride: null, containerVersions: {}, identity: createIdentity(3) } as unknown as import('@tagreeve/core').Run);
+    await first.close();
+    await writeFile(baselinePath, JSON.stringify(buildBaseline(await readRun(first.path), false)));
+    failStart.finished = true;
+    failStart.unreadable = baselinePath;
+    try {
+      const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), identityOut: join(dir, 'id.json'), baseline: baselinePath } as unknown as RunArgs, { stdout: (t) => out.push(t), stderr: (t) => err.push(t) });
+      expect(code).toBe(2);
+    } finally {
+      failStart.finished = false;
+      failStart.unreadable = undefined;
+    }
+    expect(out.join('')).toMatch(/Record: .*\.jsonl\n$/);
+    expect(err.join('')).toMatch(/^Cannot write the identity file .*: (unknown error|[A-Z]+)\.\n$/);
+    expect(err.join('')).not.toContain('not a record');
+  });
+
+  test('I170-5: --json prints nothing on stdout, as main does, and exit is 2', async () => {
+    const r = await lateFailure(true);
+    expect(r.code).toBe(2);
+    expect(r.out).toBe('');
+    expect(r.err).toContain(': ENOSPC.');
+  });
+});
+
+const probeFault = vi.hoisted(() => ({ code: undefined as string | undefined }));
+
+// Root can write into a read-only folder, so the refusal is injected where the probe creates its file.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    open: (async (...args: Parameters<typeof actual.open>) => {
+      if (probeFault.code && String(args[0]).includes('.identity-out-')) throw Object.assign(new Error(`${probeFault.code}: cannot open ${String(args[0])}`), { code: probeFault.code });
+      return actual.open(...args);
+    }) as typeof actual.open,
+  };
+});
+
+test('I170-4: a folder that takes no new file exits 2 before the recorder starts, names the code only and leaves no file', async () => {
+  const dir = await tempDir('pw-run-');
+  const scenario = join(dir, 's.yaml');
+  await writeFile(scenario, 'start: /\nsteps:\n  - visit: /\nexpect:\n  must: []\n  mustNot: []\n');
+  const folder = join(dir, 'dest');
+  await mkdir(folder);
+  const calls = failStart.calls;
+  const err: string[] = [];
+  probeFault.code = 'EACCES';
+  try {
+    const code = await runCommand({ scenario, site: 'http://127.0.0.1:9', vars: {}, out: join(dir, 'out'), identityOut: join(folder, 'id.json') } as unknown as RunArgs, { stdout: () => undefined, stderr: (t) => err.push(t) });
+    expect(code).toBe(2);
+    expect(err.join('')).toContain('cannot take a new file: EACCES.');
+    expect(err.join('')).not.toContain('cannot open');
+  } finally {
+    probeFault.code = undefined;
+  }
+  expect(failStart.calls).toBe(calls);
+  expect(await readdir(folder)).toEqual([]);
+  expect(await readdir(dir)).not.toContain('out');
 });
 
 test('I160-4: --identity-out with a missing folder, a folder, a link or an empty path exits 2 before the recorder starts', async () => {

@@ -6,6 +6,7 @@ import {
   createIdentity,
   hashEmail,
   hashPhone,
+  hashPhoneDigits,
   normalizeEmail,
   normalizePhone,
   ownValueKinds,
@@ -56,6 +57,12 @@ describe('hashes', () => {
     expect(normalizeEmail(' A@B.com ')).toBe('a@b.com');
     expect(normalizePhone('+1 (202) 555-0123')).toBe('+12025550123');
     expect(hashPhone('+1 202 555 0123').hex).toBe(sha256('+12025550123').hex);
+  });
+
+  it('I170-2: the digits-only phone hash drops the plus sign and every other symbol, and the E.164 hash is unchanged', () => {
+    expect(hashPhoneDigits('+1 (202) 555-0123').hex).toBe(sha256('12025550123').hex);
+    expect(hashPhoneDigits('12025550123').hex).toBe(hashPhoneDigits('+12025550123').hex);
+    expect(hashPhoneDigits('+12025550123').hex).not.toBe(hashPhone('+12025550123').hex);
   });
 });
 
