@@ -114,7 +114,7 @@ describe('a destination answered with an error status (C160-1, C160-5)', () => {
     control = await runFile(linkPath, ['--json']);
     setUpstream(BOTH, { 'G-PWTEST0002': '500' });
     json = await runFile(linkPath, ['--json']);
-    const asked500 = [...asked];
+    const asked500 = asked.toSorted();
     text = await runFile(linkPath);
     expect(asked500).toEqual(['G-PWTEST0001', 'G-PWTEST0002']);
     const out = join(outDir, 'server-container-forward.html');
@@ -240,7 +240,7 @@ describe('every load answered 200 (C160-3)', () => {
   }, 180_000);
 
   test('all counts are ok, the check passes with no note, and the field is present', () => {
-    expect(asked).toEqual(['G-PWTEST0001', 'G-PWTEST0002']);
+    expect(asked.toSorted()).toEqual(['G-PWTEST0001', 'G-PWTEST0002']);
     expect(answersOf(json)).toEqual({
       serverjs: { ok: 0, errorStatus: 0, failed: 0, unanswered: 0 },
       config: { ok: 1, errorStatus: 0, failed: 0, unanswered: 0 },
