@@ -58,6 +58,8 @@ A vendor script can also answer 404 on your tagging server, for example after a 
 
 With `canaries: true`, Tagreeve puts fake click IDs on the start URL. It then searches the requests to other hosts for them and for the run's fake email and phone, in several encodings. The `identifierRoute` check fails the run when a planted value reaches such a host while the visitor's consent forbids it. A value found only in the page URL gives a warning. A pass says only that nothing was found in the searched forms and parts: headers, including Referer and Cookie, are not searched, and the message counts the requests it skipped.
 
+On a read-only run, `readOnlyBlocked` warns about writes that were blocked and not sent. It names only masked hosts and paths, methods and counts. Set it to `fail` when a blocked write should fail the run. See [readOnlyBlocked](../cli.md#readonlyblocked).
+
 ## Stub mode
 
 By default, a run is in stub mode. In stub mode, Tagreeve records each known tracking request and then answers it itself. Your test visits do not add fake traffic to real reports.

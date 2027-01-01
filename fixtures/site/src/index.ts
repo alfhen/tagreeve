@@ -143,6 +143,8 @@ const pages: Record<string, string> = {
   '/latin1-payload': 'latin1-payload.html',
   '/datalayer-classes': 'datalayer-classes.html',
   '/read-only/form': 'read-only-form.html',
+  '/read-only/background': 'read-only-background.html',
+  '/read-only/shopify': 'read-only-shopify.html',
   '/read-only/hop-navigation': 'read-only-hop-navigation.html',
   '/read-only/hop-fetch': 'read-only-hop-fetch.html',
   '/read-only/srcdoc': 'read-only-srcdoc.html',
@@ -156,7 +158,7 @@ const pages: Record<string, string> = {
 };
 
 /** Paths where a read-only page's writes arrive, on the shop and on the third-party host. Each answers 200 and is listed in `receivedWrites`. */
-const isReceiverPath = (path: string): boolean => path.startsWith('/read-only/receive') || path === '/read-only/allowed' || path === '/read-only/after-300' || path === '/cart/add.js';
+const isReceiverPath = (path: string): boolean => path.startsWith('/read-only/receive') || path === '/read-only/allowed' || path === '/read-only/after-300' || path === '/cart/add.js' || path === '/.well-known/shopify/monorail/unstable/produce_batch';
 /** A write to this path answers 307 with the receiver on the other host, so the browser re-sends the write there. */
 const HOP_PATH = '/read-only/hop';
 /** A write to this path answers 300 with a same-site Location, which Chromium does not follow. */
@@ -336,7 +338,7 @@ function sgtmHandler(thirdPartyUrl: string, received: string[], requests: string
 function thirdPartyHandler(tagReportLog: string[], received: string[], shopUrl: () => string) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const writePath = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
-    if (req.method !== 'GET' && (writePath.startsWith('/read-only/receive') || writePath === HOP_PATH)) {
+    if (req.method !== 'GET' && (writePath.startsWith('/read-only/receive') || writePath === '/.well-known/shopify/monorail/unstable/produce_batch' || writePath === HOP_PATH)) {
       await drain(req);
       received.push(`third ${req.method} ${writePath}`);
       if (writePath === HOP_PATH) res.writeHead(307, { location: `${shopUrl()}/read-only/receive`, 'cache-control': 'no-store' }).end();

@@ -10,7 +10,7 @@
 <button id="send" type="button">Send</button>
 <script>
   document.getElementById('send').onclick = function () {
-    fetch('/read-only/receive?email=fake.person@example.test', { method: 'POST', body: JSON.stringify({ email: 'fake.person@example.test' }) });
+    fetch('/read-only/receive/1234567890123456?email=fake.person@example.test', { method: 'POST', headers: { 'x-fixture-secret': 'fixture-private-header' }, body: JSON.stringify({ email: 'fake.person@example.test' }) }).catch(() => {});
   };
 </script>
 </body>

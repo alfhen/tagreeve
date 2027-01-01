@@ -85,6 +85,10 @@ A script can read this code. So can a job that runs your tests on every change. 
 - Tagreeve types fake data only.
 - A request to a site it does not know is flagged as an unknown destination, and the run fails. Allow a host in the scenario with `options: { allowUnknownDestination: ['tracker.example.net'] }`.
 
+## Read-only visits
+
+Use `--read-only` in stub mode to block writes outside the documented exceptions. A blocked background write does not stop the step; a blocked top-frame navigation does. The summary counts blocked writes and writes answered locally in the page. The `readOnlyBlocked` check warns by default. See [the read-only option](../cli.md#run).
+
 ## Next
 
 - [Reading a run's results](./reading-results.md)
