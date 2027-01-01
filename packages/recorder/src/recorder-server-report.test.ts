@@ -276,7 +276,7 @@ describe('a read-only write whose frame is lost while its headers are read', () 
     expect(route.continue).not.toHaveBeenCalled();
     expect(route.fetch).not.toHaveBeenCalled();
     expect(route.fulfill).not.toHaveBeenCalled();
-    expect((r as unknown as { takeReadOnlyFailure(): string | undefined }).takeReadOnlyFailure()).toContain('read-only mode blocked POST shop.example.test/read-only/allowed');
+    expect((r as unknown as { takeReadOnlyBlock(): string | undefined }).takeReadOnlyBlock()).toContain('read-only mode blocked POST shop.example.test/read-only/allowed');
   });
 });
 

@@ -76,6 +76,8 @@ export interface Summary {
   testPayment?: { provider: string; host: string; testMode: 'declared' | 'marker' };
   /** Set when a stand-in container of the test seam answered in place of a real server container. */
   testServerContainer?: true;
+  /** Counts of writes prevented during a read-only run. */
+  readOnly?: { blocked: number; answeredInPage: number };
   /** Set when the run used `--server-container`. */
   serverContainer?: ServerContainerSummary;
   /** Set when the scenario or the project config lists exceptions: each with its source, match count and whether it had expired. */
@@ -177,6 +179,10 @@ export function buildSummary(records: RunRecords, results: Result[], path: strin
     ...(testPayment && { testPayment }),
     ...(records.run.testServerContainer && { testServerContainer: true as const }),
     ...(serverContainer && { serverContainer }),
+    ...(records.run.readOnly && { readOnly: {
+      blocked: records.flags.filter((f) => f.kind === 'readOnlyBlocked').reduce((n, f) => n + Number(/^Read-only mode blocked (\d+) /.exec(f.detail)?.[1] ?? 0), 0),
+      answeredInPage: (records.requests ?? []).filter((r) => r.initiator === 'unload' && r.outcome === 'stubbed' && !['GET', 'HEAD', 'OPTIONS'].includes(r.method.toUpperCase())).length,
+    } }),
     skippedFields: (records.steps ?? []).flatMap((s) => (s.skippedFields ?? []).map((selector) => ({ step: s.label, selector }))),
     results: results.map((r) => ({ expectation: r.expectation, pass: r.pass, message: r.message, ...(r.note && { note: r.note }), evidence: r.evidence, severity: r.severity ?? 'fail' })),
   };
@@ -373,6 +379,10 @@ export function formatSummary(summary: Summary): string {
   }
   if (summary.canaries) lines.push(`Canaries: ${summary.canaries.filter((n) => n !== 'email' && n !== 'phone').join(', ')} on the start URL; identity email and phone`);
   lines.push(...serverContainerLines(summary));
+  if (summary.readOnly) {
+    const { blocked, answeredInPage } = summary.readOnly;
+    lines.push(`Read-only: ${blocked} write${blocked === 1 ? '' : 's'} blocked, ${answeredInPage} answered in the page.`);
+  }
   lines.push('Hits');
   const vendors = Object.entries(summary.hits);
   if (vendors.length === 0) lines.push('  none');

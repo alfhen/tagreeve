@@ -163,7 +163,7 @@ export interface RecorderOptions {
   /**
    * Stub mode only. A write (a method other than GET, HEAD or OPTIONS) leaves only through the `readOnlyAllow` exception below: a tracker collection request gets the
    * stub's answer, platform telemetry gets a local 204, a fetch or XHR of the top frame on the site origin that matches
-   * `readOnlyAllow` is sent, and any other write is aborted. A block fails the running step and adds a `readOnlyBlocked` flag.
+   * `readOnlyAllow` is sent, and any other write is aborted. A blocked top-frame navigation fails the running step; every block adds a `readOnlyBlocked` flag.
    */
   readOnly?: boolean;
   /** Path globs of the scenario's `readOnlyAllow`, matched on the `site` origin only. */
@@ -293,6 +293,7 @@ export class Recorder {
   /** Blocked writes, one entry per method, host and masked path. Memory only until `close` writes the flags. */
   private readonly readOnlyBlocks = new Map<string, { text: string; via: 'request' | 'redirect'; count: number; ids: Set<string> }>();
   private readOnlyFailure: string | undefined;
+  private readOnlyBlock: string | undefined;
   private readonly stubRecorded = new Set<string>();
   private readonly navigations: number[] = [];
   private readonly navigationWindows = new NavigationWindows<PwRequest>();
@@ -837,6 +838,12 @@ export class Recorder {
     } catch {
       // An unparsable address matches no glob and is blocked below.
     }
+    if (record && pathname === '/.well-known/shopify/monorail/unstable/produce_batch' && this.isSameOriginUrl(request.url())) {
+      record.outcome = 'stubbed';
+      this.recordResponseFor(record, 204, []);
+      await route.fulfill({ status: 204 });
+      return;
+    }
     const listed = this.readOnlyAllowed?.(pathname) === true && this.isSameOriginUrl(request.url());
     let why = '';
     if (listed) {
@@ -847,7 +854,7 @@ export class Recorder {
       }
       why = ` (readOnlyAllow lets through ${reason ?? 'only a recorded request'})`;
     }
-    this.blockWrite(request.method(), request.url(), 'request', record?.id, why);
+    this.blockWrite(request.method(), request.url(), 'request', record?.id, why, request.isNavigationRequest() && isTopLevelFrameRequest(request));
     if (record) {
       this.hideBlocked(record);
       record.outcome = 'failed';
@@ -887,21 +894,28 @@ export class Recorder {
     record.headers = {};
   }
 
-  private blockWrite(method: string, url: string, via: 'request' | 'redirect', recordId?: string, why = ''): void {
+  private blockWrite(method: string, url: string, via: 'request' | 'redirect', recordId?: string, why = '', navigation = false): void {
     const text = blockedText(method, url) + why;
     const key = `${via} ${text}`;
     const entry = this.readOnlyBlocks.get(key) ?? { text, via, count: 0, ids: new Set<string>() };
     entry.count += 1;
     if (recordId !== undefined) entry.ids.add(recordId);
     this.readOnlyBlocks.set(key, entry);
-    this.readOnlyFailure ??= `read-only mode blocked ${via === 'redirect' ? 'a redirect to ' : ''}${text}`;
+    const message = `read-only mode blocked ${via === 'redirect' ? 'a redirect to ' : ''}${text}`;
+    this.readOnlyBlock ??= `read-only mode blocked ${blockedText(method, url)}`;
+    if (navigation) this.readOnlyFailure ??= message;
   }
 
-  /** The message of the first write blocked since the last call, for the step that was running. Absent when none was blocked. */
   takeReadOnlyFailure(): string | undefined {
     const failure = this.readOnlyFailure;
     this.readOnlyFailure = undefined;
     return failure;
+  }
+
+  takeReadOnlyBlock(): string | undefined {
+    const block = this.readOnlyBlock;
+    this.readOnlyBlock = undefined;
+    return block;
   }
 
   private readOnlyFlags(): Flag[] {
