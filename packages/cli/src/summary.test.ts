@@ -1080,5 +1080,5 @@ test('read-only summary counts blocked and in-page answered writes', () => {
   expect(summary.readOnly).toEqual({ blocked: 2, answeredInPage: 1 });
   expect(formatSummary(summary)).toContain('Read-only: 2 writes blocked, 1 answered in the page.');
   expect(buildSummary({ ...records, flags: [], requests: [] }, [], 'p').readOnly).toEqual({ blocked: 0, answeredInPage: 0 });
-  expect(buildSummary({ ...records, run: { id: 'run_1' } } as RunRecords, [], 'p')).not.toHaveProperty('readOnly');
+  expect(buildSummary({ ...records, run: { id: 'run_1' } } as unknown as RunRecords, [], 'p')).not.toHaveProperty('readOnly');
 });
