@@ -63,22 +63,26 @@ describe('what the message holds', () => {
   const SEGMENT_HEX = 'a3f9c2d41b7e4c58a3f9c2d41b7e4c58';
   const cases: [string, string, string][] = [
     ['a hex file name with a plain extension', `/loader/${SEGMENT_HEX}.js`, '/loader/(other).js'],
-    ['a hex part inside a multi-dot name', `/loader/app.${SEGMENT_HEX}.js`, '/loader/app.(other).js'],
-    ['a hex first part before a readable part', `/loader/${SEGMENT_HEX}.bundle.js`, '/loader/(other).bundle.js'],
+    ['a hex part inside a multi-dot name', `/loader/app.${SEGMENT_HEX}.js`, '/loader/(other).js'],
+    ['a hex first part before a readable part', `/loader/${SEGMENT_HEX}.bundle.js`, '/loader/(other).js'],
+    ['a hex part before a phone split on dots', `/loader/${SEGMENT_HEX}.415.555.0123.js`, '/loader/(other).js'],
     ['a hex stem before a suffix that is not plain', `/loader/${SEGMENT_HEX}.min2024`, '/loader/(other)'],
     ['a hex suffix', `/loader/lib.${SEGMENT_HEX}`, '/loader/(other)'],
     ['a phone number split on dots', '/loader/415.555.0123.js', '/loader/(other).js'],
     ['a phone number name', '/loader/4155550123.js', '/loader/(other).js'],
     ['an address with an @ split on dots', '/loader/alice@b.smith', '/loader/(other)'],
+    ['a key=value name whose last word looks like an extension', '/loader/uid=12345678.alice', '/loader/(other)'],
+    ['a name with a percent escape keeps no extension', '/loader/a%40b.js', '/loader/(other)'],
     ['a value-like folder', `/${SEGMENT_HEX}/lib.js`, '/(other)/lib.js'],
     ['a plain name keeps its extension', '/gtag/js', '/gtag/js'],
     ['a name with a dotted word stays readable', '/loader/app.bundle', '/loader/app.bundle'],
     ['a name with a version suffix stays readable', '/loader/sdk.v2', '/loader/sdk.v2'],
+    ['a plain name with a plain extension stays readable', '/loader/app.min.js', '/loader/app.min.js'],
   ];
   test.each(cases)('%s', (_name, path, shown) => {
     const r = judge([req(`https://${SGTM}${path}?id=G-PWTEST0001&email=fake.person%40example.com#frag`)], [404])!;
     expect(r.message).toBe(`1 tag script load answered an error: ${SGTM}${shown} 404 x1.`);
-    for (const leak of ['G-PWTEST0001', 'fake.person', 'frag', '?', SEGMENT_HEX, '4155550123', 'alice']) expect(r.message).not.toContain(leak);
+    for (const leak of ['G-PWTEST0001', 'fake.person', 'frag', '?', SEGMENT_HEX, '4155550123', 'alice', '12345678']) expect(r.message).not.toContain(leak);
   });
 });
 

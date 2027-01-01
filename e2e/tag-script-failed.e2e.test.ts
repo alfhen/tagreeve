@@ -53,11 +53,11 @@ test('with tagScriptFailed: fail the run exits 1', async () => {
 test('the message holds no query value, no value-like file name part, folder or suffix, and the test finds each value in the record first', async () => {
   const hex = 'a3f9c2d41b7e4c58a3f9c2d41b7e4c58';
   const folder = 'b4e0d3e52c8f5d69b4e0d3e52c8f5d69';
-  const r = await run('tag-script-failed', vars('404', [`file=${folder}/app.${hex}.js`, 'query=cid=fake.person@example.com']));
+  const r = await run('tag-script-failed', vars('404', [`file=${folder}/app.${hex}.415.555.0123.js`, 'query=cid=fake.person@example.com']));
   const recorded = r.records!.requests.find((q) => new URL(q.url).hostname === HOST)!;
   for (const value of [hex, folder, 'fake.person@example.com']) expect(recorded.url).toContain(value);
   const message = result(r.stdout)!.message;
-  expect(message).toBe(`1 tag script load answered an error: ${HOST}/pwtag/404/(other)/app.(other).js 404 x1.`);
+  expect(message).toBe(`1 tag script load answered an error: ${HOST}/pwtag/404/(other)/(other).js 404 x1.`);
   for (const value of [hex, folder, 'fake.person', '?']) expect(message).not.toContain(value);
 
   const suffixed = await run('tag-script-failed', vars('404', [`file=lib.${hex}`]));

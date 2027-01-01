@@ -10,20 +10,19 @@ export interface TagScriptFailed {
 const MASK = '(other)';
 const PLAIN_EXTENSION = /^(.+)(\.[a-z]{1,5})$/;
 
+const VALUE_CHARS = /[@=]|%[0-9a-fA-F]{2}/;
+
 /**
- * A file name for the message. Each dot-separated part that reads as a value shows as `(other)`; a name with `@` or a
- * percent escape, or a stem whose parts are plain but that reads as a value whole (a phone split on dots), is masked as a whole. Only a plain
- * extension of up to five lowercase letters survives a mask; with any other suffix, a value-like part masks the whole name.
+ * A file name for the message. When the name, its stem or any dot-separated part of the stem reads as a value, the whole
+ * name shows as `(other)`. Only a plain extension of up to five lowercase letters survives that mask, and not when the
+ * name holds `@`, `=` or a percent escape, because such a name is a value through its suffix too.
  */
 function maskFileName(name: string): string {
-  if (name.includes('@') || /%[0-9a-fA-F]{2}/.test(name)) return MASK;
   const plain = PLAIN_EXTENSION.exec(name);
   const stem = plain ? plain[1]! : name;
-  const extension = plain ? plain[2]! : '';
-  const parts = stem.split('.').map((part) => (isValueSegment(part) ? MASK : part));
-  if (!parts.includes(MASK) && isValueSegment(stem)) return `${MASK}${extension}`;
-  if (!plain && parts.includes(MASK)) return MASK;
-  return `${parts.join('.')}${extension}`;
+  const marked = VALUE_CHARS.test(name);
+  if (!marked && !isValueSegment(name) && !isValueSegment(stem) && !stem.split('.').some(isValueSegment)) return name;
+  return plain && !marked ? `${MASK}${plain[2]}` : MASK;
 }
 
 function maskedPath(pathname: string): string {
