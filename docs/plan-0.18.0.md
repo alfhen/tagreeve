@@ -45,7 +45,7 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 - **A step that fails for its own reason** while a write was blocked in it keeps its own failure and exit code, so a hit wait that times out stays exit 1. Its message adds `(read-only mode blocked <METHOD> <host><path> in this step)` for the first block.
 - **A block while the browser closes** is counted and no longer fails the run. `ReadOnlyFailure` goes.
 - **Shopify telemetry on the site origin (Decision 3).** A write to `/.well-known/shopify/monorail/unstable/produce_batch` on the `--site` origin gets a local 204 and is recorded as stubbed. Read-only runs only: without `--read-only` it is sent as today.
-- **A count of writes answered in the page.** The run summary of a read-only run counts the writes it blocked and the writes the unload hook answered in the page without sending them, such as a popup's POST while the page hides. Text: `Read-only: 3 writes blocked, 2 answered in the page.` `--json`: `readOnly: { blocked: 3, answeredInPage: 2 }`, counts only, present on every read-only run. It is a new output key, so a minor-release item. The record keeps its requests and flags as today.
+- **A count of writes answered in the page.** The run summary of a read-only run counts the writes it blocked and the writes the unload hook answered in the page without sending them, such as a popup's POST while the page hides. The second count is only the writes the unload hook observed and answered: a write the hook cannot record, such as one from a frame that cannot report or replay, is not counted, and route-level stubs such as the telemetry path are not counted either. Text: `Read-only: 3 writes blocked, 2 answered in the page.` `--json`: `readOnly: { blocked: 3, answeredInPage: 2 }`, counts only, present on every read-only run. It is a new output key, so a minor-release item. The record keeps its requests and flags as today.
 - **New built-in check `readOnlyBlocked`,** warn by default, judged only on a read-only run. It warns with the count and one clause per masked host and path, at most 10, then `and N more`: `3 writes were blocked and not sent: 127.0.0.1/api/graphql.json POST x2, ...`. It passes with `No write was blocked.` `options.builtins.readOnlyBlocked: fail` fails the run, exit 1, after every step has run.
 - **Docs.** The `--read-only` row drops the 0.17.0 limit paragraph and says what fails a step and what does not. The run-start coverage line does not change.
 
@@ -56,7 +56,7 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 - `packages/recorder/src/steps.ts`: `playScenario` (the block note; a failure only for a navigation block), `recordScenario` (no close-time failure), and `ReadOnlyFailure`, which goes.
 - `packages/cli/src/run.ts`: the `ReadOnlyFailure` branch of the `executeRun` catch. `packages/cli/src/summary.ts`: the `readOnly` counts in `buildSummary` and the text line.
 - A new `packages/expect/src/read-only-blocked.ts` and its test; `packages/expect/src/evaluate.ts` (`builtInChecks`, `DEFAULT_SEVERITY`); `packages/expect/src/scenario.ts` (`BUILTIN_NAMES`).
-- `fixtures/site`: a page that sends a fetch POST with a JSON GraphQL body to a second loopback host while it loads and has a button for a later step; a page that sends a beacon to the telemetry path on its own origin; a page that sends a fetch POST while it hides; the receiver counts; `fixtures/site/README.md`.
+- `fixtures/site`: a page that sends a fetch POST with a JSON GraphQL body to a second loopback host while it loads and has a button for a later step; a page that sends a beacon to the telemetry path on its own origin; a page that sends a fetch POST while it hides; the receiver counts; the fixture's expectation config allows the second loopback host for `unknownDestination`, so that check isolates `readOnlyBlocked` and no network guard is weakened; `fixtures/site/README.md`.
 - `e2e/read-only.e2e.test.ts`.
 - Docs: the `--read-only` and `readOnlyAllow` rows and the built-in checks part of `docs/cli.md`, the read-only and check pages of `docs/guide` and `site/`, and the README check list. Design line into R180C1.
 
@@ -64,18 +64,18 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 
 | ID | Kind | Statement | Check |
 | --- | --- | --- | --- |
-| O180-1 | behaviour | The #1941 case: a page sends a GraphQL POST to a second loopback host while it loads, then a click step runs. With `--read-only`, every step runs, the second host gets 0, the flag counts 1, `readOnlyBlocked` warns naming the masked host and path, and the result is pass with 1 warning, exit 0. On `v0.17.0` the `start` step fails, exit 2. | `e2e/read-only.e2e.test.ts` |
-| O180-2 | behaviour | The #1940 case: a beacon to the telemetry path on the page's own origin is answered 204 in the page, recorded as stubbed, with no flag and no block, and the page's server gets 0. Without `--read-only` the server gets 1, as on `v0.17.0`. It fails on `v0.17.0`. | The same file |
+| O180-1 | behaviour | The #1941 case: a page sends a GraphQL POST to a second loopback host while it loads, then a click step runs. With `--read-only`, every step runs, the second host gets 0, the flag counts 1, `readOnlyBlocked` warns naming the masked host and path, and the result is pass with 1 warning, exit 0. On `v0.17.0` the `start` step fails, exit 2. The fixture's `unknownDestination` allows the second host, so it does not fail the result. | `e2e/read-only.e2e.test.ts` |
+| O180-2 | behaviour | The #1940 case: a beacon to the telemetry path on the page's own origin is recorded as stubbed, with no flag and no block, and the page's server gets 0. A fetch to the same path reads 204 in the page. Blocked controls: the same path on another origin is blocked and counted, and a non-matching path on the site origin is blocked and counted. Without `--read-only` the server gets 1, as on `v0.17.0`. It fails on `v0.17.0`. | The same file |
 | O180-3 | behaviour | A top-frame form POST still fails its step with the O160 message, and the receiver gets 0. | The same file |
 | O180-4 | behaviour | A `wait: { hit }` that times out in a step where a fetch was blocked exits 1 with the hit wait failure and the block note. | `steps.test.ts` |
 | O180-5 | behaviour | With `readOnlyBlocked: fail`, the O180-1 run exits 1 and every step ran. | `e2e/read-only.e2e.test.ts` |
-| O180-6 | error path | Prevention: every O160-3 case still sends nothing, guard off then on (`srcdoc` early write; 307 from an allowed path; a redirect hop after a navigation, a child frame and a cross-origin start; unload beacon, keepalive, fetch and XHR from the top and sandboxed frames; `fetchLater`). Run 10 times. | The same file |
+| O180-6 | error path | Prevention: every O160-3 case still sends nothing, guard off then on (`srcdoc` early write; 307 from an allowed path; a redirect hop after a navigation, a child frame and a cross-origin start; unload beacon, keepalive, fetch and XHR from the top and sandboxed frames; `fetchLater`). Guard-off positive controls and exact receiver counts stay. Each case's status and record assertion follow the approved rule: a background write is blocked and the step goes on, and a top-frame navigation fails its step. Run 10 times. | The same file |
 | O180-7 | privacy | The check message, the flag, stdout, `--json`, `suite.json` and the HTML report hold no query, body or header of a blocked write, and a value-like path segment reads `(hidden)`. The test first finds each value in the page's request. | The same file |
 | O180-8 | regression | Without read-only there is no `readOnlyBlocked` result, and result lists, records and the telemetry send match `v0.17.0`. | `pnpm test`, `pnpm e2e` |
 | O180-9 | behaviour | In `suite`, a read-only store cell with a blocked fetch reads WARN and runs every step. A cell without read-only does not change (O160-6 holds). | `e2e/read-only.e2e.test.ts` |
 | O180-10 | behaviour | A page that sends a fetch POST while it hides, and a blocked fetch while it loads: the summary reads `1 write blocked, 1 answered in the page`, `--json` has `readOnly: { blocked: 1, answeredInPage: 1 }`, and the receiver gets 0. A run without `--read-only` has no `readOnly` key. It fails on `v0.17.0`, which has no key. | `e2e/read-only.e2e.test.ts` and `summary.test.ts` |
 
-**Reuse.** O160's guard, its fixture pages, receiver and prevention cases stay as they are.
+**Reuse.** O160's guard, its fixture pages, receiver and prevention cases stay as they are. Their status and record assertions change only where the approved background-versus-navigation rule changes them, such as the shared assertion that expects exit 2 for a background request.
 
 ## A160 Every item of a [*] path in types and classes (#1898)
 
@@ -93,7 +93,7 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 - The message names counts only: `ecommerce.items[*].item_id should be numeric, found absent in 1 push (1 of 3 items)`, `(0 of 1 item, 1 empty array)` and `1 push with no items`.
 - Push shapes, diff and baselines do not change. The shape walker's output does not change: A160 reads the push's values through the argument selection of `collectPaths`, split out as `pushRootsOf`. A path without `[*]` reads as today, with no second walk.
 
-**Touches.** `packages/expect/src/push-shape.ts` (`pushRootsOf` split out of `collectPaths`; `safeKey` and `typeOf` exported); `packages/expect/src/push-rules.ts` (a level reader beside `typesAt` and `leafKindsAt`, and one tally for the `types` and `classes` blocks of `evaluatePushRule`); `packages/expect/src/scenario.ts` (the `types` and `classes` parse); `push-rules.test.ts` and `scenario.test.ts`; one case in `e2e/datalayer-classes.e2e.test.ts` with a fixture page variant whose purchase push has one item without `item_id`; the `has` paragraph of `docs/cli.md`, the array example of `docs/guide/reading-results.md`, and their site pages.
+**Touches.** `packages/expect/src/push-shape.ts` (`pushRootsOf` split out of `collectPaths`; `safeKey` and `typeOf` exported); `packages/expect/src/push-rules.ts` (a level reader beside `typesAt` and `leafKindsAt`, and one tally for the `types` and `classes` blocks of `evaluatePushRule`); `packages/expect/src/scenario.ts` (the `types` and `classes` parse); `push-rules.test.ts` and `scenario.test.ts`; one case in `e2e/datalayer-classes.e2e.test.ts` with a fixture page variant whose purchase push has one item without `item_id`; the `types`, `classes` and `has` paragraphs of `docs/cli.md` (the first two say the list and `absent` forms are now valid), the array example of `docs/guide/reading-results.md`, and their site pages.
 
 **Acceptance.**
 
@@ -103,7 +103,7 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 | A160-2 | behaviour | `[numeric, absent]` passes; `types: { path: [string, absent] }` passes; `types: { path: string }` fails. | Unit |
 | A160-3 | behaviour | Nested arrays are walked per item; an empty items array reads absent; `has` still passes when one item holds the path. | Unit |
 | A160-4 | regression | Push shapes and every other push rule test pass unchanged. | `pnpm test`, `pnpm e2e` |
-| A160-5 | behaviour | The two review cases at `f1d1f64`: `**.items[*].parts[*].id` on `items: [{ items: [{ parts: [{ id: 1 }] }] }]` fails under `types` and `classes`, and `*[*].id` on the gtag call `['event', 'purchase', [{ id: 1 }], []]` fails. Each passes on `f1d1f64`. | Unit |
+| A160-5 | behaviour | The two review cases at `f1d1f64`: `**.items[*].parts[*].id` on `items: [{ items: [{ parts: [{ id: 1 }] }] }]` fails under `types` and `classes`, and `*[*].id` on the gtag call `['event', 'purchase', [{ id: 1 }], []]` fails. Each passes on `f1d1f64`. The `classes` control uses the string `'1'` as the value, so it fails for absence and not for the wrong type. | Unit |
 | A160-6 | behaviour | The earlier review cases hold: equal indexes of different arrays, arrays below another array under a glob, two keys that mask to one path, the same path in two arguments, a valid nested item beside an outer item without the key, a glob match through an outer item, an empty array beside items of another array, and counts that do not depend on push order. | Unit, carried from `f1d1f64` |
 | A160-7 | privacy | No message holds a pushed value, or a key that reads `(other)` in the shapes. | Unit |
 
@@ -117,11 +117,11 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 
 **Behaviour.**
 
-- With `--json`, a run that fails after it starts prints one object on stdout: `{ error: { reason, step?, wait? }, record? }`. Exit codes and stderr do not change.
-- `reason` is fixed: `hitWaitTimeout`, `stepFailed`, `readOnlyBlocked` (a blocked top-frame navigation failed the step, O180), `gtmOverride`, `serverContainer`, `browserMissing`, `identityOut` (the identity file could not be written after the run) or `runFailed`. No error message is copied, since it can hold a URL or a value.
+- With `--json`, a run that fails after the recorder starts prints one object on stdout: `{ error: { reason, step?, wait? }, record? }`. Exit codes and stderr do not change. A finished run that fails an expectation keeps its existing summary, exit 1, and prints no error object.
+- `reason` is fixed: `hitWaitTimeout`, `stepFailed`, `readOnlyBlocked` (a blocked top-frame navigation failed the step, O180), `gtmOverride`, `serverContainer`, `browserMissing`, `identityOut` (the identity file could not be written after the run) or `runFailed`, the fallback for an error no other reason names. No error message is copied, since it can hold a URL or a value.
 - `step` is the step label. `wait` holds the hit wait's `vendor`, `event` and `host` lists as written, and its limit in ms. `record` is the kept record's path, given only when that file exists at that path after the run's last write.
 - **One exit point.** Every return of `run` after the recorder starts goes through one function that prints either the summary or the error object. The results append, the record label and rename, the canary scrub, the identity write and the baseline read all fail into it.
-- `browserMissing` only when Chromium's launch reports a missing executable. A failure after the launch reads `runFailed`.
+- `browserMissing` only when Chromium's launch, which starts after preflight, reports a missing executable. Any other failure in the run that has no reason of its own reads `runFailed`. A step's failure keeps its own reason.
 - A late identity-file failure with `--json` prints the `identityOut` object with its record, the stderr line as on main, and exits 2 (Decision 12). Text output does not change.
 - A usage error before the run stays on stderr only.
 - **Suite.** An error cell carries the same error in `suite.json` and `--json`. The text cell reads `ERROR (exit 1, hitWaitTimeout at wait-2)`. A cell whose record was not kept has no `record`, and the suite still writes its manifest and runs the other cells. The report loader leaves out an `error` field it cannot read, instead of refusing the manifest. The suite schema version does not change; the field is optional.
@@ -171,7 +171,7 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 | ID | Kind | Statement | Check |
 | --- | --- | --- | --- |
 | FT180-1 | behaviour | The npm candidate and the Git-tag install print `tagreeve --version` as 0.18.0-rc.1. | The two installs in `AGENTS.md` |
-| FT180-2 | regression | The 0.17.0 and 0.18.0-rc.1 suites differ only where a shipped 0.18.0 entry says they do. | `diff` of the two suite folders |
+| FT180-2 | regression | The 0.17.0 and 0.18.0-rc.1 suites differ only where a shipped 0.18.0 entry says they do, or where the 0.17.1 patch (Decision 14) changes `tagScriptFailed`. Each 0.17.1 difference is named as such before the rest is judged against 0.18.0. | `diff` of the two suite folders |
 | FT180-3 | behaviour | If O180 ships: every read-only store run finishes every step (4 of 4), no blocked write was sent, and each count is reported. A run that still stops is an issue in fixture terms before R180F. | The read-only runs |
 | FT180-4 | privacy | If O180 ships: no blocked write kept a query, body or header in the record, stdout or `--json`. | The read-only records |
 | FT180-5 | behaviour | If A160 ships: each changed `[*]` verdict is listed with its reason, and each wrong one is an issue before R180F. | The suite diff |
@@ -206,15 +206,15 @@ flowchart LR
   P171 -.->|merges wait| A160
   P171 -.->|merges wait| J160
   P180 --> A160
-  O180 -.->|approved code| J160
+  O180 -->|merged, then code approved| J160
   O180 --> R180C1
-  A160 --> R180C1
-  J160 --> R180C1
-  R180C1 --> FT180
+  A160 -.->|if it clears review| R180C1
+  J160 -.->|if it clears review| R180C1
+  R180C1 -->|R180C1-5 passes| FT180
   FT180 --> R180F
 ```
 
-The chart shows the same gates as the table. Where the two differ, the table governs.
+The chart shows the same gates as the table. Where the two differ, the table governs. Solid edges are gates; dashed edges apply only when the optional build ships in 0.18.0.
 
 ## Rules for every PR
 
