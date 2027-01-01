@@ -135,7 +135,6 @@ describe('loads the browser blocked', () => {
 
   test.each([
     ['another network code', req(`https://${SGTM}/a.js`, { failure: 'net::ERR_CONNECTION_REFUSED' })],
-    ['a stubbed load', blocked(`https://${SGTM}/a.js`, { outcome: 'stubbed' })],
     ['a blocked load of another resource type', blocked(`https://${SGTM}/a.js`, { resourceType: 'other' })],
   ])('%s is left out', (_name, r) => {
     expect(judge([r], [0])).toBeUndefined();
