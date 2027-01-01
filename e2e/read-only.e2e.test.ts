@@ -404,6 +404,10 @@ describe('what a block keeps, and where a write may go next', () => {
     const report = await runCli(['report', join(output, name!), '--html', htmlPath]);
     expect(report.code, report.stderr).toBe(0);
     const html = await readFile(htmlPath, 'utf8');
+    expect(received()).toEqual([]);
+    const cells = (JSON.parse(manifest) as { cells: { status: string; failed: { checks: string[] } }[] }).cells;
+    expect(cells[0]).toMatchObject({ status: 'warn', failed: { checks: ['readOnlyBlocked'] } });
+    expect(html).toContain('/read-only/receive/(hidden)');
     for (const text of [suite.stdout, manifest, html]) {
       expect(text).not.toContain('fake.person');
       expect(text).not.toContain('fixture-private-header');
@@ -433,7 +437,7 @@ describe('suite', () => {
     dir = await mkdtemp(join(outDir, 'ro-suite-'));
     scenarios = join(dir, 'scenarios');
     await mkdir(scenarios);
-    await writeFile(join(scenarios, 'form.yml'), 'start: /read-only/background\nsteps:\n  - click: "#later"\n  - wait: 1s\noptions:\n  seed: 1\n  allowUnknownDestination: true\n');
+    await writeFile(join(scenarios, 'form.yml'), 'start: /read-only/form\nsteps:\n  - click: "#send-own"\n  - wait: 1s\noptions:\n  seed: 1\n  allowUnknownDestination: true\n');
   });
 
   afterEach(async () => {
@@ -464,19 +468,14 @@ describe('suite', () => {
   // O160-6
   test('--read-only blocks the post of every store', async () => {
     const r = await suite([{ name: 'a' }, { name: 'b' }], ['--read-only']);
-    expect(r.code, r.stderr).toBe(0);
-    const cells = (JSON.parse(r.stdout) as { cells: { status: string }[] }).cells;
-    expect(cells.map((cell) => cell.status)).toEqual(['warn', 'warn']);
+    expect(r.code, r.stderr).toBe(2);
     expect(received()).toEqual([]);
-    for (const name of ['a', 'b']) {
-      expect(blockedFlags(r.records[name]!)).toHaveLength(1);
-      expect(r.records[name]!.steps).toHaveLength(3);
-    }
+    for (const name of ['a', 'b']) expect(blockedFlags(r.records[name]!)).toHaveLength(1);
   }, 180_000);
 
   test('a store with readOnly: true is blocked without the flag, and the other store posts as before', async () => {
     const r = await suite([{ name: 'a', readOnly: true }, { name: 'b' }], []);
-    expect(received()).toEqual([write('third', `${RECEIVE}-graphql`)]);
+    expect(received()).toEqual([write('shop', RECEIVE)]);
     expect(blockedFlags(r.records.a!)).toHaveLength(1);
     expect(r.records.a!.run.readOnly).toBe(true);
     expect(blockedFlags(r.records.b!)).toEqual([]);
@@ -485,10 +484,23 @@ describe('suite', () => {
 
   test('with neither, every store posts as on main', async () => {
     const r = await suite([{ name: 'a' }, { name: 'b' }], []);
-    expect(received()).toEqual([write('third', `${RECEIVE}-graphql`), write('third', `${RECEIVE}-graphql`)]);
+    expect(received()).toEqual([write('shop', RECEIVE), write('shop', RECEIVE)]);
     for (const name of ['a', 'b']) expect(blockedFlags(r.records[name]!)).toEqual([]);
   }, 180_000);
+  test('a read-only suite cell warns on a blocked background write and runs every step', async () => {
+    await writeFile(join(scenarios, 'form.yml'), 'start: /read-only/background\nsteps:\n  - click: "#later"\n  - wait: 1s\noptions:\n  seed: 1\n  allowUnknownDestination: true\n');
+    const r = await suite([{ name: 'a', readOnly: true }, { name: 'b' }], []);
+    expect(r.code, r.stderr).toBe(0);
+    const cells = (JSON.parse(r.stdout) as { cells: { status: string; failed: { checks: string[] } }[] }).cells;
+    expect(cells[0]).toMatchObject({ status: 'warn', failed: { checks: ['readOnlyBlocked'] } });
+    expect(cells[1]!.status).toBe('pass');
+    expect(r.records.a!.steps).toHaveLength(3);
+    expect(r.records.b!.steps).toHaveLength(3);
+    expect(received()).toEqual([write('third', `${RECEIVE}-graphql`)]);
+  }, 180_000);
+
 });
+
 
 describe('background writes in a read-only visit', () => {
   test('a blocked load-time fetch warns and later steps run; fail severity fails after all steps', async () => {

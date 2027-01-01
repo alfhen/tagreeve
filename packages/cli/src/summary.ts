@@ -1,6 +1,6 @@
 import { guardFieldName, maskValuePath, OTHER_NAME, platformHostFor } from '@tagreeve/decoders';
 import { canaryPool, type FlagKind, type HitLinkMiss, type Result, type ResultNote, type RunRecords, type ServerContainerErrorClass, type Severity } from '@tagreeve/core';
-import { expectedTagsOf, type ExceptionReport, SERVER_CONTAINER_IDLE_MESSAGE, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, hasNotJudgedNote, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
+import { parseReadOnlyBlockedFlag, expectedTagsOf, type ExceptionReport, SERVER_CONTAINER_IDLE_MESSAGE, isServerHit, judgeIndex, labelKind, listWithMore, NO_EVENT, hasNotJudgedNote, pushShapes, rejectedCounts, summarizeTags, tagLabel, viaHitOf, type PushShape, type PushShapes, type TagsContainerSummary } from '@tagreeve/expect';
 import { blockedVendorsOf, countChangeText, foldRunPathWarnings, markBlockedRemovals } from './diff.ts';
 import { formatDefaultsLine, type DefaultUsed } from './defaults.ts';
 import { NOTE_TEXT } from './report/model.ts';
@@ -180,7 +180,7 @@ export function buildSummary(records: RunRecords, results: Result[], path: strin
     ...(records.run.testServerContainer && { testServerContainer: true as const }),
     ...(serverContainer && { serverContainer }),
     ...(records.run.readOnly && { readOnly: {
-      blocked: records.flags.filter((f) => f.kind === 'readOnlyBlocked').reduce((n, f) => n + Number(/^Read-only mode blocked (\d+) /.exec(f.detail)?.[1] ?? 0), 0),
+      blocked: records.flags.filter((f) => f.kind === 'readOnlyBlocked').reduce((n, f) => n + parseReadOnlyBlockedFlag(f).count, 0),
       answeredInPage: (records.requests ?? []).filter((r) => r.initiator === 'unload' && r.outcome === 'stubbed' && !['GET', 'HEAD', 'OPTIONS'].includes(r.method.toUpperCase())).length,
     } }),
     skippedFields: (records.steps ?? []).flatMap((s) => (s.skippedFields ?? []).map((selector) => ({ step: s.label, selector }))),

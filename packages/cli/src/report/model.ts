@@ -1,5 +1,5 @@
 import type { ConsentEpoch, ConsentState, Flag, FlagRoute, Hit, Result, ResultNote, RunRecords } from '@tagreeve/core';
-import { guardFieldName, identifierClass, identifierSignal } from '@tagreeve/decoders';
+import { guardFieldName, identifierClass, identifierSignal, maskValuePath } from '@tagreeve/decoders';
 import { DEFAULT_GRACE_MS, effectiveConsentAt, epochForHit, identifierRoute, isServerHit, judgeIndex, judgedAt, hasNotJudgedNote, SERVER_CONTAINER_IDLE_MESSAGE, TAG_REPORTER_HINT, SERVER_TAG_REPORTER_HINT, REGION_NAME, REGION_NAME_HINT } from '@tagreeve/expect';
 
 export type Mark = 'full' | 'ping' | 'nothing' | 'leak' | 'unchecked' | 'mixed' | 'early';
@@ -32,7 +32,6 @@ export interface ExpectationView {
   /** Set only on a result that failed or warned. */
   severity?: 'fail' | 'warn';
   note: string | undefined;
-  /** The not-judged note of a passing built-in result. Never a rule result's message. */
   message?: string;
   evidence: string[];
   evidenceCount: number;
@@ -188,7 +187,7 @@ function valueFreeForm(kind: string, entry: Record<string, unknown>): string {
   return parts.length ? `${kind}: ${parts.join(', ')}` : kind;
 }
 
-function expectationView(result: Result): ExpectationView {
+function expectationView(result: Result, requests: RunRecords['requests']): ExpectationView {
   const severity = result.severity === 'warn' ? 'warn' : 'fail';
   const parsed = parseEntry(result);
   let kind = 'rule';
@@ -202,6 +201,10 @@ function expectationView(result: Result): ExpectationView {
   }
   const cannot = !result.pass && result.note !== undefined && CANNOT_EVALUATE_NOTES.includes(result.note);
   const status: ExpectationStatus = cannot ? 'CANNOT EVALUATE' : result.pass ? 'PASS' : severity === 'warn' ? 'WARN' : 'FAIL';
+  const blockedPaths = result.expectation === 'builtin: readOnlyBlocked' && !result.pass ? requests.flatMap((request) => {
+    if (!result.evidence.includes(request.id) || request.outcome !== 'failed') return [];
+    try { return [maskValuePath(new URL(request.url).pathname, '(hidden)')]; } catch { return []; }
+  }) : [];
   return {
     status,
     kind,
@@ -209,6 +212,7 @@ function expectationView(result: Result): ExpectationView {
     ...(!result.pass && { severity }),
     note: result.note === 'noServerTagReports' && result.message?.startsWith(SERVER_CONTAINER_IDLE_MESSAGE) ? result.message : result.note ? NOTE_TEXT[result.note] : undefined,
     ...(hasNotJudgedNote(result) && { message: result.message }),
+    ...(blockedPaths.length > 0 && { message: `Blocked paths: ${[...new Set(blockedPaths)].slice(0, 10).join(', ')}` }),
     evidence: result.evidence.slice(0, MAX_EVIDENCE),
     evidenceCount: result.evidence.length,
   };
@@ -482,7 +486,7 @@ export function buildReportModel(records: RunRecords): ReportModel {
     },
     columns,
     rows,
-    expectations: records.results.map(expectationView),
+    expectations: records.results.map((result) => expectationView(result, records.requests)),
     flags: flagViews(records),
     fields,
     skippedFields: (records.steps ?? []).flatMap((s) => (s.skippedFields ?? []).map((selector) => ({ step: s.label, selector }))),

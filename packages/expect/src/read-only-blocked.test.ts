@@ -13,3 +13,13 @@ test('counts and lists masked blocked writes, capped at ten groups', () => {
   expect(found.message).toContain('and 2 more');
   expect(found.message).not.toContain('path10');
 });
+
+test('counts token methods and malformed flags without a false pass', () => {
+  const method = flag(2, 'M-SEARCH example.test/path');
+  const malformed = { ...flag(1, 'POST example.test/other'), detail: 'unrecognised format' };
+  const result = readOnlyBlocked([method, malformed]);
+  expect(result.pass).toBe(false);
+  expect(result.message).toContain('3 writes were blocked');
+  expect(result.message).toContain('example.test/path M-SEARCH x2');
+  expect(result.evidence).toContain(malformed.id);
+});
