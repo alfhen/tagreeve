@@ -170,7 +170,7 @@ function checkPath(
     const read = path.includes('[*]') ? itemsAt(pushRootsOf(p.event), path, classify) : undefined;
     const items = read?.items ?? [];
     const byItem = items.length > 0;
-    const readings = byItem ? items.map((item) => (pick(item).size === 0 ? ['absent'] : [...pick(item)].sort())) : [flat(p, matcher)];
+    const readings = byItem ? items.map((item) => (pick(item).size === 0 ? ['absent'] : [...pick(item)].sort())) : [read === undefined ? flat(p, matcher) : ['absent']];
     const wrong = readings.filter((r) => r.some((k) => !listed.includes(k)));
     const empty = byItem && !listed.includes('absent') ? (read?.empty ?? 0) : 0;
     if (wrong.length === 0 && empty === 0) continue;

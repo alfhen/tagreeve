@@ -343,6 +343,21 @@ describe('A160 every item of a [*] path', () => {
     expect(evaluatePushRule(types({ '*[*].id': 'number' }), everywhere([p])).pass).toBe(false);
   });
 
+  test.each([
+    ['empty nested array', 'items[*].parts[*].id', { items: [{ parts: [], extra: [{ parts: [{ id: '1' }] }] }] }, 'types'],
+    ['empty nested array', 'items[*].parts[*].id', { items: [{ parts: [], extra: [{ parts: [{ id: '1' }] }] }] }, 'classes'],
+    ['bracketed key without an array', 'items[*].id', { 'items[0]': { id: '1' } }, 'types'],
+    ['bracketed key without an array', 'items[*].id', { 'items[0]': { id: '1' } }, 'classes'],
+  ])('%s at %s reads absent for %s (%s)', (_name, path, value, kind) => {
+    const event = push([{ event: 'purchase', ...value }]);
+    const strict = kind === 'types' ? types({ [path]: 'string' }) : classes({ [path]: ['numeric'] });
+    const allowed = kind === 'types' ? types({ [path]: ['string', 'absent'] }) : classes({ [path]: ['numeric', 'absent'] });
+    const result = evaluatePushRule(strict, everywhere([event]));
+    expect(result.pass).toBe(false);
+    expect(result.message).toContain('found absent in 1 push');
+    expect(evaluatePushRule(allowed, everywhere([event])).pass).toBe(true);
+  });
+
   test('a path without [*] reads as before', () => {
     const r = evaluatePushRule(types({ 'ecommerce.value': ['number', 'absent'] }), everywhere([push([{ event: 'purchase', ecommerce: { currency: 'USD' } }])]));
     expect(r.pass).toBe(true);
