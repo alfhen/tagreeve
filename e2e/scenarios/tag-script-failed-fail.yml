@@ -1,5 +1,5 @@
-start: /tag-scripts?s={statuses}&own={own}&p={file}&q={query}
-vars: { statuses: '404,404,200', own: '0', file: lib.js, query: '' }
+start: /tag-scripts?s={statuses}&own={own}&p={file}&q={query}&t={type}
+vars: { statuses: '404,404,200', own: '0', file: lib.js, query: '', type: '' }
 steps:
   - wait: 2s
 expect:

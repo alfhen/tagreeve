@@ -30,6 +30,9 @@ function maskedPath(pathname: string): string {
   return `${maskValuePath(pathname.slice(0, cut + 1), MASK)}${maskFileName(pathname.slice(cut + 1))}`;
 }
 
+const BLOCKED = 'net::ERR_BLOCKED_BY_ORB';
+const HOST_CAP = 5;
+
 function scriptHost(request: Request, serverHosts: readonly string[]): URL | undefined {
   if (request.captured !== undefined || request.resourceType !== 'script') return undefined;
   let url: URL;
@@ -44,29 +47,39 @@ function scriptHost(request: Request, serverHosts: readonly string[]): URL | und
 
 /**
  * Warns when a script loaded from a `serverHosts` host or a vendor host of the built-in catalog was answered with a
- * status of 400 or more. A request with no response is `vendorHostBlocked`'s. No result when the run loaded no such
- * script. The message names host, masked path, status and count, never a query.
+ * status of 400 or more, or when Chromium blocked the load (`net::ERR_BLOCKED_BY_ORB`), which leaves no response. Any
+ * other request with no response is `vendorHostBlocked`'s. No result when the run loaded no such script. The message names host, masked path, status and count, never a query.
  */
 export function tagScriptFailed(requests: readonly Request[], responses: readonly Response[], serverHosts: readonly string[]): TagScriptFailed | undefined {
   const statusOf = new Map<string, number>();
   for (const r of responses) statusOf.set(r.requestId, Math.max(statusOf.get(r.requestId) ?? 0, r.status));
   let loaded = 0;
   const groups = new Map<string, { count: number }>();
+  const hosts = new Map<string, number>();
   const evidence: string[] = [];
   for (const request of requests) {
     const url = scriptHost(request, serverHosts);
     const status = statusOf.get(request.id);
-    if (!url || status === undefined) continue;
+    const blocked = status === undefined && request.outcome === 'failed' && request.failure === BLOCKED;
+    if (!url || (status === undefined && !blocked)) continue;
     loaded++;
-    if (status < 400) continue;
+    const host = url.hostname.toLowerCase();
+    hosts.set(host, (hosts.get(host) ?? 0) + 1);
+    if (status !== undefined && status < 400) continue;
     evidence.push(request.id);
-    const label = `${url.hostname.toLowerCase()}${maskedPath(url.pathname)} ${status}`;
+    const label = `${host}${maskedPath(url.pathname)} ${status === undefined ? 'blocked by the browser, status unknown' : status}`;
     const group = groups.get(label) ?? { count: 0 };
     group.count++;
     groups.set(label, group);
   }
   if (loaded === 0) return undefined;
-  if (evidence.length === 0) return { pass: true, evidence: [], message: `All ${loaded} tag script load${loaded === 1 ? '' : 's'} from vendor and server hosts answered.` };
+  if (evidence.length === 0) {
+    const named = [...hosts].sort((a, b) => b[1] - a[1]);
+    const clauses = named.slice(0, HOST_CAP).map(([host, count]) => `${host} x${count}`);
+    const more = named.length - HOST_CAP;
+    if (more > 0) clauses.push(`and ${more} more host${more === 1 ? '' : 's'}`);
+    return { pass: true, evidence: [], message: `All ${loaded} tag script load${loaded === 1 ? '' : 's'} answered: ${clauses.join(', ')}.`};
+  }
   const clauses = [...groups].map(([label, { count }]) => `${label} x${count}`);
   return {
     pass: false,

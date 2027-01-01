@@ -353,8 +353,10 @@ function thirdPartyHandler(tagReportLog: string[], received: string[], shopUrl: 
     const tagScript = /^\/pwtag\/([1-5]\d\d)\//.exec(new URL(req.url ?? '/', 'http://127.0.0.1').pathname);
     if (tagScript) {
       const status = Number(tagScript[1]);
-      res.writeHead(status, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(status < 400 ? '/* fixture tag script */' : 'error');
+      const kind = new URL(req.url ?? '/', 'http://127.0.0.1').searchParams.get('t');
+      const errorType = kind === 'html' ? { 'content-type': 'text/html; charset=utf-8' } : kind === 'json' ? { 'content-type': 'application/json' } : kind === 'plain+nosniff' ? { 'content-type': 'text/plain', 'x-content-type-options': 'nosniff' } : { 'content-type': 'text/javascript; charset=utf-8' };
+      res.writeHead(status, { ...(status >= 400 ? errorType : { 'content-type': 'text/javascript; charset=utf-8' }), 'cache-control': 'no-store' });
+      res.end(status < 400 ? '/* fixture tag script */' : kind === 'json' ? '{"error":"not found"}' : kind === 'html' || kind === 'plain+nosniff' ? '<!doctype html><title>Not found</title><h1>Not found</h1>' : 'error');
       return;
     }
     if (/^\/extensions\/[0-9a-f-]+\/test-app-426-[0-9a-f]{64}\/assets\/loader\.js$/.test(new URL(req.url ?? '/', 'http://127.0.0.1').pathname)) {
