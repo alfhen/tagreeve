@@ -774,12 +774,15 @@ Where the code in 0.15 differs from the design above. Sections 15.1 to 15.14 sti
 
 ### 15.16 Differences in 0.17.0-rc.1
 
+Where the code in 0.17.0-rc.1 differs from the design above. Sections 15.1 to 15.15 still apply, except where noted.
+
+- **Schema and config.** Record schema version stays 5; `Run.region`, `Run.readOnly` and `Run.serverContainer.unrecorded` are optional, and `readOnlyBlocked` is a flag kind. Baseline and config schema versions stay 1. Project config accepts named `regions`; `readOnlyAllow` is a scenario option only.
 - **Suite diff (#1868).** Two suite folders are paired by scenario, variant and labels. Their cell status, result changes and record diffs are reported; cells only on one side are listed separately. A folder and a record cannot be mixed.
 - **Region (#1870).** A configured `run --region` sets locale and time zone, not IP. The optional region is recorded and regional baselines are kept separate. Suite regions and a proxy are not built.
-- **Read-only (#1869).** In stub mode, `--read-only` blocks page HTTP writes except same-origin top-frame fetch or XHR paths explicitly allowed by the scenario. It does not cover WebSocket, WebRTC, browser-generated reports or pages that work around the hooks.
+- **Read-only (#1869).** In stub mode, `--read-only` or a store's `readOnly: true` blocks page HTTP writes except same-origin top-frame fetch or XHR paths explicitly allowed by the scenario. Chromium launches with Playwright's disabled-feature list plus `IsolateSandboxedIframes`, an exception to the browser-flag statement in §5.3. Write-preserving redirects are blocked. The unload hook answers write fetch and XHR in the page and replaces `fetchLater`. It does not cover WebSocket, WebRTC, browser-generated reports or pages that work around the hooks.
 - **Missed calls (#1912).** A server-container run records counts of late and incomplete vendor calls as `unrecorded`, without URLs. A call after recording stops is not added to the record.
 - **Tag script failures (#1911).** `tagScriptFailed` warns by default for a vendor or server-host script response of 400 or more. It reports masked paths and counts and has no result if no qualifying script loaded.
-- **Identity file (#1925, #1926, #1927, #1928).** It adds the Data Client `event_id`, the digits-only phone hash, `runId` and each hit's `t`. A write check precedes recording, and a late write failure retains the text summary and record path.
+- **Identity file (#1925, #1926, #1927, #1928).** It adds the Data Client `event_id`, the digits-only phone hash, `runId` and each hit's `t`. The Data Client `event_id` is exported only to the identity file; decoded hits, IDs, server links, records and diff do not change. A write check precedes recording, and a late write failure retains the text summary and record path.
 - **Google loads (#1902).** The C160 design and schema details are in §8.5. A160 and J160 remain parked; the `[*]` rule change and the failed-hit-wait JSON result are not built.
 
 ## 16. Related tools
