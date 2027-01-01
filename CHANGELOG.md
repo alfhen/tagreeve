@@ -1,8 +1,48 @@
 # Changelog
 
+## 0.17.0
+
+`npm i -g tagreeve` installs this release. 0.17.0 is a minor release after 0.16.0. Its code is the same as 0.17.0-rc.1, which the field test below found ready except for read-only mode on a real store. Two planned items are not in it, and the last part names them and the read-only limit.
+
+### New in 0.17.0
+
+- **Suite diff (#1868).** `diff` compares two suite folders cell by cell, including status, result and recorded-hit changes. A folder and a record cannot be mixed.
+- **Regional runs (#1870).** `run --region` sets a configured locale and time zone, and regional baselines are kept apart. It does not change the IP address. Suite regions and a proxy remain open.
+- **Server container Google loads (#1902).** `serverContainerForward` warns when a Google load fails, and a baseline can warn when fewer destinations reach the proxy. Diagnostic pings no longer count as rejected requests.
+- **Read-only mode (#1869).** Opt-in `--read-only` in stub mode blocks page HTTP writes except explicitly allowed same-origin fetches and XHRs. It does not cover WebSocket or WebRTC messages, browser-generated reports or pages that work around the hooks. On a Shopify store it stops in the first step; see Known in 0.17.0.
+- **Missed container calls (#1912).** A container run records counts of late and incomplete vendor calls, not their URLs; calls arriving after recording remain outside the record.
+- **Tag script failures (#1911).** `tagScriptFailed` warns by default when a vendor or server-host script answers an error status. It can be raised to fail.
+- **Identity file (#1925, #1926, #1927, #1928).** The file includes Data Client `event_id`, `phoneDigitsSha256`, `runId` and each hit's `t`. A folder write check runs before recording; a later write failure still prints the text summary and record path.
+
+### Field test of 0.17.0-rc.1
+
+The candidate ran on two Shopify stores, in stub mode as a visitor with the banner accepted, with 10 visits per store. Each visit was the home page, the banner answer and one product page. The server container checks ran on loopback with the fixture's stand-in container and two destinations.
+
+- The npm `next` tag served 0.17.0-rc.1, and the Git-tag install of the same tag printed 0.17.0-rc.1 and built the same files.
+- `diff` of the 0.16.0 and 0.17.0-rc.1 suite folders exited 0. Each of the 4 cells changed only by the new `tagScriptFailed` check, absent in 0.16.0 and a pass in 0.17.0-rc.1. Hit counts matched in 3 of 4 cells. In the fourth, Google Ads page views went from 2 to 4, and two 0.17.0-rc.1 runs of that page gave 4 and 2, so the store varies.
+- `run --region`: 4 runs recorded their region and set the browser language to `de-DE` or `en-US`. Their results matched the same runs without a region.
+- Server container Google loads: with both destinations answering, the run passed. A 500 warned and named the status, and a reset warned. A held load ended the run in 4.1 s, against 31.3 s on 0.16.0. 0 of 10 requests counted as rejected, against 13 of 23 on 0.16.0, because 13 diagnostic pings are left out.
+- `tagScriptFailed`: 0 warnings on either store. All 11 to 16 script loads of each run answered.
+- Missed container calls: 6 of 6 accept runs had the Meta AddToCart call, and `unrecorded` read 0 late and 0 incomplete in each. A positive control read 1 late.
+- Identity file: on the stores, 4 files were owner-only, each with its record's run ID. 92 of 92 hit times and 24 of 24 Data Client event IDs matched their requests, 12 of the IDs behind the custom loader. `phoneDigitsSha256` was Meta's form of the phone. None of the checked identity values or vendor IDs appeared in stdout, stderr or the HTML report. On the fixture, the event IDs, the hit times, a locked folder (exit 2 before recording) and a late write failure worked as documented.
+- Read-only mode: 4 runs blocked 115 writes. None was sent, and no blocked write kept a body, a query or a header. But 0 of 4 runs got past the first step: each stopped in `start` with 1 hit, against 30 to 34 hits without `--read-only`. The blocked writes were the store page's own writes as it loads: 32 Shopify telemetry writes to the store's own origin, 18 other writes to that origin, 42 reads sent as POST to the store's API on other hosts, and 23 writes of an error reporter, a session-recording analytics service and a chat widget. Filed as #1940 and #1941.
+- No write was seen to a cart, checkout, log-in, contact or password path.
+- Found: no regression, so there is no 0.17.0-rc.2. The read-only finding limits where the mode can be used. It is not a leak: the mode is opt-in, a block fails the run with exit 2, and nothing blocked is sent.
+
+### Upgrading from 0.16.0
+
+The identity file gains four keys: `phoneDigitsSha256`, `runId`, `t` on each hit, and Data Client `event_id`. No existing key changes meaning. The change is additive: a reader that accepts unknown keys needs no change, but a reader enforcing an exact key set must add the four keys before reading a 0.17.0 file. The new `tagScriptFailed` check warns on a run that loads a broken script. A 0.16.0 record, baseline, suite manifest and config read as before. On arm64 (Apple silicon), run `tagreeve server-container build` after upgrading because the image is versioned. From 0.17.0-rc.1 the code is the same, but the version is new, so on arm64 run `tagreeve server-container build` again: `run` and `suite` look for the image tagged 0.17.0.
+
+### Known in 0.17.0
+
+- Read-only mode stops on a Shopify store's first page. The storefront sends writes of its own while the page loads, read-only mode blocks them, and the first block fails the step. In the field test, 0 of 4 read-only runs got past the first step. One cause is Shopify's telemetry sent to the store's own origin (#1940). The rest are reads sent as POST, analytics, error reports and a chat widget, mostly to other hosts, which `readOnlyAllow` cannot allow (#1941). The fix is planned for 0.18.0. Read-only mode stays opt-in, and a run without it is unchanged.
+- A160, the `[*]` rule change (#1898), is parked and not in 0.17.0. Its upgrade warning applies when it ships in a later release. J160, the JSON result for a failed hit wait (#1899), is parked and not in 0.17.0 either. Their issues stay open.
+- Suite regions and a region proxy are not built, and #1870 stays open for them.
+- The `node-forge` 1.5.0 exception to the two-week rule in `pnpm-workspace.yaml` stays until 2027-01-10. Removing the exclude is tracked in #1914.
+
 ## 0.17.0-rc.1
 
-0.17.0-rc.1 is the first candidate for 0.17.0, a minor release after 0.16.0. After publication, `npm i -g tagreeve@next` installs the candidate.
+When 0.17.0-rc.1 was published, `npm i -g tagreeve@next` installed this release candidate, and `npm i -g tagreeve` still installed 0.16.0. 0.17.0-rc.1 is the first candidate for 0.17.0, a minor release after 0.16.0.
 
 ### New in 0.17.0-rc.1
 

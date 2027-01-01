@@ -135,9 +135,78 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.17.0', () => {
+    const release = sectionOf('0.17.0');
+    const partOf = (heading: string) => sectionPart(release, heading);
+    const issuesIn = (section: string) => [...new Set(section.match(/#\d+/g) ?? [])].sort();
+    const readOnlyIssues = ['#1940', '#1941'];
+
+    it('has the 0.17.0 section above 0.17.0-rc.1, with the install line in its opening paragraph', () => {
+      expect(release).not.toBe('');
+      expect(text.indexOf('## 0.17.0\n')).toBeLessThan(text.indexOf('## 0.17.0-rc.1\n'));
+      const opening = release.slice(0, release.indexOf('\n### '));
+      expect(opening).toContain('`npm i -g tagreeve` installs this release.');
+      expect(opening).toContain('Its code is the same as 0.17.0-rc.1');
+    });
+
+    it('has the four parts, in order', () => {
+      const headings = [...release.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual([
+        'New in 0.17.0',
+        'Field test of 0.17.0-rc.1',
+        'Upgrading from 0.16.0',
+        'Known in 0.17.0',
+      ]);
+    });
+
+    it('names the shipped issues in New, and no parked one', () => {
+      expect(issuesIn(partOf('New in 0.17.0'))).toEqual([
+        '#1868', '#1869', '#1870', '#1902', '#1911', '#1912', '#1925', '#1926', '#1927', '#1928',
+      ]);
+    });
+
+    it('gives the read-only result of the field test and its two issues', () => {
+      const fieldTest = partOf('Field test of 0.17.0-rc.1');
+      expect(fieldTest).toContain('0 of 4 runs got past the first step');
+      expect(issuesIn(fieldTest)).toEqual(readOnlyIssues);
+    });
+
+    it('names the read-only limit with its 0.18.0 fix, and each parked or open item, under Known', () => {
+      const known = partOf('Known in 0.17.0');
+      expect(issuesIn(known)).toEqual(['#1870', '#1898', '#1899', '#1914', ...readOnlyIssues]);
+      const readOnly = known.split('\n').find((line) => line.startsWith('- Read-only mode')) ?? '';
+      expect(readOnly).toContain('0 of 4 read-only runs got past the first step');
+      expect(readOnly).toContain('The fix is planned for 0.18.0.');
+      expect(issuesIn(readOnly)).toEqual(readOnlyIssues);
+      expect(known).toMatch(/A160.*\(#1898\), is parked and not in 0\.17\.0/);
+      expect(known).toMatch(/J160.*\(#1899\), is parked and not in 0\.17\.0/);
+    });
+
+    it('says a 0.16.0 record, baseline, suite manifest and config read as before', () => {
+      expect(partOf('Upgrading from 0.16.0')).toContain(
+        'A 0.16.0 record, baseline, suite manifest and config read as before.',
+      );
+    });
+
+    it('has the README In 0.17.0 line above In 0.17.0-rc.1, with the read-only limit', () => {
+      const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+      const line = readme.split('\n').find((l) => l.startsWith('> **In 0.17.0:**')) ?? '';
+      expect(readme.indexOf('> **In 0.17.0:**')).toBeGreaterThan(-1);
+      expect(readme.indexOf('> **In 0.17.0:**')).toBeLessThan(readme.indexOf('> **In 0.17.0-rc.1:**'));
+      expect(line).toContain('0 of 4 read-only store runs got past the first step');
+      expect(line).toContain('The fix is planned for 0.18.0');
+      expect(issuesIn(line)).toEqual(readOnlyIssues);
+    });
+  });
+
   describe('0.17.0-rc.1', () => {
     const candidate = sectionOf('0.17.0-rc.1');
     const issuesIn = (section: string) => [...new Set(section.match(/#\d+/g) ?? [])].sort();
+
+    it('says in its opening that tagreeve@next installed the candidate', () => {
+      const opening = candidate.slice(0, candidate.indexOf('\n### '));
+      expect(opening).toContain('`npm i -g tagreeve@next` installed this release candidate');
+    });
 
     it('records the shipped and parked issues in their release sections, as required by R170C1-2', () => {
       expect([...candidate.matchAll(/^### (.+)$/gm)].map((match) => match[1])).toEqual([
