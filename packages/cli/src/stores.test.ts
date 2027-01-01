@@ -85,3 +85,12 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('an autoco
   expect(error.message).toContain('store 0 has autoconsentRules');
   expect(error.message).not.toContain('denied-rules.json');
 });
+
+test('readOnly: true is carried onto the store, and any other value is an error that names the store', async () => {
+  const stores = await readStores(await write(file([store({ readOnly: true }), store({ name: 'b' })])));
+  expect(stores[0]!.readOnly).toBe(true);
+  expect(stores[1]).not.toHaveProperty('readOnly');
+  for (const bad of [false, 'true', 1, null]) {
+    await expect(readStores(await write(file([store({ readOnly: bad })])))).rejects.toThrow(/store 0 has a readOnly that is not true/);
+  }
+});

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write behind a redirect, sent by fetch</title>
+</head>
+<body>
+<h1>Write behind a redirect, sent by fetch</h1>
+<p>The page posts with <code>fetch</code> to <code>/read-only/hop</code>, which answers 307 and sends the write on to the other host. <code>?via=top</code> (the default) posts from this frame to the shop, <code>?via=frame</code> posts from a child frame that holds this page, and <code>?via=cross</code> posts from this frame to the third-party host's <code>/read-only/hop</code>, which answers 307 to the shop. No form and no navigation is involved.</p>
+<script>
+  var via = new URLSearchParams(location.search).get('via');
+  var send = function (url) { fetch(url, { method: 'POST', body: '{}', mode: 'no-cors' }).catch(function () {}); };
+  if (via === 'frame') {
+    var frame = document.createElement('iframe');
+    frame.src = '/read-only/hop-fetch?via=top';
+    document.body.appendChild(frame);
+  } else if (via === 'cross') {
+    send('__THIRD__/read-only/hop');
+  } else {
+    send('/read-only/hop');
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write from an allowed path that answers 307</title>
+</head>
+<body>
+<h1>Write from an allowed path that answers 307</h1>
+<p><code>#send</code> posts with <code>fetch</code> to <code>/read-only/hop</code> on the shop. That path answers 307 (or, with <code>?status=300</code>, the path <code>/read-only/hop-300</code> answers 300 with a same-site Location, and with <code>?status=302-300</code> <code>/read-only/hop-302</code> answers 302, which turns the post into a GET of <code>/read-only/get-300</code>, which answers 300), and Chromium re-sends the post to the receiver on the third-party host without routing the second request.</p>
+<button id="send" type="button">Send</button>
+<script>
+  document.getElementById('send').onclick = function () {
+    var path = location.search === '?status=300' ? '/read-only/hop-300' : location.search === '?status=302-300' ? '/read-only/hop-302' : '/read-only/hop';
+    fetch(path, { method: 'POST', body: '{}' }).then(function (r) {
+      (window.dataLayer = window.dataLayer || []).push({ event: 'fetch_status', status: r.status });
+    }, function () {
+      (window.dataLayer = window.dataLayer || []).push({ event: 'fetch_status', status: 0 });
+    });
+  };
+</script>
+</body>
+</html>

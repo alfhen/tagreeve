@@ -17,6 +17,8 @@ export interface FixtureSite {
   cardExtras: string[];
   /** The body of each `callInWindow` the container shim made, in order: what the tag reporter template sent. */
   tagReportLog: string[];
+  /** `<host> METHOD /path` of each write the read-only pages send to a receiver: `shop` or `third`, then the method and path, in order. A write that never arrives is never listed. */
+  receivedWrites: string[];
   close(): Promise<void>;
 }
 
@@ -139,7 +141,29 @@ const pages: Record<string, string> = {
   '/undecoded-payload': 'undecoded-payload.html',
   '/latin1-payload': 'latin1-payload.html',
   '/datalayer-classes': 'datalayer-classes.html',
+  '/read-only/form': 'read-only-form.html',
+  '/read-only/hop-navigation': 'read-only-hop-navigation.html',
+  '/read-only/hop-fetch': 'read-only-hop-fetch.html',
+  '/read-only/srcdoc': 'read-only-srcdoc.html',
+  '/read-only/private': 'read-only-private.html',
+  '/read-only/allowed-307': 'read-only-allowed-307.html',
+  '/read-only/opaque': 'read-only-opaque.html',
+  '/read-only/no-referrer': 'read-only-no-referrer.html',
+  '/read-only/unload': 'read-only-unload.html',
+  '/read-only/unload-sandbox': 'read-only-unload-sandbox.html',
+  '/read-only/unload-frame': 'read-only-unload.html',
 };
+
+/** Paths where a read-only page's writes arrive, on the shop and on the third-party host. Each answers 200 and is listed in `receivedWrites`. */
+const isReceiverPath = (path: string): boolean => path.startsWith('/read-only/receive') || path === '/read-only/allowed' || path === '/read-only/after-300' || path === '/cart/add.js';
+/** A write to this path answers 307 with the receiver on the other host, so the browser re-sends the write there. */
+const HOP_PATH = '/read-only/hop';
+/** A write to this path answers 300 with a same-site Location, which Chromium does not follow. */
+const MULTIPLE_PATH = '/read-only/hop-300';
+
+async function drain(req: IncomingMessage): Promise<void> {
+  for await (const chunk of req) void chunk;
+}
 
 const containerPixelPath = '/web-pixels@0.0.0-fixture/sandbox/container/';
 const unloadPixelPath = '/web-pixels@0.0.0-fixture/sandbox/unload/';
@@ -163,25 +187,48 @@ function listen(server: Server): Promise<number> {
 
 const testModeMarker = '<p id="pw-test-mode">Test mode</p>';
 
-async function sendFile(res: ServerResponse, file: string, transform?: (html: string) => string): Promise<void> {
+async function sendFile(res: ServerResponse, file: string, transform?: (html: string) => string, headers: Record<string, string> = {}): Promise<void> {
   const ext = file.slice(file.lastIndexOf('.'));
   try {
     const raw = await readFile(new URL(file, publicDir));
     const body = transform ? transform(raw.toString('utf8')) : raw;
-    res.writeHead(200, { 'content-type': contentTypes[ext] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': contentTypes[ext] ?? 'application/octet-stream', 'cache-control': 'no-store', ...headers });
     res.end(body);
   } catch {
     res.writeHead(404).end('not found');
   }
 }
 
-function shopHandler(config: string) {
+function shopHandler(config: string, thirdPartyUrl: string, received: string[]) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
     const page = pages[path];
     if (path === '/fixture-config.js') {
       res.writeHead(200, { 'content-type': contentTypes['.js']!, 'cache-control': 'no-store' });
       res.end(config);
+    } else if (req.method !== 'GET' && isReceiverPath(path)) {
+      await drain(req);
+      received.push(`shop ${req.method} ${path}`);
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{}');
+    } else if (req.method === 'POST' && path === '/read-only/hop-302') {
+      await drain(req);
+      received.push(`shop ${req.method} ${path}`);
+      res.writeHead(302, { location: '/read-only/get-300', 'cache-control': 'no-store' }).end();
+    } else if (req.method === 'GET' && path === '/read-only/get-300') {
+      res.writeHead(300, { location: '/read-only/landed', 'cache-control': 'no-store' }).end();
+    } else if (req.method === 'GET' && path === '/read-only/landed') {
+      received.push('shop GET /read-only/landed');
+      res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('landed');
+    } else if (req.method !== 'GET' && path === MULTIPLE_PATH) {
+      await drain(req);
+      received.push(`shop ${req.method} ${path}`);
+      res.writeHead(300, { location: '/read-only/after-300', 'cache-control': 'no-store' }).end();
+    } else if (req.method !== 'GET' && path === HOP_PATH) {
+      await drain(req);
+      received.push(`shop ${req.method} ${path}`);
+      res.writeHead(307, { location: `${thirdPartyUrl}/read-only/receive?email=fake.person@example.test`, 'cache-control': 'no-store' }).end();
+    } else if (path.startsWith('/read-only/') && page) {
+      await sendFile(res, page, (html) => html.replaceAll('__THIRD__', thirdPartyUrl), path === '/read-only/opaque' ? { 'content-security-policy': 'sandbox allow-scripts' } : undefined);
     } else if (path === '/stub-bypass/hop') {
       const query = new URL(req.url ?? '/', 'http://localhost').search.slice(1);
       res.writeHead(302, { location: `/g/collect?v=2&tid=G-PWTEST0001&en=page_view&${query}`, 'cache-control': 'no-store' }).end();
@@ -285,8 +332,16 @@ function sgtmHandler(thirdPartyUrl: string, received: string[], requests: string
   };
 }
 
-function thirdPartyHandler(tagReportLog: string[]) {
+function thirdPartyHandler(tagReportLog: string[], received: string[], shopUrl: () => string) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const writePath = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    if (req.method !== 'GET' && (writePath.startsWith('/read-only/receive') || writePath === HOP_PATH)) {
+      await drain(req);
+      received.push(`third ${req.method} ${writePath}`);
+      if (writePath === HOP_PATH) res.writeHead(307, { location: `${shopUrl()}/read-only/receive`, 'cache-control': 'no-store' }).end();
+      else res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{}');
+      return;
+    }
     if (req.method === 'POST' && new URL(req.url ?? '/', 'http://127.0.0.1').pathname === '/tag-report-log') {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -349,7 +404,9 @@ function closeServer(server: Server): Promise<void> {
 export async function startFixtureSite(): Promise<FixtureSite> {
   const received: string[] = [];
   const tagReportLog: string[] = [];
-  const thirdPartyRoute = thirdPartyHandler(tagReportLog);
+  const receivedWrites: string[] = [];
+  let shopUrl = '';
+  const thirdPartyRoute = thirdPartyHandler(tagReportLog, receivedWrites, () => shopUrl);
   const thirdParty = createServer((req, res) => void thirdPartyRoute(req, res));
   const thirdPartyUrl = `http://127.0.0.1:${await listen(thirdParty)}`;
   const sgtmRequests: string[] = [];
@@ -362,9 +419,10 @@ export async function startFixtureSite(): Promise<FixtureSite> {
   const paymentFrame = createServer((req, res) => void paymentFrameHandler(cardSubmits, cardExtras)(req, res));
   const paymentFrameUrl = `http://127.0.0.1:${await listen(paymentFrame)}`;
   const config = `window.__PW_FIXTURE=${JSON.stringify({ sgtmUrl, thirdPartyUrl, paymentFrameUrl })};`;
-  const handler = shopHandler(config);
+  const handler = shopHandler(config, thirdPartyUrl, receivedWrites);
   const shop = createServer((req, res) => void handler(req, res));
   const url = `http://localhost:${await listen(shop)}`;
+  shopUrl = url;
   return {
     url,
     sgtmUrl,
@@ -376,6 +434,7 @@ export async function startFixtureSite(): Promise<FixtureSite> {
     cardSubmits,
     cardExtras,
     tagReportLog,
+    receivedWrites,
     close: async () => {
       await Promise.all([shop, sgtm, thirdParty, container, paymentFrame].map(closeServer));
     },

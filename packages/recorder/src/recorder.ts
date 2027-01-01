@@ -39,7 +39,7 @@ import {
 } from '@tagreeve/core';
 import { HANDOFF_DONE_BINDING, HANDOFF_STATE_BINDING, HandoffGate, handoffOverlayScript, type HandoffState } from './handoff-overlay.ts';
 import { buildEpochs, consentModeChanges, installConsent, type BannerEvent, type BannerResult, type ConsentDriver, type ConsentOptions } from '@tagreeve/consent';
-import { decodeRequest, isCollectionEndpoint, trackerList, type TrackerEntry } from '@tagreeve/decoders';
+import { decodeRequest, isCollectionEndpoint, platformHostFor, platformHosts, trackerList, type TrackerEntry } from '@tagreeve/decoders';
 import { DEFAULT_GRACE_MS } from '@tagreeve/expect';
 import {
   chromium,
@@ -74,7 +74,7 @@ import { linkServerHits, type InFlightWindow } from './server-container/link.ts'
 import { containerPathFor, STAPE_LOADER_LOSES } from './server-container/loader-path.ts';
 import { ServerContainerError, type ConfigSource } from './server-container/runner.ts';
 import { onTerminate } from './terminate.ts';
-import { UNLOAD_BINDING, UNLOAD_FLUSH, unloadInitScript, type UnloadSendPayload } from './unload.ts';
+import { UNLOAD_BINDING, UNLOAD_FLUSH, unloadScript, type UnloadSendPayload } from './unload.ts';
 import { chromeUserAgent } from './user-agent.ts';
 import {
   bodyHasContainer,
@@ -93,6 +93,7 @@ import {
 } from './gtm-override.ts';
 import { Scrubber } from './gtm-scrub.ts';
 import { loopbackIsHostedForTests } from './guard.ts';
+import { allowPathMatcher, blockedText, initiatedBySite, isWriteMethod, maskedLocation, readOnlyLaunchArg, redirectKeepsWrite } from './read-only.ts';
 
 export const TAGREEVE_VERSION = readVersion();
 const REDACTED_VALUE = '[redacted]';
@@ -140,6 +141,8 @@ export interface RecorderOptions {
   autoconsent?: ConsentOptions;
   /** Test only: replaces the Chrome user agent. */
   userAgentOverride?: string;
+  /** Test only: sends the context's traffic through this proxy, so a test can see whether a request left the browser. */
+  proxyOverride?: string;
   /** Serves the container's workspace build in place of the published one for this run only. */
   gtmOverride?: GtmOverrideInput;
   /** Tracker entries added to the built-in list. */
@@ -157,6 +160,14 @@ export interface RecorderOptions {
    * makes to vendors are recorded and answered here, never sent on. Needs `networkMode: 'server'`.
    */
   serverContainer?: ServerContainerOptions;
+  /**
+   * Stub mode only. A write (a method other than GET, HEAD or OPTIONS) leaves only through the `readOnlyAllow` exception below: a tracker collection request gets the
+   * stub's answer, platform telemetry gets a local 204, a fetch or XHR of the top frame on the site origin that matches
+   * `readOnlyAllow` is sent, and any other write is aborted. A block fails the running step and adds a `readOnlyBlocked` flag.
+   */
+  readOnly?: boolean;
+  /** Path globs of the scenario's `readOnlyAllow`, matched on the `site` origin only. */
+  readOnlyAllow?: string[];
   /** The canaries planted on the start URL. Given, the close looks for them in requests to other hosts (`identifierRoute`, `canarySearch`). */
   canaries?: Canary[];
 }
@@ -189,6 +200,9 @@ function redactQuery(url: string): string {
 }
 
 const MAX_FOLLOWED_HOPS = 10;
+/** `ERR_ACCESS_DENIED`, not `ERR_BLOCKED_BY_CLIENT`, which `vendorHostBlocked` reads as a filter on the test machine. */
+const READ_ONLY_ABORT = 'accessdenied';
+const READ_ONLY_FAILURE = 'blocked by read-only mode';
 
 function isTopLevelFrameRequest(request: PwRequest): boolean {
   try {
@@ -275,6 +289,10 @@ export class Recorder {
   private readonly loaderCandidates = new Map<string, boolean>();
   private readonly crossOriginScripts = new Set<string>();
   private readonly trackers: readonly TrackerEntry[];
+  private readonly readOnlyAllowed: ((pathname: string) => boolean) | undefined;
+  /** Blocked writes, one entry per method, host and masked path. Memory only until `close` writes the flags. */
+  private readonly readOnlyBlocks = new Map<string, { text: string; via: 'request' | 'redirect'; count: number; ids: Set<string> }>();
+  private readOnlyFailure: string | undefined;
   private readonly stubRecorded = new Set<string>();
   private readonly navigations: number[] = [];
   private readonly navigationWindows = new NavigationWindows<PwRequest>();
@@ -295,6 +313,7 @@ export class Recorder {
   ) {
     this.trackers = [...(options.trackerList ?? []), ...trackerList];
     if (options.mutatePushes && options.networkMode === 'stub') this.mutationKey = `__tagreeve_${randomBytes(9).toString('hex')}`;
+    if (options.readOnly) this.readOnlyAllowed = allowPathMatcher(options.readOnlyAllow);
   }
 
   static async launch(options: RecorderOptions): Promise<Recorder> {
@@ -321,7 +340,7 @@ export class Recorder {
       browser = await chromium.launch({
         channel: 'chromium',
         headless: !options.headed,
-        ...(netLogPath ? { args: [`--log-net-log=${netLogPath}`] } : {}),
+        ...(netLogPath || options.readOnly ? { args: [...(netLogPath ? [`--log-net-log=${netLogPath}`] : []), ...(options.readOnly ? [readOnlyLaunchArg()] : [])] } : {}),
         // Playwright's handlers exit the process once the browser is closed, before the containers are removed.
         ...(options.serverContainer ? { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false } : {}),
       });
@@ -332,6 +351,7 @@ export class Recorder {
     try {
       const context = await browser.newContext({
         userAgent: options.userAgentOverride ?? chromeUserAgent(browser.version()),
+        ...(options.proxyOverride ? { proxy: { server: options.proxyOverride, bypass: 'localhost,127.0.0.1' } } : {}),
         serviceWorkers: options.serviceWorkers ?? 'allow',
         ...(options.viewport ? { viewport: options.viewport } : {}),
         ...(options.region ? { locale: options.region.locale, timezoneId: options.region.timezone } : {}),
@@ -389,6 +409,7 @@ export class Recorder {
       ...(this.options.viewport ? { viewport: { ...this.options.viewport } } : {}),
       ...(this.options.region ? { region: { name: this.options.region.name, locale: this.options.region.locale, timezone: this.options.region.timezone } } : {}),
       ...(loopbackIsHostedForTests() ? { testLoopbackHosted: true as const } : {}),
+      ...(this.options.readOnly ? { readOnly: true as const } : {}),
     };
     await context.exposeBinding(DATALAYER_BINDING, (source, payload: DataLayerPayload) => {
       const isMain = source.frame === source.page.mainFrame();
@@ -415,7 +436,7 @@ export class Recorder {
     await context.exposeBinding(TAG_REPORT_BINDING, (source, payload: unknown) => this.recordTagReport(source.frame, payload));
     if (this.options.networkMode !== 'live') {
       await context.exposeBinding(UNLOAD_BINDING, (source, payload: UnloadSendPayload) => this.recordUnloadSend(payload, this.frameDocumentId(source.frame)));
-      await context.addInitScript(unloadInitScript);
+      await context.addInitScript(unloadScript({ readOnly: this.options.readOnly === true }));
     }
     if (this.options.handoffOverlay) {
       await context.exposeBinding(HANDOFF_STATE_BINDING, (source): HandoffState =>
@@ -764,17 +785,18 @@ export class Recorder {
   private async handleRoute(route: Route): Promise<void> {
     const record = this.recordFor(route.request());
     if (record) this.routed.add(record.id);
+    // Before routeGtm, the container and every `continue`: a write that reaches none of the three answers below is aborted.
+    if (this.options.readOnly && isWriteMethod(route.request().method())) {
+      await this.routeReadOnlyWrite(route, record);
+      return;
+    }
     if (record && (await this.routeGtm(route, record))) return;
     if (record && this.session && isServerContainerRequest(record, this.options.serverHosts ?? [])) {
       await this.routeToContainer(route, record, this.session.origin);
       return;
     }
     if (record && this.options.networkMode !== 'live' && this.isStubbedCollection(record)) {
-      record.outcome = 'stubbed';
-      const stub = stubResponse(record);
-      this.stubRecorded.add(record.id);
-      this.recordResponseFor(record, stub.status, setCookieNamesOf(stub.headers));
-      await route.fulfill({ status: stub.status, headers: stub.headers, body: stub.body });
+      await this.fulfillStub(route, record);
       return;
     }
     if (record && this.options.networkMode !== 'live') {
@@ -783,6 +805,114 @@ export class Recorder {
     }
     if (record) this.handedToChromium.add(record.id);
     await route.continue();
+  }
+
+  private async fulfillStub(route: Route, record: Request): Promise<void> {
+    record.outcome = 'stubbed';
+    const stub = stubResponse(record);
+    this.stubRecorded.add(record.id);
+    this.recordResponseFor(record, stub.status, setCookieNamesOf(stub.headers));
+    await route.fulfill({ status: stub.status, headers: stub.headers, body: stub.body });
+  }
+
+  /**
+   * A write of a read-only run has four ends: the stub's answer for a tracker collection request, a local 204 for platform
+   * telemetry, the send of `routeWithRedirectCheck` for a `readOnlyAllow` match, and an abort. None is `route.continue()`.
+   */
+  private async routeReadOnlyWrite(route: Route, record: Request | undefined): Promise<void> {
+    const request = route.request();
+    if (record && this.isStubbedCollection(record)) {
+      await this.fulfillStub(route, record);
+      return;
+    }
+    if (record && platformHostFor(record, platformHosts.filter((h) => h.purpose === 'telemetry'))) {
+      record.outcome = 'stubbed';
+      this.recordResponseFor(record, 204, []);
+      await route.fulfill({ status: 204 });
+      return;
+    }
+    let pathname = '';
+    try {
+      pathname = new URL(request.url()).pathname;
+    } catch {
+      // An unparsable address matches no glob and is blocked below.
+    }
+    const listed = this.readOnlyAllowed?.(pathname) === true && this.isSameOriginUrl(request.url());
+    let why = '';
+    if (listed) {
+      const reason = await this.allowRefusal(request);
+      if (reason === undefined && record) {
+        await this.routeWithRedirectCheck(route, record);
+        return;
+      }
+      why = ` (readOnlyAllow lets through ${reason ?? 'only a recorded request'})`;
+    }
+    this.blockWrite(request.method(), request.url(), 'request', record?.id, why);
+    if (record) {
+      this.hideBlocked(record);
+      record.outcome = 'failed';
+      record.failure = READ_ONLY_FAILURE;
+    }
+    await route.abort(READ_ONLY_ABORT);
+  }
+
+  /**
+   * Why a request that matches `readOnlyAllow` may not be sent, or undefined when it may: it must be a fetch or XHR of the top
+   * frame whose initiator origin is the site's. The browser's own Origin header names that origin, so an inherited `about:blank`
+   * document of another origin or a sandboxed document (origin `null`) is refused, whatever its URL says.
+   */
+  private async allowRefusal(request: PwRequest): Promise<string | undefined> {
+    if (!['fetch', 'xhr'].includes(request.resourceType()) || !this.isFetchableRequest(request)) return 'only a fetch or XHR of the top frame, not a navigation or a child frame';
+    const headers = await request.allHeaders();
+    let site: string;
+    try {
+      site = new URL(this.options.site).origin;
+    } catch {
+      return 'only a request whose initiator origin is the site origin';
+    }
+    return initiatedBySite(headers, site) ? undefined : 'only a request whose initiator origin is the site origin';
+  }
+
+  /** What a saved record of a blocked write keeps: the method, the scheme, the masked host and path. Never a query, a body or a header. */
+  private hideBlocked(record: Request): void {
+    const { host, path } = maskedLocation(record.url);
+    let scheme = 'https:';
+    try {
+      scheme = new URL(record.url).protocol;
+    } catch {
+      // The masked host already reads (hidden).
+    }
+    record.url = `${scheme}//${host}${path}`;
+    record.postData = null;
+    record.headers = {};
+  }
+
+  private blockWrite(method: string, url: string, via: 'request' | 'redirect', recordId?: string, why = ''): void {
+    const text = blockedText(method, url) + why;
+    const key = `${via} ${text}`;
+    const entry = this.readOnlyBlocks.get(key) ?? { text, via, count: 0, ids: new Set<string>() };
+    entry.count += 1;
+    if (recordId !== undefined) entry.ids.add(recordId);
+    this.readOnlyBlocks.set(key, entry);
+    this.readOnlyFailure ??= `read-only mode blocked ${via === 'redirect' ? 'a redirect to ' : ''}${text}`;
+  }
+
+  /** The message of the first write blocked since the last call, for the step that was running. Absent when none was blocked. */
+  takeReadOnlyFailure(): string | undefined {
+    const failure = this.readOnlyFailure;
+    this.readOnlyFailure = undefined;
+    return failure;
+  }
+
+  private readOnlyFlags(): Flag[] {
+    return [...this.readOnlyBlocks.values()].map((b) => ({
+      type: 'flag',
+      id: newId('flag'),
+      runId: this.runId,
+      kind: 'readOnlyBlocked',
+      recordIds: [...b.ids],
+      detail: `Read-only mode blocked ${b.count} ${b.via === 'redirect' ? 'redirect(s) to' : 'request(s):'} ${b.text}. Nothing was sent.`,
+    }));
   }
 
   /** Answers a non-load request to a `serverHosts` host with the local container's response. It never reaches the remote host. */
@@ -939,6 +1069,15 @@ export class Recorder {
   private async routeWithRedirectCheck(route: Route, first: Request): Promise<void> {
     const original = route.request();
     if (!this.isFetchableRequest(original)) {
+      if (this.options.readOnly && isWriteMethod(first.method)) {
+        // A write that reaches here after the allow check lost its frame is never handed to the browser's own send.
+        this.blockWrite(first.method, first.url, 'request', first.id);
+        this.hideBlocked(first);
+        first.outcome = 'failed';
+        first.failure = READ_ONLY_FAILURE;
+        await route.abort(READ_ONLY_ABORT);
+        return;
+      }
       this.handedToChromium.add(first.id);
       await route.continue();
       return;
@@ -960,7 +1099,7 @@ export class Recorder {
     for (let hops = 0; hops <= MAX_FOLLOWED_HOPS; hops++) {
       const location = response.headers().location;
       const status = response.status();
-      if (!location || status < 300 || status >= 400) break;
+      if (!location || !this.isRedirectStatus(status)) break;
       let next: URL | null = null;
       try {
         next = new URL(location, url);
@@ -968,6 +1107,11 @@ export class Recorder {
         // An unparsable Location is the browser's to reject.
       }
       if (!next || !/^https?:$/.test(next.protocol)) break;
+      if (this.options.readOnly && redirectKeepsWrite(status, method)) {
+        this.blockWrite(method, next.href, 'redirect', first.id);
+        await route.abort(READ_ONLY_ABORT);
+        return;
+      }
       const toGet = [301, 302].includes(status) ? method === 'POST' : status === 303 && method !== 'HEAD';
       if (toGet) {
         if (method !== 'GET') headers = withoutMethodChangeHeaders(headers);
@@ -1005,8 +1149,13 @@ export class Recorder {
     }
     // Chromium applies a handed-back redirect to the original request, so after a method change it must see a
     // 303, or a 307, 308 (any method) or 301/302 (non-POST) re-sends the original method and body to the next host.
-    const isRedirect = response.status() >= 300 && response.status() < 400;
+    const isRedirect = this.isRedirectStatus(response.status());
     await route.fulfill(method !== first.method && isRedirect ? { response, status: 303 } : { response });
+  }
+
+  /** Read-only runs treat only the statuses Chromium follows as redirects, so a 300 or 304 is never followed or turned into a 303. */
+  private isRedirectStatus(status: number): boolean {
+    return this.options.readOnly ? [301, 302, 303, 307, 308].includes(status) : status >= 300 && status < 400;
   }
 
   private isSameOriginUrl(url: string): boolean {
@@ -1324,6 +1473,7 @@ export class Recorder {
     const notHooked = buildDataLayerNotHookedFlag({ runId: this.runId, loaders: this.loaderLayers, hooked: this.options.dataLayerNames ?? [], untrapped: this.untrappedLayerNames });
     if (notHooked) flags.push(notHooked);
     flags.push(...tallyFlags);
+    flags.push(...this.readOnlyFlags());
     this.recordServerContainer(requests, hits, containerCounts, flags);
     let records: RunRecords = {
       run: this.run,

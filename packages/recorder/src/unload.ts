@@ -13,6 +13,63 @@ export interface UnloadSendPayload {
 }
 
 /**
+ * The page-side answers of a read-only run, added to the fetch wrapper above them. A write XHR while the page hides is queued
+ * like a keepalive send and completes locally with a 204, so a page that stays alive sees an answer and nothing is sent.
+ * fetchLater sends when the page goes away or after its delay, with no hook to stop it: a write is queued as stubbed instead.
+ */
+const readOnlyPart = `
+  const nativeOpen = XMLHttpRequest.prototype.open;
+  const nativeSend = XMLHttpRequest.prototype.send;
+  const nativeAbort = XMLHttpRequest.prototype.abort;
+  // A local answer belongs to one send: open and abort drop it and invalidate its queued events.
+  const reset = (xhr) => {
+    xhr.__tagreeveToken = null;
+    for (const name of xhr.__tagreeveInstalled || []) delete xhr[name];
+    xhr.__tagreeveInstalled = [];
+  };
+  XMLHttpRequest.prototype.abort = function () {
+    reset(this);
+    return nativeAbort.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.open = function (method, url) {
+    reset(this);
+    this.__tagreeveWrite = isWrite(method) ? { method: String(method).toUpperCase(), url } : null;
+    return nativeOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function (body) {
+    const write = this.__tagreeveWrite;
+    if (!write || !isLeaving()) return nativeSend.apply(this, arguments);
+    enqueue(write.method, write.url, 'fetch', body, null);
+    const xhr = this;
+    const token = (xhr.__tagreeveToken = {});
+    const answer = { readyState: 4, status: 204, statusText: 'No Content', responseText: '', response: '', responseURL: new URL(String(write.url), location.href).href };
+    // Each step re-checks the token: a listener that reopens or aborts the object during an event ends the old send's events.
+    const live = () => xhr.__tagreeveToken === token;
+    setTimeout(() => {
+      if (!live()) return;
+      // A property the page defined on this object stays its own, and reset leaves it alone.
+      xhr.__tagreeveInstalled = Object.keys(answer).filter((name) => !Object.prototype.hasOwnProperty.call(xhr, name));
+      for (const name of xhr.__tagreeveInstalled) Object.defineProperty(xhr, name, { configurable: true, get: () => answer[name] });
+      xhr.dispatchEvent(new Event('readystatechange'));
+      if (live()) xhr.dispatchEvent(new ProgressEvent('load'));
+      if (live()) xhr.dispatchEvent(new ProgressEvent('loadend'));
+    }, 0);
+    return undefined;
+  };
+  if (typeof window.fetchLater === 'function') {
+    const nativeLater = window.fetchLater;
+    window.fetchLater = function (input, init) {
+      const method = (init && init.method) || (input instanceof Request ? input.method : 'GET');
+      if (!isWrite(method)) return nativeLater.apply(this, arguments);
+      const url = input instanceof Request ? input.url : input;
+      const body = init && init.body != null ? init.body : null;
+      enqueue(String(method).toUpperCase(), url, 'fetch', body, null);
+      return { activated: false };
+    };
+  }
+`;
+
+/**
  * Stub and server mode (not live). Unload-time sends to serverHosts are answered here too, so they set no cookies. Chromium neither routes nor reports requests a page sends from pagehide or
  * visibilitychange, and binding calls made from those handlers are lost. While the page is hidden or
  * unloading, sendBeacon and keepalive fetch are answered in the page. Each one is queued in
@@ -21,10 +78,13 @@ export interface UnloadSendPayload {
  * A frame without sessionStorage (a sandboxed one without allow-same-origin) cannot queue, so its sends are lost:
  * swallowed, and not recorded.
  */
-export const unloadInitScript = `(() => {
+export function unloadScript({ readOnly }: { readOnly: boolean }): string {
+  return `(() => {
   const binding = ${JSON.stringify(UNLOAD_BINDING)};
   const STORE = '__tagreeveUnloadQueue';
   let leaving = false;
+  const readOnly = ${readOnly};
+  const isWrite = (method) => !/^(GET|HEAD|OPTIONS)$/i.test(String(method || 'GET'));
   const isLeaving = () => leaving || document.visibilityState === 'hidden';
   addEventListener('pagehide', () => { leaving = true; }, true);
   addEventListener('beforeunload', () => { leaving = true; }, true);
@@ -103,14 +163,16 @@ export const unloadInitScript = `(() => {
   const nativeFetch = window.fetch;
   window.fetch = function (input, init) {
     const keepalive = (init && init.keepalive) || (input instanceof Request && input.keepalive);
-    if (!keepalive || !isLeaving()) return nativeFetch.apply(this, arguments);
-    const url = input instanceof Request ? input.url : input;
     const method = (init && init.method) || (input instanceof Request ? input.method : 'GET');
+    if (!isLeaving() || !(keepalive || (readOnly && isWrite(method)))) return nativeFetch.apply(this, arguments);
+    const url = input instanceof Request ? input.url : input;
     let contentType = null;
     try { contentType = new Headers((init && init.headers) || (input instanceof Request ? input.headers : undefined)).get('content-type'); } catch {}
     const body = init && init.body != null ? init.body : input instanceof Request ? requestBodies.get(input) ?? (input.body ? input.body : null) : null;
     enqueue(method.toUpperCase(), url, 'fetch', body, contentType);
     return Promise.resolve(new Response(null, { status: 204 }));
   };
+  ${readOnly ? readOnlyPart : ''}
   window.${UNLOAD_FLUSH}();
 })();`;
+}

@@ -121,6 +121,17 @@ export class GtmOverrideFailure extends Error {
   }
 }
 
+/** A read-only block that happened while the browser closed. It belongs to the run, not to the last step that passed. The run's JSONL is written. */
+export class ReadOnlyFailure extends Error {
+  constructor(
+    message: string,
+    readonly run: RunResult,
+  ) {
+    super(message);
+    this.name = 'ReadOnlyFailure';
+  }
+}
+
 /** The server container did not start or ended during the run. The run's JSONL is written, with `Run.serverContainer.error` and the `serverContainerFailed` flag. */
 export class ServerContainerFailure extends Error {
   constructor(
@@ -630,9 +641,16 @@ export async function playScenario(recorder: Recorder, scenario: Scenario, optio
       await runStep(step, recorder, scenario, identity, options, record, since);
       if (step.kind !== 'checkpoint') await recorder.checkpoint(step.label, record);
     } catch (error) {
-      const message = error instanceof Error ? error.message.split('\n')[0]! : String(error);
+      // A blocked write is the cause of a step that then times out waiting for what the write would have done.
+      const blocked = recorder.takeReadOnlyFailure();
+      const message = blocked ?? (error instanceof Error ? error.message.split('\n')[0]! : String(error));
       recorder.endStep(record, message);
-      throw new StepError(step.label, message, error instanceof HitWaitTimeout);
+      throw new StepError(step.label, message, blocked === undefined && error instanceof HitWaitTimeout);
+    }
+    const blocked = recorder.takeReadOnlyFailure();
+    if (blocked !== undefined) {
+      recorder.endStep(record, blocked);
+      throw new StepError(step.label, blocked);
     }
     recorder.endStep(record);
   }
@@ -675,6 +693,11 @@ export async function recordScenario(options: RecordScenarioOptions): Promise<Ru
   }
   const result = await recorder.close();
   warnNoMutation(result, rest.warn);
+  // Closing the browser can send or block a last write: a block then fails the run and never sits beside a passing step.
+  const blocked = recorder.takeReadOnlyFailure();
+  if (blocked !== undefined) {
+    throw new ReadOnlyFailure(rest.gtmOverride ? new Scrubber(rest.gtmOverride.gtmAuth).text(blocked) : blocked, result);
+  }
   if (result.gtmOverrideFailure) throw new GtmOverrideFailure(result.gtmOverrideFailure, result);
   // close() sets containerFailure when the container ended during the run; TypeScript still narrows it to undefined from the check above.
   const lost = recorder.containerFailure as Recorder['containerFailure'];

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Writes sent while the page unloads</title>
+</head>
+<body>
+<h1>Writes sent while the page unloads</h1>
+<p>When the page goes away it sends a beacon, a keepalive fetch, a plain fetch and a synchronous XHR to the third-party host, each to its own receiver path. The page also dispatches a synthetic <code>pagehide</code> half a second after it loads, which sends a plain fetch and an XHR and then a <code>pageshow</code>. Chromium would cancel those two while the page is being destroyed, but here the page stays alive, so they complete. Its title shows the status the XHR saw. It also queues a <code>fetchLater</code> write on load. A page that embeds it in a sandboxed frame is <code>/read-only/unload-sandbox</code>.</p>
+<script>
+  var target = '__THIRD__/read-only/receive-';
+  // A real pagehide (trusted) sends the beacon and the keepalive fetch. The page's own synthetic pagehide sends the plain fetch and the XHR, then a pageshow ends the hidden state, so the real unload is not already marked as leaving.
+  addEventListener('pagehide', function (event) {
+    if (event.isTrusted) {
+      navigator.sendBeacon(target + 'beacon', 'x');
+      fetch(target + 'keepalive', { method: 'POST', body: 'x', keepalive: true, mode: 'no-cors' }).catch(function () {});
+    } else {
+      fetch(target + 'fetch', { method: 'POST', body: 'x', mode: 'no-cors' }).catch(function () {});
+      var x = new XMLHttpRequest();
+      x.open('POST', target + 'xhr');
+      x.onload = function () { document.title = 'xhr ' + x.status; };
+      x.send('x');
+    }
+  });
+  setTimeout(function () {
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pageshow'));
+  }, 500);
+  try {
+    if (window.fetchLater) fetchLater(target + 'later', { method: 'POST', body: 'x' });
+  } catch (e) {}
+</script>
+</body>
+</html>
