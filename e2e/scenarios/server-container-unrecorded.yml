@@ -1,0 +1,6 @@
+start: /server-container-link?n=1&send=late
+steps:
+  - wait: "body[data-hits-done]"
+expect:
+  must: []
+options: { seed: 1, network: server, serverHosts: [127.0.0.1], allowUnknownDestination: true }

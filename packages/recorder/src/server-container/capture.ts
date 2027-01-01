@@ -9,6 +9,7 @@ import {
   type ServerContainerDiagnostics,
   type ServerContainerForwardAnswers,
   type ServerContainerPassThrough,
+  type ServerContainerUnrecorded,
 } from '@tagreeve/core';
 import { isLoopbackHost } from '../guard.ts';
 import { redactHeaders, redactSecretsInBody, redactSecretsInUrl, secretHeaderNamesIn, secretNamesInBody, secretNamesInUrl } from '../redact.ts';
@@ -168,6 +169,8 @@ export interface ServerContainerSession {
   passThrough(): ServerContainerPassThrough;
   passThroughAnswers(): Record<keyof ServerContainerPassThrough, ServerContainerForwardAnswers>;
   refused(): number;
+  /** Counts only. Read it after `stop()`: a late call is counted until the container stops. */
+  unrecorded(): ServerContainerUnrecorded;
   /** Fixed categories with counts for the container's log lines. Never log text. */
   diagnostics(): ServerContainerDiagnostics;
   stop(): Promise<void>;
@@ -179,6 +182,13 @@ export interface SessionTaps {
   captured(): number;
   lastCallAt(): number;
   stopRecording(): void;
+  /** Ends the `incomplete` count: what the session's own stop cuts off is not a missed call. */
+  stopCountingIncomplete(): void;
+  /** Ends the `late` count, once the container has stopped and can send no more. */
+  stopCountingLate(): void;
+  unrecorded(): ServerContainerUnrecorded;
+  /** Wired to the proxy's `onIncomplete`. */
+  incomplete(): void;
 }
 
 /** What the proxy calls. A report is not a container call: it moves neither the count nor the time of the last call. */
@@ -186,10 +196,16 @@ export function createSessionTaps(options: Pick<SessionOptions, 'runId' | 'curre
   let recording = true;
   let captured = 0;
   let lastCallAt = 0;
+  let countingLate = true;
+  let countingIncomplete = true;
+  let late = 0;
+  let incomplete = 0;
   return {
     handler: (call) => {
       const answer = serverContainerAnswer({ url: call.url });
-      if (recording) {
+      if (!recording) {
+        if (countingLate) late += 1;
+      } else {
         const request = captureServerContainerCall(call, { runId: options.runId, stepId: options.currentStepId() });
         const response: Response = { type: 'response', id: newId('response'), requestId: request.id, status: answer.status, setCookieNames: [] };
         captured += 1;
@@ -207,6 +223,16 @@ export function createSessionTaps(options: Pick<SessionOptions, 'runId' | 'curre
     lastCallAt: () => lastCallAt,
     stopRecording: () => {
       recording = false;
+    },
+    stopCountingIncomplete: () => {
+      countingIncomplete = false;
+    },
+    stopCountingLate: () => {
+      countingLate = false;
+    },
+    unrecorded: () => ({ late, incomplete }),
+    incomplete: () => {
+      if (countingIncomplete) incomplete += 1;
     },
   };
 }
@@ -232,6 +258,7 @@ export async function startServerContainerSession(options: SessionOptions): Prom
       forward: createForward(upstream, fetch, stopForwards.signal),
       handler: taps.handler,
       report: taps.report,
+      onIncomplete: taps.incomplete,
     });
     container = await startServerContainer({
       configSource: options.configSource,
@@ -260,10 +287,13 @@ export async function startServerContainerSession(options: SessionOptions): Prom
       passThrough: () => running.proxy.passThrough(),
       passThroughAnswers: () => running.proxy.passThroughAnswers(),
       refused: () => running.proxy.refused(),
+      unrecorded: taps.unrecorded,
       diagnostics: () => running.container.diagnostics(),
       async stop() {
+        taps.stopCountingIncomplete();
         stopForwards.abort();
         await running.container.stop().catch(() => undefined);
+        taps.stopCountingLate();
         await running.proxy.close().catch(() => undefined);
         running.ca.close();
       },

@@ -9,8 +9,8 @@ import { outDir, runCli, scenario, site, type CliRun } from './cli-helpers.ts';
 const SUMMARY_KEYS = [
   'runId', 'label', 'path', 'defaults', 'pass', 'ok', 'hits', 'dataLayer', 'tags', 'epochs', 'flags', 'skippedFields', 'results', 'canaries', 'testPayment', 'testServerContainer', 'serverContainer', 'baseline',
 ];
-const SUMMARY_CONTAINER_KEYS = ['calls', 'exact', 'probable', 'unlinked', 'forwarded', 'notExact', 'error', 'loaderUnwrapped'];
-const RECORD_CONTAINER_KEYS = ['image', 'startedAt', 'requests', 'passThrough', 'passThroughAnswers', 'refused', 'unlinked', 'error', 'loaderUnwrapped', 'diagnostics'];
+const SUMMARY_CONTAINER_KEYS = ['calls', 'exact', 'probable', 'unlinked', 'forwarded', 'notExact', 'error', 'loaderUnwrapped', 'unrecorded'];
+const RECORD_CONTAINER_KEYS = ['image', 'startedAt', 'requests', 'passThrough', 'passThroughAnswers', 'refused', 'unlinked', 'error', 'loaderUnwrapped', 'diagnostics', 'unrecorded'];
 const REQUEST_KEYS = ['type', 'id', 'runId', 'stepId', 't', 'method', 'url', 'resourceType', 'frameUrl', 'initiator', 'headers', 'postData', 'outcome', 'failure', 'redacted', 'secretsRedacted', 'captured', 'frame'];
 
 let upstream: http.Server;
@@ -63,14 +63,15 @@ describe('serverHosts with a path prefix', () => {
     for (const run of [json, text]) expect(run.stderr).not.toContain('No request reached the server container');
   });
 
-  test('the json summary and the record have no new field', () => {
+  test('the json summary and the record carry only the unrecorded counts as a new field', () => {
     const summary = summaryOf(json);
     expect(summary.serverContainer).toBeDefined();
     for (const key of Object.keys(summary)) expect(SUMMARY_KEYS).toContain(key);
     for (const key of Object.keys(summary.serverContainer!)) expect(SUMMARY_CONTAINER_KEYS).toContain(key);
     const recordKeys = Object.keys(json.records!.run.serverContainer!).sort();
     for (const key of recordKeys) expect(RECORD_CONTAINER_KEYS).toContain(key);
-    expect(recordKeys).toEqual(['diagnostics', 'image', 'passThrough', 'passThroughAnswers', 'refused', 'requests', 'startedAt', 'unlinked']);
+    expect(recordKeys).toEqual(['diagnostics', 'image', 'passThrough', 'passThroughAnswers', 'refused', 'requests', 'startedAt', 'unlinked', 'unrecorded']);
+    expect(json.records!.run.serverContainer!.unrecorded).toEqual({ late: 0, incomplete: 0 });
     const under = requestsOf().find((r) => pathOf(r.url) === '/pwsgtm/g/collect')!;
     for (const key of Object.keys(under)) expect(REQUEST_KEYS).toContain(key);
   });

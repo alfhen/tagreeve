@@ -1037,6 +1037,8 @@ export class Recorder {
       passThrough: counts?.passThrough ?? { serverjs: 0, config: 0, destination: 0 },
       ...(counts ? { passThroughAnswers: counts.passThroughAnswers } : {}),
       refused: counts?.refused ?? 0,
+      // Read after the session stopped, because a late call is counted until the container stops.
+      unrecorded: this.session?.unrecorded() ?? { late: 0, incomplete: 0 },
       unlinked: hits.filter((h) => fromContainer.has(h.requestId) && h.via === undefined).length,
       ...(failure ? { error: failure.errorClass } : {}),
       ...(diagnostics ? { diagnostics } : {}),
