@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.17.0-rc.1
+
+0.17.0-rc.1 is the first candidate for 0.17.0, a minor release after 0.16.0. After publication, `npm i -g tagreeve@next` installs the candidate.
+
+### New in 0.17.0-rc.1
+
+- **Suite diff (#1868).** `diff` compares two suite folders cell by cell, including status, result and recorded-hit changes. A folder and a record cannot be mixed.
+- **Regional runs (#1870).** `run --region` sets a configured locale and time zone, and regional baselines are kept apart. It does not change the IP address. Suite regions and a proxy remain open.
+- **Server container Google loads (#1902).** `serverContainerForward` warns when a Google load fails, and a baseline can warn when fewer destinations reach the proxy. Diagnostic pings no longer count as rejected requests.
+- **Read-only mode (#1869).** Opt-in `--read-only` in stub mode blocks page HTTP writes except explicitly allowed same-origin fetches and XHRs. It does not cover WebSocket or WebRTC messages, browser-generated reports or pages that work around the hooks.
+- **Missed container calls (#1912).** A container run records counts of late and incomplete vendor calls, not their URLs; calls arriving after recording remain outside the record.
+- **Tag script failures (#1911).** `tagScriptFailed` warns by default when a vendor or server-host script answers an error status. It can be raised to fail.
+- **Identity file (#1925, #1926, #1927, #1928).** The file includes Data Client `event_id`, `phoneDigitsSha256`, `runId` and each hit's `t`. A folder write check runs before recording; a later write failure still prints the text summary and record path.
+
+### Upgrading from 0.16.0
+
+The identity file gains four keys: `phoneDigitsSha256`, `runId`, `t` on each hit, and Data Client `event_id`. No existing key changes meaning. The change is additive: a reader that accepts unknown keys needs no change, but a reader enforcing an exact key set must add the four keys before reading a 0.17.0 file. The new `tagScriptFailed` check warns on a run that loads a broken script. A 0.16.0 record, baseline, suite manifest and config read as before. On arm64 (Apple silicon), run `tagreeve server-container build` after upgrading because the image is versioned.
+
+### Known in 0.17.0-rc.1
+
+A160, the `[*]` rule change (#1898), is parked and not in 0.17.0. Its upgrade warning applies when it ships in a later release. The JSON result for a failed hit wait (#1899) is also parked and not in this candidate. Suite regions and a proxy remain open under #1870. The `node-forge` 1.5.0 minimum-age exception remains until 2027-01-10 (#1914).
+
 ## 0.16.0
 
 `npm i -g tagreeve` installs this release. 0.16.0 is a minor release after 0.15.2, with one new option and no new check or record field. Its code is the same as 0.16.0-rc.1, which the field test below found ready. Most of the planned 0.16.0 items are not in it, and the last part names them.
