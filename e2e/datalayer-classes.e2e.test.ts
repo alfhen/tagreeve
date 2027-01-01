@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { outDir, run, runCli } from './cli-helpers.ts';
+import { outDir, run, runCli, site } from './cli-helpers.ts';
 
 test('C140 compares value classes without disclosing pushed values', async () => {
   const a = await run('datalayer-classes-a');
@@ -37,4 +37,28 @@ test('C140 compares value classes without disclosing pushed values', async () =>
     expect(text).not.toContain('USD');
     expect(text).not.toContain('gid://');
   }
+}, 240_000);
+
+test('A160 a numeric item_id rule fails when one of three items has none, and absent allows the gap', async () => {
+  const rule = (classes: string) => `start: /datalayer-classes?build=gap
+steps:
+  - wait: 1s
+expect:
+  must:
+    - dataLayer: { event: purchase, classes: { "ecommerce.items[*].item_id": ${classes} } }
+options: { seed: 1, allowUnknownDestination: true }
+`;
+  const text = async (name: string, body: string) => {
+    const file = join(outDir, `${name}.yml`);
+    await writeFile(file, body);
+    return runCli(['run', file, '--site', site.url, '--out', outDir, '--json']);
+  };
+  const strict = await text('a160-strict', rule('numeric'));
+  expect(strict.code, strict.stderr + strict.stdout).toBe(1);
+  const [failed] = (JSON.parse(strict.stdout) as { results: { pass: boolean; message: string }[] }).results.filter((r) => r.message.includes('dataLayer.classes'));
+  expect(failed!.pass).toBe(false);
+  expect(failed!.message).toContain('ecommerce.items[*].item_id should be numeric, found absent in 1 push (1 of 3 items)');
+  expect(strict.stdout).not.toContain('40000000001');
+  const lenient = await text('a160-lenient', rule('[numeric, absent]'));
+  expect(lenient.code, lenient.stderr + lenient.stdout).toBe(0);
 }, 240_000);

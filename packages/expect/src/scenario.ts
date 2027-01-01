@@ -8,6 +8,8 @@ import { VALUE_CLASSES } from './value-class.ts';
 import { isPushKeyName, parsePushPath, type PushMutation } from './push-mutation.ts';
 import { PAYMENT_PROVIDERS, canonicalCard, findPaymentProvider } from './payment-providers.ts';
 
+const ABSENT = 'absent';
+
 export type ConsentField = 'analytics' | 'ads' | 'adUserData' | 'adPersonalization';
 
 export const consentFields: readonly ConsentField[] = ['analytics', 'ads', 'adUserData', 'adPersonalization'];
@@ -62,9 +64,9 @@ export interface PushSelector {
   event: string;
   /** Masked key paths with the `body.has` globs. */
   has?: string[];
-  /** Path to one of string, number, boolean, null, object or array. */
-  types?: Record<string, string>;
-  /** Path to a value class or a list of them. Every string leaf found there must have a listed class. */
+  /** Path to one of string, number, boolean, null, object or array, or a list of them that may include `absent`. */
+  types?: Record<string, string | string[]>;
+  /** Path to a value class or a list of them, and a list may include `absent`. Every string leaf found there must have a listed class. */
   classes?: Record<string, string[]>;
   kind?: PushKind;
   frame?: PushFrameKind;
@@ -1039,21 +1041,24 @@ export function parseScenario(text: string, extraVendorKeys: readonly string[] =
         const entries = isMap(raw) ? Object.entries(raw) : [];
         if (entries.length === 0 || entries.length > MAX_PUSH_PATHS) fail(p, `must be a mapping of 1 to ${MAX_PUSH_PATHS} key paths to a type, such as ecommerce.value: number`);
         else if (paths(key, entries.map(([k]) => k))) {
-          const types: Record<string, string> = Object.create(null);
+          const types: Record<string, string | string[]> = Object.create(null);
+          const known = (x: unknown) => typeof x === 'string' && ([...PUSH_TYPES, ABSENT] as readonly string[]).includes(x);
           for (const [k, t] of entries) {
             if (typeof t === 'string' && (PUSH_TYPES as readonly string[]).includes(t)) types[k] = t;
-            else fail([...p, k], `must be one of ${PUSH_TYPES.join(', ')}`);
+            else if (Array.isArray(t) && t.length > 0 && t.every(known)) types[k] = t as string[];
+            else fail([...p, k], `must be one of ${PUSH_TYPES.join(', ')}, or a list of them that may include ${ABSENT}`);
           }
           selector.types = types;
         }
       } else if (key === 'classes') {
         const entries = isMap(raw) ? Object.entries(raw) : [];
-        if (entries.length === 0 || entries.length > MAX_PUSH_PATHS) fail(p, `must be a mapping of 1 to ${MAX_PUSH_PATHS} key paths to a value class or a list of them, such as ecommerce.currency: currency code`);
+        if (entries.length === 0 || entries.length > MAX_PUSH_PATHS) fail(p, `must be a mapping of 1 to ${MAX_PUSH_PATHS} key paths to a value class or a list of them, and a list may include ${ABSENT}, such as ecommerce.currency: currency code`);
         else if (paths(key, entries.map(([k]) => k))) {
           const classes: Record<string, string[]> = Object.create(null);
           for (const [k, c] of entries) {
             const list = Array.isArray(c) ? c : [c];
-            if (list.length > 0 && list.every((x) => typeof x === 'string' && (VALUE_CLASSES as readonly string[]).includes(x))) classes[k] = list as string[];
+            const allowed: readonly string[] = Array.isArray(c) ? [...VALUE_CLASSES, ABSENT] : VALUE_CLASSES;
+            if (list.length > 0 && list.every((x) => typeof x === 'string' && allowed.includes(x))) classes[k] = list as string[];
             else fail([...p, k], `must be one value class or a non-empty list of them, from ${VALUE_CLASSES.join(', ')}`);
           }
           selector.classes = classes;

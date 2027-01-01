@@ -82,11 +82,11 @@ function safeName(name: string): string {
   return EVENT_CHARS.test(name) && !isValueSegment(name) && guardFieldName(name) === name ? name : OTHER_NAME;
 }
 
-function safeKey(key: string): string {
+export function safeKey(key: string): string {
   return guardFieldName(key) === key && !isValueSegment(key) ? key : OTHER_NAME;
 }
 
-function typeOf(value: unknown): string {
+export function typeOf(value: unknown): string {
   if (value === null || value === undefined) return 'null';
   return Array.isArray(value) ? 'array' : typeof value;
 }
@@ -151,19 +151,20 @@ function frameKind(e: DataLayerEvent): PushFrameKind {
 }
 
 // gtm.* pushes are counts only, and a consent command keeps its signal names without the granted or denied values.
-function collectPaths(e: DataLayerEvent, command: Command | undefined, into: Map<string, Set<string>>, limits: Limits, classes?: Map<string, Set<ValueClass>>): void {
-  if (e.event?.startsWith('gtm.')) return;
-  if (command?.fromObject && command.list[0] === 'event' && typeof command.list[1] === 'string' && command.list[1].startsWith('gtm.')) return;
+/** The values of one push that its shape walks, each with the path it starts at. */
+export function pushRootsOf(e: DataLayerEvent, command: Command | undefined = commandOf(e)): [string, unknown][] {
+  if (e.event?.startsWith('gtm.')) return [];
+  if (command?.fromObject && command.list[0] === 'event' && typeof command.list[1] === 'string' && command.list[1].startsWith('gtm.')) return [];
   if (e.isConsentCommand || isObjectConsent(command)) {
     const signals = (command?.fromObject ? command.list : e.args)[2];
-    if (typeof signals === 'object' && signals !== null) for (const [name, value] of Object.entries(signals)) walk(value, safeKey(name), 0, into, limits, classes);
-    return;
+    return typeof signals === 'object' && signals !== null ? Object.entries(signals).map(([name, value]) => [safeKey(name), value]) : [];
   }
-  if (command !== undefined) {
-    for (const arg of command.list.slice(command.list[0] === 'set' ? 1 : 2)) walk(arg, '', 0, into, limits, classes);
-    return;
-  }
-  for (const arg of e.args) walk(arg, '', 0, into, limits, classes);
+  if (command !== undefined) return command.list.slice(command.list[0] === 'set' ? 1 : 2).map((arg) => ['', arg]);
+  return e.args.map((arg) => ['', arg]);
+}
+
+function collectPaths(e: DataLayerEvent, command: Command | undefined, into: Map<string, Set<string>>, limits: Limits, classes?: Map<string, Set<ValueClass>>): void {
+  for (const [path, value] of pushRootsOf(e, command)) walk(value, path, 0, into, limits, classes);
 }
 
 export interface PushDescription {

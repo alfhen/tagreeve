@@ -16,5 +16,8 @@ window.dataLayer.push = function () {
 };
 // A reference a script kept to the push of the layer, called later without going through the layer's property.
 window.cachedPush = window.dataLayer.push;
-window.dataLayer.push({ event: 'purchase', ecommerce: { currency: build === 'b' ? '' : 'USD', items: [{ item_id: build === 'b' ? '40000000001' : 'gid://shopify/ProductVariant/40000000001' }] } });
+var items = build === 'gap'
+  ? [{ item_id: '40000000001' }, { item_id: '40000000002' }, { item_name: 'No ID' }]
+  : [{ item_id: build === 'b' ? '40000000001' : 'gid://shopify/ProductVariant/40000000001' }];
+window.dataLayer.push({ event: 'purchase', ecommerce: { currency: build === 'b' ? '' : 'USD', items: items } });
 </script></body></html>

@@ -209,6 +209,146 @@ describe('classes', () => {
   });
 });
 
+describe('A160 every item of a [*] path', () => {
+  const itemId = 'ecommerce.items[*].item_id';
+  const three = push([{ event: 'purchase', ecommerce: { items: [{ item_id: '40000000001' }, { item_id: '40000000002' }, { item_name: 'x' }] } }]);
+  const full = push([{ event: 'purchase', ecommerce: { items: [{ item_id: '40000000001' }, { item_id: '40000000002' }] } }]);
+  const empty = push([{ event: 'purchase', ecommerce: { items: [] } }]);
+  const classes = (map: Record<string, string[]>) => rule('must', { event: 'purchase', classes: map });
+  const types = (map: Record<string, string | string[]>) => rule('must', { event: 'purchase', types: map });
+
+  test('a classes path fails when one of three items lacks it, naming counts only (A160-1)', () => {
+    const r = evaluatePushRule(classes({ [itemId]: ['numeric'] }), everywhere([three]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain(`${itemId} should be numeric, found absent in 1 push (1 of 3 items)`);
+    expect(r.message).not.toContain('40000000001');
+    expect(evaluatePushRule(classes({ [itemId]: ['numeric'] }), everywhere([full])).pass).toBe(true);
+  });
+
+  test('absent in a classes list or a types list allows the gap, a single type does not (A160-2)', () => {
+    expect(evaluatePushRule(classes({ [itemId]: ['numeric', 'absent'] }), everywhere([three, full])).pass).toBe(true);
+    const price = push([{ event: 'purchase', ecommerce: { items: [{ price: 1 }, { price: 2 }, { sku: 'x' }] } }]);
+    const p = 'ecommerce.items[*].price';
+    expect(evaluatePushRule(types({ [p]: ['number', 'absent'] }), everywhere([price])).pass).toBe(true);
+    expect(evaluatePushRule(types({ [p]: 'number' }), everywhere([price])).message).toContain(`${p} should be number, found absent in 1 push (1 of 3 items)`);
+    expect(evaluatePushRule(types({ [p]: ['string', 'absent'] }), everywhere([price])).pass).toBe(false);
+  });
+
+  test('a wrong type in an item still fails when absent is listed', () => {
+    const mixed = push([{ event: 'purchase', ecommerce: { items: [{ price: 1 }, { price: 'x' }, {}] } }]);
+    const r = evaluatePushRule(types({ 'ecommerce.items[*].price': ['number', 'absent'] }), everywhere([mixed]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found string in 1 push (1 of 3 items)');
+  });
+
+  test('nested arrays are walked per item, and an item without the inner array reads absent (A160-3)', () => {
+    const nested = push([{ event: 'purchase', groups: [{ lines: [{ sku: 'a' }, { sku: 'b' }] }, { lines: [{ sku: 'c' }, { qty: 1 }] }, { name: 'none' }] }]);
+    const r = evaluatePushRule(types({ 'groups[*].lines[*].sku': 'string' }), everywhere([nested]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found absent in 1 push (2 of 5 items)');
+    expect(evaluatePushRule(types({ 'groups[*].lines[*].sku': ['string', 'absent'] }), everywhere([nested])).pass).toBe(true);
+  });
+
+  test('an empty items array reads absent as a whole push, with no item counts (A160-3)', () => {
+    const r = evaluatePushRule(classes({ [itemId]: ['numeric'] }), everywhere([empty]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain(`${itemId} should be numeric, found absent in 1 push (1 before`);
+    expect(r.message).not.toContain('items)');
+    expect(evaluatePushRule(classes({ [itemId]: ['numeric', 'absent'] }), everywhere([empty])).pass).toBe(true);
+  });
+
+  test('has still passes when one item holds the path (A160-3)', () => {
+    expect(evaluatePushRule(rule('must', { event: 'purchase', has: [itemId] }), everywhere([three])).pass).toBe(true);
+  });
+
+  test('counts add up over the failing pushes only', () => {
+    const r = evaluatePushRule(classes({ [itemId]: ['numeric'] }), everywhere([three, full, three]));
+    expect(r.message).toContain('found absent in 2 pushes (2 of 6 items)');
+  });
+
+  test('equal indexes of different arrays are different items under a glob', () => {
+    const two = push([{ event: 'purchase', cart: { items: [{ id: '1' }] }, saved: { items: [{ name: 'x' }] } }]);
+    const classesRule = evaluatePushRule(classes({ '**.items[*].id': ['numeric'] }), everywhere([two]));
+    expect(classesRule.pass).toBe(false);
+    expect(classesRule.message).toContain('found absent in 1 push (1 of 2 items)');
+    expect(evaluatePushRule(types({ '**.items[*].id': 'string' }), everywhere([two])).message).toContain('found absent in 1 push (1 of 2 items)');
+  });
+
+  test('a glob also reads arrays below another array, not only the top-level one', () => {
+    const deep = push([{ event: 'purchase', items: [{ id: 1 }], groups: [{ items: [{ name: 'x' }] }] }]);
+    const r = evaluatePushRule(types({ '**.items[*].id': 'number' }), everywhere([deep]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found absent in 1 push (1 of 2 items)');
+    expect(evaluatePushRule(types({ '**.items[*].id': ['number', 'absent'] }), everywhere([deep])).pass).toBe(true);
+  });
+
+  test('two keys that mask to the same path are different items', () => {
+    const two = push([{ event: 'purchase', a: { 'one@example.test': { items: [{ id: 1 }] }, 'two@example.test': { items: [{ name: 'x' }] } } }]);
+    const r = evaluatePushRule(types({ 'a.*.items[*].id': 'number' }), everywhere([two]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found absent in 1 push (1 of 2 items)');
+    expect(r.message).not.toContain('example.test');
+  });
+
+  test('the same path in two arguments of a call holds different items', () => {
+    const two = push(['event', 'purchase', { items: [{ id: '1' }] }, { items: [{ name: 'x' }] }]);
+    expect(evaluatePushRule(classes({ 'items[*].id': ['numeric'] }), everywhere([two])).message).toContain('found absent in 1 push (1 of 2 items)');
+  });
+
+  test('a valid nested item does not hide an outer item that lacks the key', () => {
+    const outer = push([{ event: 'purchase', items: [{ items: [{ id: 1 }] }] }]);
+    const r = evaluatePushRule(types({ '**.items[*].id': 'number' }), everywhere([outer]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found absent in 1 push (1 of 2 items)');
+  });
+
+  test('a glob match through an outer item is not credited to an item nested in it', () => {
+    const through = push([{ event: 'purchase', items: [{ details: { id: 'a' }, items: [{ id: 'b' }] }] }]);
+    const r = evaluatePushRule(types({ '**.items[*].*.id': 'string' }), everywhere([through]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found absent in 1 push (1 of 2 items)');
+  });
+
+  test('an empty array beside items of another array reads absent unless absent is listed', () => {
+    const beside = push([{ event: 'purchase', a: { items: [] }, b: { items: [{ id: 1 }] } }]);
+    const r = evaluatePushRule(types({ '**.items[*].id': 'number' }), everywhere([beside]));
+    expect(r.pass).toBe(false);
+    expect(r.message).toContain('found absent in 1 push (0 of 1 item, 1 empty array)');
+    expect(evaluatePushRule(types({ '**.items[*].id': ['number', 'absent'] }), everywhere([beside])).pass).toBe(true);
+  });
+
+  test.each([
+    ['types', (list: string[]) => types({ [itemId]: list })],
+    ['classes', (list: string[]) => classes({ [itemId]: list })],
+  ])('%s counts are the same whatever the order of the failing pushes', (_name, make) => {
+    const list = _name === 'types' ? ['string'] : ['numeric'];
+    const a = evaluatePushRule(make(list), everywhere([three, empty])).message;
+    const b = evaluatePushRule(make(list), everywhere([empty, three])).message;
+    expect(a).toBe(b);
+    expect(a).toContain('found absent in 2 pushes (1 of 3 items, 1 push with no items)');
+  });
+
+  test('review f1d1f64: an outer item without its own parts array is not hidden by a nested match', () => {
+    const p = push([{ event: 'purchase', items: [{ items: [{ parts: [{ id: 1 }] }] }] }]);
+    expect(evaluatePushRule(types({ '**.items[*].parts[*].id': 'number' }), everywhere([p])).pass).toBe(false);
+  });
+
+  test('review f1d1f64: an outer item without its own parts array fails classes', () => {
+    const stringId = push([{ event: 'purchase', items: [{ items: [{ parts: [{ id: '1' }] }] }] }]);
+    expect(evaluatePushRule(classes({ '**.items[*].parts[*].id': ['numeric'] }), everywhere([stringId])).pass).toBe(false);
+  });
+
+  test('review f1d1f64: an empty root array argument reads absent beside a populated one', () => {
+    const p = push(['event', 'purchase', [{ id: 1 }], []]);
+    expect(evaluatePushRule(types({ '*[*].id': 'number' }), everywhere([p])).pass).toBe(false);
+  });
+
+  test('a path without [*] reads as before', () => {
+    const r = evaluatePushRule(types({ 'ecommerce.value': ['number', 'absent'] }), everywhere([push([{ event: 'purchase', ecommerce: { currency: 'USD' } }])]));
+    expect(r.pass).toBe(true);
+  });
+});
+
 describe('a path copied from the shapes matches', () => {
   const deep = (depth: number): unknown => (depth === 0 ? { leaf: 1 } : { down: deep(depth - 1) });
   const step = [
