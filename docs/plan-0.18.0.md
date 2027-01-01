@@ -117,10 +117,10 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 
 **Behaviour.**
 
-- With `--json`, a run that fails after the recorder starts prints one object on stdout: `{ error: { reason, step?, wait? }, record? }`. Exit codes and stderr do not change. A finished run that fails an expectation keeps its existing summary, exit 1, and prints no error object.
+- With `--json`, a run that fails from the recorder launch attempt after preflight prints one object on stdout: `{ error: { reason, step?, wait? }, record? }`. Exit codes and stderr do not change. A finished run that fails an expectation keeps its existing summary, exit 1, and prints no error object.
 - `reason` is fixed: `hitWaitTimeout`, `stepFailed`, `readOnlyBlocked` (a blocked top-frame navigation failed the step, O180), `gtmOverride`, `serverContainer`, `browserMissing`, `identityOut` (the identity file could not be written after the run) or `runFailed`, the fallback for an error no other reason names. No error message is copied, since it can hold a URL or a value.
 - `step` is the step label. `wait` holds the hit wait's `vendor`, `event` and `host` lists as written, and its limit in ms. `record` is the kept record's path, given only when that file exists at that path after the run's last write.
-- **One exit point.** Every return of `run` after the recorder starts goes through one function that prints either the summary or the error object. The results append, the record label and rename, the canary scrub, the identity write and the baseline read all fail into it.
+- **One exit point.** Every return of `run` from the recorder launch attempt after preflight goes through one function that prints either the summary or the error object. The results append, the record label and rename, the canary scrub, the identity write and the baseline read all fail into it.
 - `browserMissing` only when Chromium's launch, which starts after preflight, reports a missing executable. Any other failure in the run that has no reason of its own reads `runFailed`. A step's failure keeps its own reason.
 - A late identity-file failure with `--json` prints the `identityOut` object with its record, the stderr line as on main, and exits 2 (Decision 12). Text output does not change.
 - A usage error before the run stays on stderr only.
@@ -201,20 +201,21 @@ From `docs/goals.md`. O180, A160 and J160 were checked against the goals and non
 
 ```mermaid
 flowchart LR
-  P180[P180 plan PR] --> O180
-  P171[0.17.1 published] -.->|merges wait| O180
-  P171 -.->|merges wait| A160
-  P171 -.->|merges wait| J160
-  P180 --> A160
-  O180 -->|merged, then code approved| J160
-  O180 --> R180C1
-  A160 -.->|if it clears review| R180C1
-  J160 -.->|if it clears review| R180C1
-  R180C1 -->|R180C1-5 passes| FT180
-  FT180 --> R180F
+  P180[P180 plan PR merged] --> O180[O180 read-only fix]
+  P180 --> A160[A160 every item]
+  P171[0.17.1 published] ==>|mandatory: before any 0.18.0 merge| O180
+  P171 ==>|mandatory| A160
+  P171 ==>|mandatory| J160
+  P171 ==>|mandatory| R180C1
+  O180 -->|merged, code approved| J160[J160 JSON result]
+  O180 -->|merged| R180C1[R180C1 rc.1 prep]
+  A160 -.->|merged, if it ships| R180C1
+  J160 -.->|merged, if it ships| R180C1
+  R180C1 -->|R180C1-5 passes| FT180[FT180 field test]
+  FT180 --> R180F[R180F final prep]
 ```
 
-The chart shows the same gates as the table. Where the two differ, the table governs. Solid edges are gates; dashed edges apply only when the optional build ships in 0.18.0.
+The chart shows the same gates as the table. Where the two differ, the table governs. Thick edges from 0.17.1 are mandatory: Decision 14 holds every 0.18.0 merge and release prep until 0.17.1 is published. Solid edges are gates. Dashed edges apply only when the optional build ships in 0.18.0, and they wait for its merge, not its review.
 
 ## Rules for every PR
 
