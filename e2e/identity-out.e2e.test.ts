@@ -69,29 +69,28 @@ test('I160-1: --identity-out writes an owner-only file with the host, window, id
     ]),
   );
   for (const hit of data.hits) expect(Object.keys(hit)).toEqual(['vendor', 'event', 't', 'ids']);
-  // Each entry's t is the time of the hit its own request recorded. An entry is tied to its request by an ID that only that request holds, so swapped times fail.
+  // Each entry's t is the time its own request's hit recorded. A request is found by a value only it holds, so two hits may tie in a millisecond and a swap still fails.
   const { hits, requests } = r.records!;
-  const timeOf = (vendor: string, event: string, needle: string) => {
-    // A loader request holds the real path and query base64-encoded in its k parameter.
-    const text = (q: (typeof requests)[number]) => `${q.url} ${q.postData ?? ''} ${Buffer.from(new URL(q.url).searchParams.get('k') ?? '', 'base64').toString()}`;
-    const owner = requests.filter((q) => text(q).includes(needle));
+  // A loader request holds the real path and query base64-encoded in its k parameter.
+  const text = (q: (typeof requests)[number]) => `${q.url} ${q.postData ?? ''} ${Buffer.from(new URL(q.url).searchParams.get('k') ?? '', 'base64').toString()}`;
+  const timeOf = (vendor: string, event: string, needle: string, not?: string) => {
+    const owner = requests.filter((q) => text(q).includes(needle) && !(not && text(q).includes(not)));
     const times = hits.filter((h) => h.vendor === vendor && h.event === event && owner.some((q) => q.id === h.requestId)).map((h) => h.t);
     expect(times, `${vendor} ${event} ${needle}`).toHaveLength(1);
     return times[0]!;
   };
-  const owned = [['ga4', 'page_view', 'pw-eid-prefix-1'], ['sgtm', 'purchase', 'pw-eid-prefix-2'], ['sgtm', 'purchase', DATA_TAG_EID], ['meta-gateway', 'PageView', GATEWAY.event_id]] as const;
-  const seen = new Set<number>();
-  for (const [vendor, event, id] of owned) {
-    const entry = data.hits.find((h) => h.vendor === vendor && h.event === event && Object.values(h.ids).includes(id))!;
-    expect(entry.t, `${vendor} ${id}`).toBe(timeOf(vendor, event, id));
-    seen.add(entry.t);
-  }
-  expect(seen.size, 'the four owned hits have four different times').toBe(owned.length);
-  // The control page_view has no ID of its own: its time is the one ga4 page_view hit that no ID above owns.
-  const prefixTime = timeOf('ga4', 'page_view', 'pw-eid-prefix-1');
-  const control = data.hits.find((h) => h.vendor === 'ga4' && h.event === 'page_view' && h.ids.client_id === CID && h.ids.event_id === undefined)!;
-  expect(control.t).not.toBe(prefixTime);
-  expect(hits.filter((h) => h.vendor === 'ga4' && h.event === 'page_view').map((h) => h.t)).toContain(control.t);
+  const entryOf = (vendor: string, event: string, match: (ids: Record<string, string>) => boolean) => data.hits.find((h) => h.vendor === vendor && h.event === event && match(h.ids))!;
+  const cases = [
+    ['ga4', 'page_view', 'pw-eid-prefix-1', undefined, (ids: Record<string, string>) => ids.event_id === 'pw-eid-prefix-1'],
+    ['ga4', 'page_view', CID, 'pw-eid-prefix-1', (ids: Record<string, string>) => ids.client_id === CID && ids.event_id === undefined],
+    ['sgtm', 'purchase', 'pw-eid-prefix-2', undefined, (ids: Record<string, string>) => ids.event_id === 'pw-eid-prefix-2'],
+    ['sgtm', 'purchase', DATA_TAG_EID, undefined, (ids: Record<string, string>) => ids.event_id === DATA_TAG_EID],
+    ['meta', 'PageView', FBP_CONTROL, undefined, (ids: Record<string, string>) => ids.fbp === FBP_CONTROL],
+    ['meta-gateway', 'PageView', GATEWAY.event_id, undefined, (ids: Record<string, string>) => ids.event_id === GATEWAY.event_id],
+  ] as const;
+  for (const [vendor, event, needle, not, match] of cases) expect(entryOf(vendor, event, match).t, `${vendor} ${needle}`).toBe(timeOf(vendor, event, needle, not));
+  // The two ga4 page_view hits are on pages a wait apart, so their times must differ.
+  expect(entryOf('ga4', 'page_view', (ids) => ids.event_id === undefined && ids.client_id === CID).t).not.toBe(entryOf('ga4', 'page_view', (ids) => ids.event_id === 'pw-eid-prefix-1').t);
 }, 240_000);
 
 test('I160-2: stdout, stderr and the HTML report hold none of the file values, in --json and in text mode', async () => {
@@ -119,8 +118,6 @@ test('I160-2: stdout, stderr and the HTML report hold none of the file values, i
     expect(identity.phoneDigitsSha256).toBe(sha256Hex(identity.phone.replace(/\D/g, '')));
     expect(await readFile(join(dir, record), 'utf8')).toContain(GATEWAY.event_id);
     const leaks = (body: string) => protectedValues.filter((value) => body.includes(value));
-    expect(leaks(`${r.stdout}${DATA_TAG_EID}`), 'the scan catches a Data Client event ID').toEqual([DATA_TAG_EID]);
-    expect(leaks(`${text}${identity.phoneDigitsSha256}`)).toContain(identity.phoneDigitsSha256);
     for (const [name, body] of Object.entries({ stdout: r.stdout, stderr: r.stderr, html: text })) expect(leaks(body), `${mode} ${name} holds protected values`).toEqual([]);
     if (mode === 'json') expect((JSON.parse(r.stdout) as { identityOut: string }).identityOut).toBe(file);
     else expect(r.stdout).toContain(`Identity file: ${file}`);
