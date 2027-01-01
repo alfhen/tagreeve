@@ -829,3 +829,11 @@ describe('the idle server container note in the model', () => {
     expect(buildReportModel(records({ results: [r] })).expectations[0]!.note).toBe(NOTE_TEXT.noTagReports);
   });
 });
+
+test('read-only report paths are masked and do not copy result messages', () => {
+  const request: Request = { type: 'request', id: newId('request'), runId, stepId: null, t: 1, method: 'POST', url: 'https://shop.example/read-only/receive/1234567890123456?secret=pwfake', resourceType: 'fetch', frameUrl: null, initiator: null, headers: {}, postData: null, outcome: 'failed' };
+  const view = buildReportModel(records({ requests: [request], results: [result('builtin: readOnlyBlocked', false, { evidence: [request.id], message: 'pwfake-private-message', severity: 'warn' })] })).expectations[0]!;
+  expect(view.message).toBe('Blocked paths: /read-only/receive/(hidden)');
+  expect(JSON.stringify(view)).not.toContain('pwfake');
+  expect(JSON.stringify(view)).not.toContain('1234567890123456');
+});

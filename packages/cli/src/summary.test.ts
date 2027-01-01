@@ -1080,5 +1080,7 @@ test('read-only summary counts blocked and in-page answered writes', () => {
   expect(summary.readOnly).toEqual({ blocked: 2, answeredInPage: 1 });
   expect(formatSummary(summary)).toContain('Read-only: 2 writes blocked, 1 answered in the page.');
   expect(buildSummary({ ...records, flags: [], requests: [] }, [], 'p').readOnly).toEqual({ blocked: 0, answeredInPage: 0 });
+  const malformed = { kind: 'readOnlyBlocked', detail: 'unrecognised format' } as RunRecords['flags'][number];
+  expect(buildSummary({ ...records, flags: [...records.flags, malformed] }, [], 'p').readOnly?.blocked).toBe(3);
   expect(buildSummary({ ...records, run: { id: 'run_1' } } as unknown as RunRecords, [], 'p')).not.toHaveProperty('readOnly');
 });
