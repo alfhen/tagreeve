@@ -407,7 +407,9 @@ describe('what a block keeps, and where a write may go next', () => {
     expect(received()).toEqual([]);
     const cells = (JSON.parse(manifest) as { cells: { status: string; failed: { checks: string[] } }[] }).cells;
     expect(cells[0]).toMatchObject({ status: 'warn', failed: { checks: ['readOnlyBlocked'] } });
-    expect(html).toContain('/read-only/receive/(hidden)');
+    expect(html).toContain('<span class="status">WARN</span><code>builtin: readOnlyBlocked</code>');
+    expect(html).toContain('<tr><td>readOnlyBlocked</td><td>1</td><td>localhost</td></tr>');
+    expect(html).not.toContain('/read-only/receive/');
     for (const text of [suite.stdout, manifest, html]) {
       expect(text).not.toContain('fake.person');
       expect(text).not.toContain('fixture-private-header');
