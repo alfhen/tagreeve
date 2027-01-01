@@ -41,7 +41,7 @@ test('the same 404 scripts on the site\'s own host give no result', async () => 
 
 test('scripts that all answer pass with their count', async () => {
   const r = await run('tag-script-failed', vars('200,200'));
-  expect(result(r.stdout)).toMatchObject({ pass: true, message: 'All 2 tag script loads from vendor and server hosts answered.' });
+  expect(result(r.stdout)).toMatchObject({ pass: true, message: `All 2 tag script loads answered: ${HOST} x2.` });
 }, 120_000);
 
 test('with tagScriptFailed: fail the run exits 1', async () => {
@@ -63,4 +63,31 @@ test('the message holds no query value, no value-like file name part, folder or 
   const suffixed = await run('tag-script-failed', vars('404', [`file=lib.${hex}`]));
   expect(new URL(suffixed.records!.requests.find((q) => new URL(q.url).hostname === HOST)!.url).pathname).toContain(hex);
   expect(result(suffixed.stdout)!.message).toBe(`1 tag script load answered an error: ${HOST}/pwtag/404/(other) 404 x1.`);
+}, 120_000);
+
+const blocked = (status: number) => `1 tag script load failed to load: ${HOST}/pwtag/${status}/lib.js blocked by the browser, status unknown x1.`;
+
+test.each([
+  ['404', 'html'],
+  ['500', 'html'],
+  ['404', 'json'],
+  ['404', 'plain+nosniff'],
+])('a %s answer with type %s ends blocked by the browser and still warns, exit 0', async (status, type) => {
+  const r = await run('tag-script-failed', vars(status, [`type=${type}`]));
+  expect(r.code).toBe(0);
+  const recorded = r.records!.requests.find((q) => new URL(q.url).hostname === HOST)!;
+  expect(recorded.failure).toBe('net::ERR_BLOCKED_BY_ORB');
+  expect(r.records!.responses.some((p) => p.requestId === recorded.id)).toBe(false);
+  expect(result(r.stdout)).toMatchObject({ pass: false, severity: 'warn', message: blocked(Number(status)) });
+}, 120_000);
+
+test('a blocked HTML error page exits 1 at tagScriptFailed: fail', async () => {
+  const r = await run('tag-script-failed-fail', vars('404', ['type=html']));
+  expect(r.code).toBe(1);
+  expect(result(r.stdout)).toMatchObject({ pass: false, severity: 'fail', message: blocked(404) });
+}, 120_000);
+
+test('a text/javascript error answer keeps its status', async () => {
+  const r = await run('tag-script-failed', vars('404,500'));
+  expect(result(r.stdout)!.message).toBe(`2 tag script loads answered an error: ${HOST}/pwtag/404/lib.js 404 x1, ${HOST}/pwtag/500/lib.js 500 x1.`);
 }, 120_000);

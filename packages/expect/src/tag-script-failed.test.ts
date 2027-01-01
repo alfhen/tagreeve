@@ -37,7 +37,7 @@ describe('what is counted', () => {
 
   test('a pass says how many loads answered', () => {
     const r = judge([req(`https://${SGTM}/a.js`), req('https://connect.facebook.net/en_US/fbevents.js')], [200, 304])!;
-    expect(r).toEqual({ pass: true, evidence: [], message: 'All 2 tag script loads from vendor and server hosts answered.' });
+    expect(r).toEqual({ pass: true, evidence: [], message: 'All 2 tag script loads answered: sgtm.shop.example x1, connect.facebook.net x1.' });
   });
 
   test.each([
@@ -55,7 +55,7 @@ describe('what is counted', () => {
   test('an excluded error does not turn a clean run into a warning', () => {
     const own = req('https://www.shop.example/assets/app.js');
     const ok = req(`https://${SGTM}/a.js`);
-    expect(judge([own, ok], [404, 200])).toMatchObject({ pass: true, message: 'All 1 tag script load from vendor and server hosts answered.' });
+    expect(judge([own, ok], [404, 200])).toMatchObject({ pass: true, message: `All 1 tag script load answered: ${SGTM} x1.` });
   });
 });
 
@@ -111,5 +111,41 @@ describe('as a built-in check', () => {
     const own = req('https://www.shop.example/a.js');
     const results = evaluate([own, res(own, 404)], parseScenario(scenarioText()));
     expect(results.some((x) => x.expectation === NAME)).toBe(false);
+  });
+});
+
+describe('loads the browser blocked', () => {
+  const blocked = (url: string, over: Partial<Request> = {}) => req(url, { failure: 'net::ERR_BLOCKED_BY_ORB', ...over });
+
+  test('a blocked load with no response counts as loaded and failed, labelled with its count', () => {
+    const a = blocked(`https://${SGTM}/gtm.js?id=GTM-PWTEST1`);
+    const b = blocked(`https://${SGTM}/gtm.js?id=GTM-PWTEST1`);
+    const ok = req(`https://${SGTM}/a.js`);
+    const r = judge([a, b, ok], [0, 0, 200])!;
+    expect(r.pass).toBe(false);
+    expect(r.message).toBe(`2 tag script loads failed to load: ${SGTM}/gtm.js blocked by the browser, status unknown x2.`);
+    expect(r.evidence).toEqual([a.id, b.id]);
+  });
+
+  test('a stubbed load with its synthetic 200 is not counted, in the total or the host list', () => {
+    const stubbed = req(`https://${SGTM}/a.js`, { outcome: 'stubbed' });
+    const real = req('https://connect.facebook.net/en_US/fbevents.js');
+    expect(judge([stubbed, real], [200, 200])).toEqual({ pass: true, evidence: [], message: 'All 1 tag script load answered: connect.facebook.net x1.' });
+  });
+
+  test.each([
+    ['another network code', req(`https://${SGTM}/a.js`, { failure: 'net::ERR_CONNECTION_REFUSED' })],
+    ['a blocked load of another resource type', blocked(`https://${SGTM}/a.js`, { resourceType: 'other' })],
+  ])('%s is left out', (_name, r) => {
+    expect(judge([r], [0])).toBeUndefined();
+  });
+
+  test('the pass message names up to five hosts by count, then how many more', () => {
+    const hosts = ['www.googletagmanager.com', 'connect.facebook.net', 's.pinimg.com', 'snap.licdn.com', 'bat.bing.com', 'www.redditstatic.com'];
+    const requests = [...Array(8).fill(hosts[0]!), ...hosts.slice(1)].map((h: string) => req(`https://${h}/a.js`));
+    const r = judge(requests, requests.map(() => 200), [])!;
+    expect(r.message.startsWith('All 13 tag script loads answered: www.googletagmanager.com x8, ')).toBe(true);
+    expect(r.message).toMatch(/, and 1 more host.$/);
+    expect(r.message.split(', ').length).toBe(6);
   });
 });
