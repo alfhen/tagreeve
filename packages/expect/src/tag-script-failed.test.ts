@@ -123,8 +123,14 @@ describe('loads the browser blocked', () => {
     const ok = req(`https://${SGTM}/a.js`);
     const r = judge([a, b, ok], [0, 0, 200])!;
     expect(r.pass).toBe(false);
-    expect(r.message).toBe(`2 tag script loads answered an error: ${SGTM}/gtm.js blocked by the browser, status unknown x2.`);
+    expect(r.message).toBe(`2 tag script loads failed to load: ${SGTM}/gtm.js blocked by the browser, status unknown x2.`);
     expect(r.evidence).toEqual([a.id, b.id]);
+  });
+
+  test('a stubbed load with its synthetic 200 is not counted, in the total or the host list', () => {
+    const stubbed = req(`https://${SGTM}/a.js`, { outcome: 'stubbed' });
+    const real = req('https://connect.facebook.net/en_US/fbevents.js');
+    expect(judge([stubbed, real], [200, 200])).toEqual({ pass: true, evidence: [], message: 'All 1 tag script load answered: connect.facebook.net x1.' });
   });
 
   test.each([

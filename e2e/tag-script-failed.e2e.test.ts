@@ -65,7 +65,7 @@ test('the message holds no query value, no value-like file name part, folder or 
   expect(result(suffixed.stdout)!.message).toBe(`1 tag script load answered an error: ${HOST}/pwtag/404/(other) 404 x1.`);
 }, 120_000);
 
-const blocked = (status: number) => `1 tag script load answered an error: ${HOST}/pwtag/${status}/lib.js blocked by the browser, status unknown x1.`;
+const blocked = (status: number) => `1 tag script load failed to load: ${HOST}/pwtag/${status}/lib.js blocked by the browser, status unknown x1.`;
 
 test.each([
   ['404', 'html'],
