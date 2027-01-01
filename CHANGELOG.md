@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.17.1
+
+`npm i -g tagreeve` installs this release. 0.17.1 is a patch release after 0.17.0. It has no release candidate, and it adds no command, option, check or record field.
+
+### Fixed in 0.17.1
+
+- **Blocked tag scripts (#1947).** `tagScriptFailed` counts a script the browser blocked with no HTTP status. Chromium ends such a load with no response when the server answers with an HTML or JSON error page, or with plain text and `X-Content-Type-Options: nosniff`, and 0.17.0 passed it. For example, `gtm.js` with an unknown container ID answers 404 as `text/html`. The check now warns with `blocked by the browser, status unknown`, and fails the run where `tagScriptFailed` is set to fail.
+- **Pass message.** A passing run names the hosts it counted with their load counts, up to five and then `and N more hosts`. 0.17.0 said `All N tag script loads from vendor and server hosts answered.` Now it reads, for example, `All 9 tag script loads answered: www.googletagmanager.com x8, sgtm.shop.example x1.`
+
+### Upgrading from 0.17.0
+
+A run that loads a tag script the browser blocked now warns. Where `tagScriptFailed` is set to fail, that run now fails. A run whose scripts all load reads as before, apart from the new pass message. No key is added to or removed from `--json`. A tagging server on its own domain belongs in `serverHosts` in stub mode too, so its scripts are checked; see [tagScriptFailed](docs/cli.md#tagscriptfailed).
+
+### Known in 0.17.1
+
+- The read-only limit on Shopify stores from 0.17.0 stays until 0.18.0 (#1940, #1941).
+
 ## 0.17.0
 
 `npm i -g tagreeve` installs this release. 0.17.0 is a minor release after 0.16.0. Its code is the same as 0.17.0-rc.1, which the field test below found ready except for read-only mode on a real store. Two planned items are not in it, and the last part names them and the read-only limit.
