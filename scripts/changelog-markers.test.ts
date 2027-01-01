@@ -135,6 +135,25 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.17.0-rc.1', () => {
+    const candidate = sectionOf('0.17.0-rc.1');
+    const issuesIn = (section: string) => [...new Set(section.match(/#\d+/g) ?? [])].sort();
+
+    it('records the shipped and parked issues in their release sections, as required by R170C1-2', () => {
+      expect([...candidate.matchAll(/^### (.+)$/gm)].map((match) => match[1])).toEqual([
+        'New in 0.17.0-rc.1',
+        'Upgrading from 0.16.0',
+        'Known in 0.17.0-rc.1',
+      ]);
+      expect(issuesIn(sectionPart(candidate, 'New in 0.17.0-rc.1'))).toEqual([
+        '#1868', '#1869', '#1870', '#1902', '#1911', '#1912', '#1925', '#1926', '#1927', '#1928',
+      ]);
+      expect(issuesIn(sectionPart(candidate, 'Known in 0.17.0-rc.1'))).toEqual([
+        '#1870', '#1898', '#1899', '#1914',
+      ]);
+    });
+  });
+
   describe('0.16.0', () => {
     const release = sectionOf('0.16.0');
     const partOf = (heading: string) => sectionPart(release, heading);
