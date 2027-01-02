@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.18.0-rc.1
+
+`npm i -g tagreeve@next` installs this release candidate, and `npm i -g tagreeve` still installs 0.17.1. 0.18.0-rc.1 is the first candidate for 0.18.0, a minor release after 0.17.1. It has two changes from docs/plan-0.18.0.md, and one planned item is not in it. It adds one built-in check, and its `--json` gets one new key, in read-only runs only.
+
+### Changed in 0.18.0-rc.1
+
+- **Read-only runs finish (#1940, #1941).** In a read-only run, a write that a page sends in the background, such as a fetch, XHR, beacon or subresource request from any frame, is aborted, counted and no longer fails its step. A blocked top-frame navigation, such as a form post, still fails its step with the same message as before. A block while the browser closes is counted and no longer fails the run.
+- **Shopify telemetry on the store's own origin.** In read-only mode, which is `--read-only` or a store's `readOnly: true` (also in `suite`), a write to `/.well-known/shopify/monorail/unstable/produce_batch` on the `--site` origin gets a local 204 and is recorded as stubbed, so it is not counted as a block. Outside read-only mode it is sent as before. The path is not in the platform host list.
+- **`readOnlyBlocked` check.** On a read-only run it warns when a write was blocked and not sent, naming the masked host and path of up to 10 groups, such as `3 writes were blocked and not sent: 127.0.0.1/api/graphql.json POST x2`. It passes with `No write was blocked.` Set `options.builtins.readOnlyBlocked: fail` to fail the run, exit 1, after every step has run.
+- **Read-only counts.** The summary of a read-only run that finishes says `Read-only: 3 writes blocked, 2 answered in the page.` Its `--json` has `readOnly: { blocked, answeredInPage }`. A run that ends at a blocked top-frame navigation stops before it prints a summary, so it has neither. The counts are numbers only. `answeredInPage` counts the writes the unload hook answered in the page without sending them.
+- **Every item of a `[*]` path (#1898).** A `types` or `classes` rule on a `[*]` path must hold for every item of each array the path walks, in each selected push. An item without the path reads `absent`, and an empty array reads `absent` for the push. The `has` rule and the push shapes are unchanged.
+
+### Upgrading from 0.17.1
+
+- A `types` or `classes` rule with `[*]` can newly fail on upgrade, because each item must hold the path. To allow gaps, list `absent`, as in `classes: { "ecommerce.items[*].item_id": [numeric, absent] }`. A run that finds one item without `item_id` among three reads `found absent in 1 push (1 of 3 items)`.
+- A read-only run that stopped on a blocked background write now finishes, and its `readOnlyBlocked` check reports the block. A scenario that needs such a block to fail the run sets `readOnlyBlocked: fail`.
+- A 0.17.0 and 0.17.1 record, baseline, suite manifest and config read as before. On arm64 (Apple silicon), run `tagreeve server-container build` after the upgrade, because the server image is tagged with the version.
+
+### Not shipped in 0.18.0-rc.1
+
+- **J160, one JSON result for a failed run (#1899).** It did not clear its review within the two-round limit, so it is not in this candidate, and its issue stays open.
+
 ## 0.17.1
 
 `npm i -g tagreeve` installs this release. 0.17.1 is a patch release after 0.17.0. It has no release candidate, and it adds no command, option, check or record field.

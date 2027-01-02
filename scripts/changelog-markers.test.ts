@@ -135,6 +135,35 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.18.0-rc.1', () => {
+    const release = sectionOf('0.18.0-rc.1');
+    const issuesIn = (section: string) => [...new Set(section.match(/#\d+/g) ?? [])].sort();
+
+    it('has the 0.18.0-rc.1 section above 0.17.1, with the install line', () => {
+      expect(release).not.toBe('');
+      expect(text.indexOf('## 0.18.0-rc.1\n')).toBeLessThan(text.indexOf('## 0.17.1\n'));
+      const opening = release.slice(0, release.indexOf('\n### '));
+      expect(opening).toContain('`npm i -g tagreeve@next` installs this release candidate,');
+    });
+
+    it('has the three parts, in order', () => {
+      const headings = [...release.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual(['Changed in 0.18.0-rc.1', 'Upgrading from 0.17.1', 'Not shipped in 0.18.0-rc.1']);
+    });
+
+    it('names the read-only fix and the [*] rule change, and no other issue', () => {
+      const changed = sectionPart(release, 'Changed in 0.18.0-rc.1');
+      expect(issuesIn(changed)).toEqual(['#1898', '#1940', '#1941']);
+      expect(changed).toContain('readOnlyBlocked');
+    });
+
+    it('names J160 as not shipped, with its issue open and no other issue', () => {
+      const notShipped = sectionPart(release, 'Not shipped in 0.18.0-rc.1');
+      expect(issuesIn(notShipped)).toEqual(['#1899']);
+      expect(notShipped).toContain('stays open');
+    });
+  });
+
   describe('0.17.1', () => {
     const release = sectionOf('0.17.1');
 
