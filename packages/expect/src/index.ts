@@ -21,3 +21,4 @@ export * from './server-container-rejected.ts';
 export * from './identifier-route.ts';
 export * from './value-class.ts';
 export * from './push-mutation.ts';
+export { parseReadOnlyBlockedFlag } from './read-only-blocked.ts';

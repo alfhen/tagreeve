@@ -15,7 +15,6 @@ import {
   ServerContainerFailure,
   stderrPrint,
   stdinResolver,
-  ReadOnlyFailure,
   StepError,
 } from './steps.ts';
 
@@ -629,7 +628,7 @@ describe('a server container that did not run', () => {
   });
 });
 
-// O160: a block during close fails the run, not the last step that passed, and the error is scrubbed like a step's.
+// A block during close is counted in the written run and does not fail it.
 describe('a read-only block while the browser closes', () => {
   const written = { path: 'run.jsonl', records: { run: {} } };
   const auth = 'pwfake-auth-0002';
@@ -653,18 +652,12 @@ describe('a read-only block while the browser closes', () => {
   const play = (recorder: unknown, extra: object = {}) =>
     recordScenario({ networkMode: 'stub', outDir: 'unused', site: 'http://localhost', parsed: parseScenario('start: /\nsteps:\n  - checkpoint: done\n'), launch: (() => Promise.resolve(recorder)) as never, ...extra });
 
-  test('a block seen after close is a ReadOnlyFailure that carries the written run and names no step', async () => {
-    const error = await play(fake('read-only mode blocked POST forms.example.test/send')).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ReadOnlyFailure);
-    expect(error).not.toBeInstanceOf(StepError);
-    expect((error as ReadOnlyFailure).message).toBe('read-only mode blocked POST forms.example.test/send');
-    expect((error as ReadOnlyFailure).run).toBe(written);
+  test('a block seen after close returns the written run', async () => {
+    await expect(play(fake('read-only mode blocked POST forms.example.test/send'))).resolves.toBe(written);
   });
 
-  test('with a GTM override its message does not repeat the gtmAuth', async () => {
-    const error = await play(fake(`read-only mode blocked POST forms.example.test/${auth}`), { gtmOverride: { container: 'GTM-PWTEST1', gtmAuth: auth, gtmPreview: 'env-99' } }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ReadOnlyFailure);
-    expect((error as ReadOnlyFailure).message).not.toContain(auth);
+  test('a block during close with a GTM override still returns the written run', async () => {
+    await expect(play(fake(`read-only mode blocked POST forms.example.test/${auth}`), { gtmOverride: { container: 'GTM-PWTEST1', gtmAuth: auth, gtmPreview: 'env-99' } })).resolves.toBe(written);
   });
 
   test('a run with no block returns the result', async () => {
@@ -982,4 +975,35 @@ describe('wait: { hit }', () => {
     expect(error.message).toBe('step "wait-1": page did not reach /never* within 200ms');
     expect(error.hitWaitTimeout).toBe(false);
   });
+});
+
+test('a step failure keeps its own reason and adds the first background block', async () => {
+  const recorder = {
+    site: 'http://localhost', setIdentity: () => undefined,
+    beginStep: () => ({}), endStep: () => undefined,
+    takeReadOnlyFailure: () => undefined,
+    takeReadOnlyBlock: () => 'read-only mode blocked POST forms.example.test/send',
+    context: { pages: () => [{ goto: () => Promise.reject(new Error('own failure')) }] },
+  };
+  const error = await playScenario(recorder as never, parseScenario('start: /\n')).catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(StepError);
+  expect((error as Error).message).toContain('own failure (read-only mode blocked POST forms.example.test/send in this step)');
+});
+
+test('a hit wait timeout keeps exit classification and notes a blocked background write', async () => {
+  let step = 0;
+  const recorder = {
+    site: 'http://localhost', setIdentity: () => undefined,
+    beginStep: () => ({ startedAt: ++step * 1000 }), endStep: () => undefined,
+    takeReadOnlyFailure: () => undefined,
+    takeReadOnlyBlock: () => step === 2 ? 'read-only mode blocked POST forms.example.test/send' : undefined,
+    checkpoint: () => Promise.resolve(), browserHitsSince: () => [],
+    wait: () => new Promise<void>((resolve) => setTimeout(resolve, 20)),
+    context: { pages: () => [{ goto: () => Promise.resolve() }] },
+  };
+  const scenario = parseScenario('start: /\nsteps:\n  - wait: { hit: { vendor: ga4, event: purchase }, timeout: 100ms }\n');
+  const error = await playScenario(recorder as never, scenario).catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(StepError);
+  expect((error as StepError).hitWaitTimeout).toBe(true);
+  expect((error as Error).message).toContain('no hit ga4 purchase within 100ms (read-only mode blocked POST forms.example.test/send in this step)');
 });

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Shopify telemetry</title></head><body>
+<button id="beacon">Send beacon</button><button id="fetch">Send fetch</button><button id="other">Send to other origin</button><button id="different">Send another path</button>
+<script>
+const path = '/.well-known/shopify/monorail/unstable/produce_batch';
+document.querySelector('#beacon').onclick = () => navigator.sendBeacon(path, '{}');
+document.querySelector('#fetch').onclick = () => fetch(path, { method: 'POST', body: '{}' }).then(r => (window.dataLayer = window.dataLayer || []).push({ event: 'telemetry_status', status: r.status }));
+document.querySelector('#other').onclick = () => fetch('__THIRD__' + path, { method: 'POST', mode: 'no-cors', body: '{}' }).catch(() => {});
+document.querySelector('#different').onclick = () => fetch('/read-only/receive-other', { method: 'POST', body: '{}' }).catch(() => {});
+</script></body></html>

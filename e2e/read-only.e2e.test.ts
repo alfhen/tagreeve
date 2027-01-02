@@ -11,9 +11,9 @@ import { outDir, root, runCli, site } from './cli-helpers.ts';
 const RECEIVE = '/read-only/receive';
 const write = (host: 'shop' | 'third', path: string) => `${host} POST ${path}`;
 
-async function scenarioFile(name: string, start: string, steps: string, options = ''): Promise<string> {
+async function scenarioFile(name: string, start: string, steps: string, options = '', allow = 'true'): Promise<string> {
   const file = join(outDir, `${name}.yml`);
-  await writeFile(file, `start: ${start}\nsteps:\n${steps}\noptions:\n  seed: 1\n  allowUnknownDestination: true\n${options}`);
+  await writeFile(file, `start: ${start}\nsteps:\n${steps}\noptions:\n  seed: 1\n  allowUnknownDestination: ${allow}\n${options}`);
   return file;
 }
 
@@ -89,8 +89,8 @@ describe('a write to a host, with and without --read-only', () => {
   test('a path that readOnlyAllow does not list stays blocked beside one it does list', async () => {
     const file = await scenarioFile('ro-allow-other', '/read-only/form', '  - click: "#send-allowed"\n  - wait: 1s', '  readOnlyAllow:\n    - /read-only/other\n');
     const on = await run(file, ['--read-only']);
-    expect(on.code).toBe(2);
-    expect(on.stderr).toContain('read-only mode blocked POST localhost/read-only/allowed');
+    expect(on.code, on.stderr).toBe(0);
+    expect(blockedFlags(on.records!)[0]!.detail).toContain('POST localhost/read-only/allowed');
     expect(site.receivedWrites).toEqual([]);
   }, 120_000);
 
@@ -110,8 +110,8 @@ describe('a write to a host, with and without --read-only', () => {
 
     site.receivedWrites.length = 0;
     const on = await run(file, ['--read-only']);
-    expect(on.code).toBe(2);
-    expect(on.stderr).toContain('(readOnlyAllow lets through only a request whose initiator origin is the site origin)');
+    expect(on.code, on.stderr).toBe(0);
+    expect(blockedFlags(on.records!)[0]!.detail).toContain('(readOnlyAllow lets through only a request whose initiator origin is the site origin)');
     expect(site.receivedWrites).toEqual([]);
   }, 120_000);
 
@@ -189,9 +189,10 @@ describe('prevention, guard off then on', () => {
 
       site.receivedWrites.length = 0;
       const on = await run(file, ['--read-only']);
-      expect(on.code, on.stderr).toBe(2);
+      const navigation = c.page === '/read-only/hop-navigation';
+      expect(on.code, on.stderr).toBe(navigation ? 2 : 0);
       expect(site.receivedWrites).toEqual(c.reaches);
-      expect(blockedFlags(await recordOfFailure(on.stderr)).length).toBeGreaterThan(0);
+      expect(blockedFlags(navigation ? await recordOfFailure(on.stderr) : on.records!).length).toBeGreaterThan(0);
     }, 120_000);
   }
 
@@ -357,19 +358,62 @@ describe('the browser setting', () => {
 describe('what a block keeps, and where a write may go next', () => {
   test('a blocked write leaves no query value and no body in the record, the message, the flag or stdout, in either output mode', async () => {
     const file = await scenarioFile('ro-private', '/read-only/private', '  - click: "#send"\n  - wait: 1s');
+    const browser = await chromium.launch({ channel: 'chromium' });
+    try {
+      const page = await browser.newPage();
+      await page.goto(site.url + '/read-only/private');
+      const sent = page.waitForRequest((request) => request.url().includes('/read-only/receive/'));
+      await page.click('#send');
+      const request = await sent;
+      expect(request.url()).toContain('1234567890123456');
+      expect(request.url()).toContain('fake.person@example.test');
+      expect(request.postData()).toContain('fake.person@example.test');
+      expect(request.headers()['x-fixture-secret']).toBe('fixture-private-header');
+    } finally {
+      await browser.close();
+    }
+    site.receivedWrites.length = 0;
     for (const mode of [['--json'], []]) {
       const on = await runCli(['run', file, '--site', site.url, '--out', outDir, ...mode, '--read-only']);
-      expect(on.code).toBe(2);
-      expect(on.stderr).toContain(`read-only mode blocked POST localhost${RECEIVE}`);
+      expect(on.code, on.stderr).toBe(0);
+      expect(on.stdout).toContain(`POST localhost${RECEIVE}/(hidden)`);
       for (const text of [on.stderr, on.stdout]) {
         expect(text).not.toContain('fake.person');
         expect(text).not.toContain('email=');
+        expect(text).not.toContain('fixture-private-header');
+        expect(text).not.toContain('1234567890123456');
       }
-      const path = /^Record: (.+)$/m.exec(on.stderr)![1]!;
+      const path = mode.length ? JSON.parse(on.stdout).path : /^Record: (.+)$/m.exec(on.stdout)![1]!;
       const record = await readFile(path, 'utf8');
       expect(record).not.toContain('fake.person');
       expect(record).not.toContain('email=');
+      expect(record).not.toContain('fixture-private-header');
+      expect(record).not.toContain('1234567890123456');
+      expect(record).toContain('(hidden)');
       expect(received()).toEqual([]);
+    }
+    const scenarios = join(outDir, 'private-suite');
+    const output = join(outDir, 'private-suite-runs');
+    await mkdir(scenarios);
+    await writeFile(join(scenarios, 'private.yml'), await readFile(file, 'utf8'));
+    const suite = await runCli(['suite', scenarios, '--site', site.url, '--out', output, '--json', '--read-only']);
+    expect(suite.code, suite.stderr).toBe(0);
+    const [name] = await readdir(output);
+    const manifest = await readFile(join(output, name!, 'suite.json'), 'utf8');
+    const htmlPath = join(outDir, 'private-report.html');
+    const report = await runCli(['report', join(output, name!), '--html', htmlPath]);
+    expect(report.code, report.stderr).toBe(0);
+    const html = await readFile(htmlPath, 'utf8');
+    expect(received()).toEqual([]);
+    const cells = (JSON.parse(manifest) as { cells: { status: string; failed: { checks: string[] } }[] }).cells;
+    expect(cells[0]).toMatchObject({ status: 'warn', failed: { checks: ['readOnlyBlocked'] } });
+    expect(html).toContain('<span class="status">WARN</span><code>builtin: readOnlyBlocked</code>');
+    expect(html).toContain('<tr><td>readOnlyBlocked</td><td>1</td><td>localhost</td></tr>');
+    expect(html).not.toContain('/read-only/receive/');
+    for (const text of [suite.stdout, manifest, html]) {
+      expect(text).not.toContain('fake.person');
+      expect(text).not.toContain('fixture-private-header');
+      expect(text).not.toContain('1234567890123456');
     }
   }, 180_000);
 
@@ -377,13 +421,13 @@ describe('what a block keeps, and where a write may go next', () => {
   test('a redirect that keeps the write is blocked, and its message names the destination without its query', async () => {
     const file = await scenarioFile('ro-307', '/read-only/allowed-307', '  - click: "#send"\n  - wait: 1s', '  readOnlyAllow:\n    - /read-only/hop\n');
     const on = await run(file, ['--read-only']);
-    expect(on.code).toBe(2);
-    expect(on.stderr).toContain(`read-only mode blocked a redirect to POST 127.0.0.1${RECEIVE}`);
+    expect(on.code, on.stderr).toBe(0);
+    expect(blockedFlags(on.records!)[0]!.detail).toContain(`POST 127.0.0.1${RECEIVE}`);
     expect(received()).toEqual([]);
     // The hop's Location carries a fake email query: it must appear nowhere the run writes.
     expect(on.stderr + on.stdout).not.toContain('fake.person');
     expect(on.stderr + on.stdout).not.toContain('email=');
-    expect(await readFile(/^Record: (.+)$/m.exec(on.stderr)![1]!, 'utf8')).not.toContain('fake.person');
+    expect(await readFile(JSON.parse(on.stdout).path, 'utf8')).not.toContain('fake.person');
   }, 120_000);
 });
 
@@ -445,4 +489,76 @@ describe('suite', () => {
     expect(received()).toEqual([write('shop', RECEIVE), write('shop', RECEIVE)]);
     for (const name of ['a', 'b']) expect(blockedFlags(r.records[name]!)).toEqual([]);
   }, 180_000);
+  test('a read-only suite cell warns on a blocked background write and runs every step', async () => {
+    await writeFile(join(scenarios, 'form.yml'), 'start: /read-only/background\nsteps:\n  - click: "#later"\n  - wait: 1s\noptions:\n  seed: 1\n  allowUnknownDestination: true\n');
+    const r = await suite([{ name: 'a', readOnly: true }, { name: 'b' }], []);
+    expect(r.code, r.stderr).toBe(0);
+    const cells = (JSON.parse(r.stdout) as { cells: { status: string; failed: { checks: string[] } }[] }).cells;
+    expect(cells[0]).toMatchObject({ status: 'warn', failed: { checks: ['readOnlyBlocked'] } });
+    expect(cells[1]!.status).toBe('pass');
+    expect(r.records.a!.steps).toHaveLength(3);
+    expect(r.records.b!.steps).toHaveLength(3);
+    expect(received()).toEqual([write('third', `${RECEIVE}-graphql`)]);
+  }, 180_000);
+
+});
+
+
+describe('background writes in a read-only visit', () => {
+  test('a blocked load-time fetch warns and later steps run; fail severity fails after all steps', async () => {
+    const steps = '  - click: "#later"\n  - wait: 1s';
+    const file = await scenarioFile('o180-background', '/read-only/background', steps, '', '[127.0.0.1]');
+    const on = await run(file, ['--read-only']);
+    expect(on.code, on.stderr).toBe(0);
+    expect(on.records!.steps).toHaveLength(3);
+    expect(site.receivedWrites).toEqual([]);
+    expect(blockedFlags(on.records!)).toHaveLength(1);
+    const summary = JSON.parse(on.stdout);
+    expect(summary.results.find((r: { expectation: string }) => r.expectation === 'builtin: readOnlyBlocked')).toMatchObject({ pass: false, severity: 'warn', message: expect.stringContaining('127.0.0.1/read-only/receive-graphql POST x1') });
+    expect(summary.readOnly.blocked).toBe(1);
+    expect(summary.results.filter((r: { pass: boolean; severity: string }) => !r.pass && r.severity === 'warn')).toHaveLength(1);
+    const strict = await run(await scenarioFile('o180-strict', '/read-only/background', steps, '  builtins:\n    readOnlyBlocked: fail\n', '[127.0.0.1]'), ['--read-only']);
+    expect(strict.code, strict.stderr).toBe(1);
+    expect(strict.records!.steps).toHaveLength(3);
+    expect(site.receivedWrites).toEqual([]);
+  }, 120_000);
+
+  test('blocked load and locally answered pagehide write appear as separate counts', async () => {
+    const file = await scenarioFile('o180-unload', '/read-only/background', '  - visit: /read-only/form\n  - wait: 1s');
+    const on = await run(file, ['--read-only']);
+    expect(on.code, on.stderr).toBe(0);
+    expect(JSON.parse(on.stdout).readOnly).toEqual({ blocked: 1, answeredInPage: 1 });
+    const text = await runCli(['run', file, '--site', site.url, '--out', outDir, '--read-only']);
+    expect(text.stdout).toContain('Read-only: 1 write blocked, 1 answered in the page.');
+    expect(text.stdout).toContain('Result: pass with 1 warning');
+    expect(site.receivedWrites).toEqual([]);
+  }, 120_000);
+
+  test('site-origin Shopify telemetry is answered locally only in read-only mode', async () => {
+    const file = await scenarioFile('o180-shopify', '/read-only/shopify', '  - click: "#beacon"\n  - wait: 1s');
+    const off = await run(file);
+    expect(off.code, off.stderr).toBe(0);
+    const plain = JSON.parse(off.stdout) as { readOnly?: unknown; results: { expectation: string }[] };
+    expect(plain).not.toHaveProperty('readOnly');
+    expect(plain.results.some((r) => r.expectation === 'builtin: readOnlyBlocked')).toBe(false);
+    expect(site.receivedWrites).toEqual(['shop POST /.well-known/shopify/monorail/unstable/produce_batch']);
+    site.receivedWrites.length = 0;
+    const on = await run(file, ['--read-only']);
+    expect(on.code, on.stderr).toBe(0);
+    expect(site.receivedWrites).toEqual([]);
+    expect(blockedFlags(on.records!)).toEqual([]);
+    expect(on.records!.requests.find((r) => r.url.includes('/.well-known/shopify/monorail/unstable/produce_batch'))?.outcome).toBe('stubbed');
+    const fetchRun = await run(await scenarioFile('o180-fetch-telemetry', '/read-only/shopify', '  - click: "#fetch"\n  - wait: 1s'), ['--read-only']);
+    expect(fetchRun.code, fetchRun.stderr).toBe(0);
+    expect(fetchRun.records!.dataLayerEvents.find((e) => e.event === 'telemetry_status')?.args).toEqual([{ event: 'telemetry_status', status: 204 }]);
+    expect(site.receivedWrites).toEqual([]);
+    const controls = await run(await scenarioFile('o180-telemetry-controls', '/read-only/shopify', '  - click: "#other"\n  - click: "#different"\n  - wait: 1s'), ['--read-only']);
+    expect(controls.code, controls.stderr).toBe(0);
+    expect(blockedFlags(controls.records!)).toHaveLength(2);
+    expect(blockedFlags(controls.records!).map((flag) => flag.detail)).toEqual(expect.arrayContaining([
+      expect.stringContaining('POST 127.0.0.1/.well-known/shopify/monorail/unstable/produce_batch'),
+      expect.stringContaining('POST localhost/read-only/receive-other'),
+    ]));
+    expect(site.receivedWrites).toEqual([]);
+  }, 120_000);
 });

@@ -248,7 +248,7 @@ export interface ConsentModeExpectation {
   region?: string[];
 }
 
-export const BUILTIN_NAMES = ['unknownDestination', 'sandboxPageUrl', 'possibleRealData', 'deniedIdentifiers', 'earlyIdentifiers', 'consentModeSetup', 'consentModeOrder', 'consentStateMismatch', 'earlyIdentityPush', 'idHandover', 'doubleSend', 'clickIdHandover', 'serverContainerRejected', 'serverContainerSilent', 'serverContainerForward', 'tagScriptFailed', 'identifierRoute'] as const;
+export const BUILTIN_NAMES = ['unknownDestination', 'sandboxPageUrl', 'possibleRealData', 'deniedIdentifiers', 'earlyIdentifiers', 'consentModeSetup', 'consentModeOrder', 'consentStateMismatch', 'earlyIdentityPush', 'idHandover', 'doubleSend', 'clickIdHandover', 'serverContainerRejected', 'serverContainerSilent', 'serverContainerForward', 'tagScriptFailed', 'identifierRoute', 'readOnlyBlocked'] as const;
 export type BuiltinName = (typeof BUILTIN_NAMES)[number];
 export const SEVERITIES = ['fail', 'warn'] as const;
 

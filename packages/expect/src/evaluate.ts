@@ -42,6 +42,7 @@ import { doubleSend } from './double-send.ts';
 import { idHandover } from './id-handover.ts';
 import { clickIdHandover } from './click-id-handover.ts';
 import { tagScriptFailed } from './tag-script-failed.ts';
+import { readOnlyBlocked } from './read-only-blocked.ts';
 import { serverContainerForward, serverContainerRejected, serverContainerSilent, serverHostRequestCount, type ServerContainerForward, type ServerContainerRejected, type ServerContainerSilent } from './server-container-rejected.ts';
 import { hostMatches, isFirstPartyHost } from './hosts.ts';
 import { evaluatePushRule, fieldGlob } from './push-rules.ts';
@@ -1227,7 +1228,7 @@ function countByHost(flags: readonly Flag[], ctx: Context): string {
 }
 
 /** Built-in checks whose default is not `fail`. */
-const DEFAULT_SEVERITY: Partial<Record<BuiltinName, Severity>> = { earlyIdentifiers: 'warn', consentModeSetup: 'warn', consentModeOrder: 'warn', consentStateMismatch: 'warn', earlyIdentityPush: 'warn', idHandover: 'warn', doubleSend: 'warn', clickIdHandover: 'warn', serverContainerRejected: 'warn', serverContainerSilent: 'warn', serverContainerForward: 'warn', tagScriptFailed: 'warn' };
+const DEFAULT_SEVERITY: Partial<Record<BuiltinName, Severity>> = { earlyIdentifiers: 'warn', consentModeSetup: 'warn', consentModeOrder: 'warn', consentStateMismatch: 'warn', earlyIdentityPush: 'warn', idHandover: 'warn', doubleSend: 'warn', clickIdHandover: 'warn', serverContainerRejected: 'warn', serverContainerSilent: 'warn', serverContainerForward: 'warn', tagScriptFailed: 'warn', readOnlyBlocked: 'warn' };
 
 function builtInChecks(
   records: readonly Input[],
@@ -1249,6 +1250,10 @@ function builtInChecks(
       timeJudged,
     );
   const flags = records.filter((r) => r.type === 'flag');
+  if (records.some((r) => r.type === 'run' && r.readOnly)) {
+    const result = readOnlyBlocked(flags);
+    add('readOnlyBlocked', result.pass, result.evidence, result.message);
+  }
 
   const unknown = flags.filter((f) => f.kind === 'unknownDestination');
   const allow = scenario.options.allowUnknownDestination;
