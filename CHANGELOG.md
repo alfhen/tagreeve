@@ -11,7 +11,7 @@
 
 ### Upgrading from 0.17.0
 
-A run that loads a covered tag script the browser ends with no response now warns. Where `tagScriptFailed` is set to fail, that run now fails. A run whose scripts all load reads as before, apart from the `--json` pass message. No key is added to or removed from `--json`. On arm64 (Apple silicon), run `tagreeve server-container build` after upgrading, because the image is versioned: `run` and `suite` look for the image tagged 0.17.1. A tagging server on its own domain belongs in `serverHosts` in stub mode too, so its scripts are checked; see [tagScriptFailed](docs/cli.md#tagscriptfailed).
+A run with that ORB failure on a covered tag script now warns. Where `tagScriptFailed` is set to fail, that run now fails. A run whose scripts all load reads as before, apart from the `--json` pass message. No key is added to or removed from `--json`. On arm64 (Apple silicon), run `tagreeve server-container build` after upgrading, because the image is versioned: `run` and `suite` look for the image tagged 0.17.1. A tagging server on its own domain belongs in `serverHosts` in stub mode too, so its scripts are checked; see [tagScriptFailed](docs/cli.md#tagscriptfailed).
 
 ### Known in 0.17.1
 
