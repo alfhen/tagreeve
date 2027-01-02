@@ -605,6 +605,15 @@ describe('dataLayer rules', () => {
     for (const pattern of patterns) expect(message).toMatch(pattern);
   });
 
+  test('A160 a types value may be a list that includes absent, and a single type stays a string', () => {
+    const rule = parse('{ dataLayer: { event: purchase, types: { a.b: [string, absent], a.c: number } } }').expect.must[0]!;
+    expect(rule.dataLayer?.types).toEqual({ 'a.b': ['string', 'absent'], 'a.c': 'number' });
+  });
+
+  test.each(['absent', '[int]', '[]', '[string, 3]'])('A160 types value %s is refused', (value) => {
+    expect(errorOf(`start: /\nexpect:\n  must:\n    - { dataLayer: { event: purchase, types: { a.b: ${value} } } }`)).toMatch(/dataLayer\.types\.a\.b/);
+  });
+
   test('types is only valid under must', () => {
     expect(() => parse(`{ ${base} }`, 'mustNot')).toThrow(/dataLayer\.types: is only valid under must/);
   });
@@ -616,6 +625,15 @@ describe('dataLayer rules', () => {
     test('a class and a list of classes are read as lists', () => {
       const rule = parse(withClasses('{ "ecommerce.items[*].item_id": gid variant, ecommerce.currency: [currency code, empty] }')).expect.must[0]!;
       expect(rule.dataLayer?.classes).toEqual({ 'ecommerce.items[*].item_id': ['gid variant'], 'ecommerce.currency': ['currency code', 'empty'] });
+    });
+
+    test('A160 absent may be listed in a classes list', () => {
+      const rule = parse(withClasses('{ "ecommerce.items[*].item_id": [numeric, absent] }')).expect.must[0]!;
+      expect(rule.dataLayer?.classes).toEqual({ 'ecommerce.items[*].item_id': ['numeric', 'absent'] });
+    });
+
+    test('A160 absent outside a list is refused in classes', () => {
+      expect(classesError('{ ecommerce.currency: absent }')).toMatch(/dataLayer\.classes\.ecommerce\.currency/);
     });
 
     test('classes is only valid under must', () => {
