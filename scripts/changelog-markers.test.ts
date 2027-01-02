@@ -135,6 +135,28 @@ describe('CHANGELOG.md', () => {
     expect(markerProblems(text, pkg.version)).toEqual([]);
   });
 
+  describe('0.17.1', () => {
+    const release = sectionOf('0.17.1');
+
+    it('has the 0.17.1 section above 0.17.0, with the install line', () => {
+      expect(release).not.toBe('');
+      expect(text.indexOf('## 0.17.1\n')).toBeLessThan(text.indexOf('## 0.17.0\n'));
+      const opening = release.slice(0, release.indexOf('\n### '));
+      expect(opening).toContain('`npm i -g tagreeve` installs this release.');
+    });
+
+    it('has the three parts, in order', () => {
+      const headings = [...release.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+      expect(headings).toEqual(['Fixed in 0.17.1', 'Upgrading from 0.17.0', 'Known in 0.17.1']);
+    });
+
+    it('names the blocked-load fix and its message', () => {
+      const fixed = sectionPart(release, 'Fixed in 0.17.1');
+      expect(fixed).toContain('#1947');
+      expect(fixed).toContain('blocked by the browser, status unknown');
+    });
+  });
+
   describe('0.17.0', () => {
     const release = sectionOf('0.17.0');
     const partOf = (heading: string) => sectionPart(release, heading);
